@@ -222,6 +222,19 @@ public partial class RemasterUI
         StyleBtnText(bt, size, edge ?? OnBlue);
         return bt;
     }
+    // 미원(원래 게임 글꼴, GameFont · PxTextG · GameFontAll) 글씨 폭 (미리보기 px). 넓힌 숫자 사이(num_cspace)까지
+    //  MeasureText 는 주아 기준이라, 미원으로 바꾼 창에선 뒤에 붙는 글이 겹쳤어요 (2026-11-28 증강 자세히 창 shot_req_42: "리롤 주머니★1")
+    float MeasureG(string text, float size)
+    {
+        if(!GameKo(out var kf, out _)) return MeasureText(text, size);
+        MeasureText("", size);   // 재는 글자 만들기
+        var keep = measure.font; float ks = measure.fontSize; float kc = measure.characterSpacing; bool kr = measure.richText;
+        measure.font = kf; measure.fontSize = size * K * Tuning.Get("ui_game_ko_scale", 1f); measure.characterSpacing = 0f; measure.richText = true;
+        string s = NumSpacing.Em != null ? NumSpacing.I.PreprocessText(text) : text;
+        float w = measure.GetPreferredValues(s).x / K;
+        measure.font = keep; measure.fontSize = ks; measure.characterSpacing = kc; measure.richText = kr;
+        return w;
+    }
     // 버튼 글씨 폭 (미리보기 px, 베이글 기준)
     float MeasureBtn(string text, float size)
     {

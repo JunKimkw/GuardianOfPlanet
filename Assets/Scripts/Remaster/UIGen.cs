@@ -361,6 +361,14 @@ public partial class RemasterUI
         top = bottom = 0f;
         if(Screen.height <= 0) return;
         var sa = Screen.safeArea;
+        // 에디터: Game 창은 화면을 571 × 1237 로 알려 주는데 안전 영역은 아이폰 해상도(1170 × 2532) 기준으로 와요 (2026-11-28 shot_req_*.txt)
+        //  → 아래가 아이폰의 두 배(193 단위, 아이폰 94)로 잡혀 창이 약 33px 떠 있었고, 위는 0 이었어요 (사용자: "증강 설명이랑 닫기 내려 줘")
+        //  안전 영역이 화면보다 넓으면 기기 폭(= 왼쪽 + 오른쪽 끝)으로 비율을 맞춰요. 실제 폰은 단위가 같아 그대로예요
+        float devW = sa.xMin + sa.xMax;
+        if(sa.xMax > Screen.width + 1f && devW > 0f) {
+            float k = Screen.width / devW;
+            sa = new Rect(sa.x * k, sa.y * k, sa.width * k, sa.height * k);
+        }
         top = Mathf.Clamp((Screen.height - sa.yMax) / Screen.height * H, 0f, H * 0.2f);
         bottom = Mathf.Clamp(sa.yMin / Screen.height * H, 0f, H * 0.2f);
     }

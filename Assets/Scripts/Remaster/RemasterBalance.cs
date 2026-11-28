@@ -78,9 +78,10 @@ public static class RemasterBalance
 
     // ---- 환생 트리 "별의 가호"
     // 별의 가호 (2026-11-25 사용자 승인 '1': 끝없이 ×1.25 면 다른 성장을 다 덮어요 → 레벨당 배율·최대 레벨을 tuning 으로. 값은 성장 예산표에서 정해요)
-    public static float StarPowerPerLevel => Tuning.Get("star_power_per_level", 1.25f);
+    // 별의 가호 (2026-11-28 사용자 "너무 사기" → 추천안 A): 레벨당 ×1.25 → ×1.15, 가격 4 → 10 × 1.3^Lv
+    public static float StarPowerPerLevel => Tuning.Get("star_power_per_level", 1.15f);
     public static int StarPowerMax => Mathf.Max(0, Tuning.GetInt("star_power_max", 99));
-    public static int StarPowerCost(int level) => Mathf.FloorToInt(4f * Mathf.Pow(1.3f, level));
+    public static int StarPowerCost(int level) => Mathf.FloorToInt(Tuning.Get("star_power_cost_base", 10f) * Mathf.Pow(1.3f, level));
 
     // ---- 증강 뽑는 스테이지: 1~50은 5마다, 51~200은 10마다, 201부터 25마다 (판이 길어져도 넘치지 않게)
     //  (2026-11-25 사용자: "초반에 몬스터 잡는 거 기다리는 거 말고는 아무것도 없어") 1~aug_every_stage_until(10)은 매 스테이지

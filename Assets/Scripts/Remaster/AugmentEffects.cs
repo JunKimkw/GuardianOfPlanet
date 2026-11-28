@@ -191,7 +191,7 @@ public partial class AugmentManager
     public int ShieldBonus {
         get {
             if(!loaded) return 0;
-            int b = L("spareshield") + T(5) + L("armor");
+            int b = L("spareshield") + L("armor");   // 환생 트리 5 는 이제 원정 수확 (2026-11-28) — 실드 아님
             if(L("bloodprice") > 0) b -= 1;
             if(Synergy(AugTag.Guard, 2)) b += 1;
             return b;

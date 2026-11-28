@@ -213,7 +213,8 @@ public partial class RemasterUI
     TextMeshProUGUI exStageTx;
     Image exRebFill;
     Coroutine exSlide;
-    const float ExH = 460f;
+    TextMeshProUGUI exRebTx;
+    const float ExH = 564f;   // 정리안 A: 내 계열 타일 2 × 2 (2026-11-28) — 예전 460
 
     bool MtMiniOn() => mdLayer != null && mdLayer.gameObject.activeInHierarchy;
     int ExAugCount() => mgr != null && mgr.OwnedOrder != null ? mgr.OwnedOrder.Count : 0;
@@ -331,55 +332,95 @@ public partial class RemasterUI
             float x = 16f + i * 83f, y = y0 + 96f;
             Plate(s, "ex_wfill", x, y, 77f, 56f, 0f).color = w.c;
             Plate(s, "ex_wframe", x, y, 77f, 56f, 4f);
-            if(w.extra) { Plate(s, "ex_tag", x + 4f, y + 3f, MeasureText("추가", 9f) + 8f, 11f, 0f); PxText(s, "추가", x + 8f, y + 8.5f, 9f, Color.white, 0f, null, TextAlignmentOptions.Left); }
-            float ns = Mathf.Min(14f, 14f * 68f / Mathf.Max(1f, MeasureText(w.name, 14f)));   // 긴 합체 이름은 줄여요
+            if(w.extra) { Plate(s, "ex_tag", x + 4f, y + 3f, MeasureG("추가", 9f) + 8f, 11f, 0f); PxText(s, "추가", x + 8f, y + 8.5f, 9f, Color.white, 0f, null, TextAlignmentOptions.Left); }
+            float ns = Mathf.Min(14f, 14f * 68f / Mathf.Max(1f, MeasureG(w.name, 14f)));   // 긴 합체 이름은 줄여요
             PxText(s, w.name, x + 38.5f, y + 21.3f, ns, Color.white, 1.6f, Navy);
             PxText(s, w.lv, x + 38.5f, y + 37.2f, 10f, Color.white, 1.2f, Navy);
         }
 
-        // 증강 (계열 타일, 많은 순 4개). [자세히]·[환생하기]·[테스트] 는 원정 창을 닫지 않고 그 위에 열어요 (2026-11-27 사용자)
+        // 증강 = 정리안 A '내 계열' (2026-11-28 사용자 "A 좋아" = previews/used/aug_ux_abc_A선택.png · tools/ui_preview/aug_ux_preview.js A1)
+        //  카드 (16, +166, 328 × 250) ux_card · 머리 "내 계열" 14 + "눌러서 자세히" 10 #9fb0d8 (12, 8)
+        //  타일 2 × 2 (150 × 96, 사이 8, 위 34): 계열 색 바탕·테두리 · [그림 26][이름 14][N개 12 #ffd23f] · 2/4/6/8 점 12 · "켜짐: …" / "2개면: …" 9.5
+        //  타일을 누르면 그 계열 화면 (세트 효과 · 가진/남은 증강 · 조합, AugWindowUI.ShowTagSheet). [자세히] 3탭 창 대신
+        //  아래 줄 (16, +424, 328 × 30): 보물 · 무기 개수 (세트 없음) · 계열이 5개 이상이면 "그 밖 N계열"
         float ay = y0 + 166f;
-        Plate(s, "ex_card_aug", 16f, ay, 328f, 126f, 4f);
-        int sets = 0; foreach(var t in tags) if(mgr.TagCount(t) >= 2) sets++;
-        string ah = $"증강 {ExAugCount()}개";
-        PxText(s, ah, 28f, ay + 16.75f, 14f, Color.white, 1.6f, Navy, TextAlignmentOptions.Left);
-        PxText(s, $"세트 {sets}", 28f + MeasureText(ah, 14f) + 6f, ay + 17.5f, 11f, Hex("#9fe6ff"), 1.2f, Navy, TextAlignmentOptions.Left);
+        Plate(s, "ux_card", 16f, ay, 328f, 280f, 0f);   // 250 → 280: 아래 계열 그림 줄까지 한 카드로 (2026-11-28 사용자 "내 계열 UI 배경이랑 연결되게")
+        PxTextG(s, "내 계열", 28f, ay + 18f, 14f, Color.white, 1.6f, TextAlignmentOptions.Left);
+        PxTextG(s, "눌러서 자세히", 28f + MeasureG("내 계열", 14f) + 6f, ay + 19f, 10f, Hex("#9fb0d8"), 0f, TextAlignmentOptions.Left);
+        // 증강 자세히 (가진 증강 목록 · 정렬 · 계열 세트 · 조합) 버튼 = 내 계열 카드 머리 오른쪽 (2026-11-28 사용자 "증강 자세히 보는 걸 내 계열 UI 에 넣자")
         MtSmallBtn(s, "tb_pill_blue", "자세히", 270f, ay + 17f, 64f, 22f, ShowAugmentList);
         int n = Mathf.Min(4, tags.Count);
-        if(n == 0) PxText(s, "아직 증강이 없어요", 180f, ay + 75f, 12f, Hex("#9fb0d8"));
-        float tw = n > 0 ? (308f - 6f * (n - 1)) / n : 0f;
+        if(n == 0) PxTextG(s, "아직 증강이 없어요\n스테이지를 넘으면 하나씩 골라요", 180f, ay + 130f, 12f, Hex("#9fb0d8"), 0f);
+        int[] tiers = { 2, 4, 6, 8 };
         for(int i = 0; i < n; i++) {
             var t = tags[i]; int c = mgr.TagCount(t);
             Color col = AugmentDefs.TagColor(t);
-            float x = 26f + i * (tw + 6f), y = ay + 36f, cx = x + tw / 2f;
-            Plate(s, "ex_tile", x, y, tw, 78f, 0f).color = col;
-            PxText(s, AugmentDefs.TagName(t), cx, y + 14.8f, 11f, Color.white, 1.4f, Navy);
-            PxText(s, c.ToString(), cx, y + 37.4f, 22f, Color.white, 2f, Navy);
-            int nx = c < 2 ? 2 : c < 4 ? 4 : c < 6 ? 6 : 8;
-            Plate(s, "ex_tbar_bg", cx - 27f, y + 53.15f, 54f, 5f, 0f);
-            float fw = 54f * Mathf.Clamp01((float)c / nx);
-            if(fw > 0.5f) MtSolid(s, cx - 27f, y + 53.15f, fw, 5f, col);
-            PxText(s, c >= 8 ? "최대 세트" : $"{nx}세트까지 {nx - c}", cx, y + 65.15f, 8f, Hex("#e6efff"), 1f, Navy);
+            float x = 26f + (i % 2) * 158f, y = ay + 34f + (i / 2) * 104f;
+            Plate(s, "ux_tile_bg", x, y, 150f, 96f, 0f).color = col;
+            Plate(s, "ux_tile_ring", x, y, 150f, 96f, 0f).color = col;
+            float ix = x + 10.5f, iy = y + 10.5f;
+            Plate(s, "ux_ic_bg", ix, iy, 26f, 26f, 0f).color = col;
+            var ic = PxAt("TagIcon", s, ix + 13f, iy + 13f, 18.7f, 18.7f).gameObject.AddComponent<Image>();
+            ic.sprite = Skin(AugmentDefs.TagPic(t)); ic.preserveAspect = true; ic.raycastTarget = false;
+            Plate(s, "ux_ic_ring", ix, iy, 26f, 26f, 0f);
+            string tn = AugmentDefs.TagName(t);
+            PxTextG(s, tn, ix + 32f, iy + 13f, 14f, Color.white, 1.6f, TextAlignmentOptions.Left);
+            PxTextG(s, c + "개", ix + 32f + MeasureG(tn, 14f) + 6f, iy + 13.5f, 12f, Hex("#ffd23f"), 1.2f, TextAlignmentOptions.Left);
+            for(int k = 0; k < 4; k++) {
+                bool on = c >= tiers[k];
+                float dx = ix + k * 15f, dy = iy + 31f;
+                var dimg = Plate(s, on ? "ux_dot_on" : "ux_dot_off", dx, dy, 12f, 12f, 0f);
+                if(on) dimg.color = col;
+                bool bright = on && col.r * 0.3f + col.g * 0.59f + col.b * 0.11f > 0.7f;   // 밝은 계열 색(번개·냉기) 위 흰 숫자가 안 보였어요 → 남색 (shot_req_47)
+                PxTextG(s, tiers[k].ToString(), dx + 6f, dy + 6f, 6.6f, !on ? Hex("#6b7194") : bright ? Navy : Color.white, on && !bright ? 0.8f : 0f);
+            }
+            string fx = AugmentDefs.SynergyText(t, 2);
+            string line = c >= 2 ? "켜짐: " + fx : "2개면: " + fx;
+            PxTextG(s, line, ix, iy + 55f, AwFit(line, 9.5f, 129f), c >= 2 ? Color.white : Hex("#9fb0d8"), c >= 2 ? 1f : 0f, TextAlignmentOptions.Left);
+            var tt = t;
+            MdHit(s, x, y, 150f, 96f, () => ShowTagSheet(tt));
+        }
+        // 타일 아래 줄 = 계열 그림만 가로로 (2026-11-28 사용자 "보물·무기 글을 없애고 2×2 타일 밑에 아이콘만 나오는 계열 그림으로 쭉 가로로")
+        //  타일에 안 들어간 계열(5번째부터, 많은 순) + 보물 · 무기(가진 것만). 그림 22 (계열 색 칸) · 사이 6 · 오른쪽 아래 작은 개수
+        //  계열 그림을 누르면 그 계열 화면, 보물·무기는 증강 자세히. 줄에 넣을 게 없으면 "다른 계열 없음"
+        float ey = ay + 240f;   // 타일(위 34, 2줄 104) 아래 6 · 카드 안
+        var extra = new List<AugTag>();
+        for(int i = 4; i < tags.Count; i++) extra.Add(tags[i]);
+        if(mgr.TagCount(AugTag.Treasure) > 0) extra.Add(AugTag.Treasure);
+        if(mgr.TagCount(AugTag.Weapon) > 0) extra.Add(AugTag.Weapon);
+        if(extra.Count == 0) PxTextG(s, "다른 계열 없음", 180f, ey + 15f, 10f, Hex("#7d8bb5"), 0f);
+        // 그림 30 (22 → 30, 사용자 "아이콘 좀 더 크게") · 사이 6 · 개수 9
+        for(int i = 0; i < extra.Count && i < 8; i++) {
+            var t = extra[i]; Color col = AugmentDefs.TagColor(t);
+            float x = 26f + i * 36f, y = ey;
+            Plate(s, "ux_ic_bg", x, y, 30f, 30f, 0f).color = col;
+            var ic = PxAt("TagIcon", s, x + 15f, y + 15f, 21.6f, 21.6f).gameObject.AddComponent<Image>();
+            ic.sprite = Skin(AugmentDefs.TagPic(t)); ic.preserveAspect = true; ic.raycastTarget = false;
+            Plate(s, "ux_ic_ring", x, y, 30f, 30f, 0f);
+            PxTextG(s, mgr.TagCount(t).ToString(), x + 31f, y + 26f, 9f, Color.white, 1.2f, TextAlignmentOptions.Right);
+            var tt = t;
+            if(AugmentDefs.IsMain(t)) MdHit(s, x, y, 30f, 30f, () => ShowTagSheet(tt));
+            else MdHit(s, x, y, 30f, 30f, ShowAugmentList);
         }
 
-        // 환생
-        float ry = ay + 126f + 12f;   // 304
-        Plate(s, "ex_card_reb", 16f, ry, 328f, 110f, 4f);
-        PxText(s, "환생", 28f, ry + 16.75f, 14f, Color.white, 1.6f, Navy, TextAlignmentOptions.Left);
-        exStageTx = PxText(s, $"{stage} / {need}", 332f, ry + 16f, 11f, Hex("#ffe07a"), 1.2f, Navy, TextAlignmentOptions.Right);
-        Plate(s, "ex_rbar_bg", 28f, ry + 32f, 296f, 10f, 0f);
-        exRebFill = Plate(s, "ex_rbar_fill", 29.5f, ry + 33.5f, 293f, 7f, 0f);
-        string rt = can ? $"지금 환생하면 ★ 별의 먼지 +{mgr.RebirthGain:N0}" : $"스테이지 {need}부터 환생할 수 있어요";
-        PxText(s, rt, 28f, ry + 57.5f, 12f, Hex("#cfd8ff"), 1.2f, Navy, TextAlignmentOptions.Left);
-        Plate(s, can ? "ex_btn_gold" : "ex_btn_gray", 110f, ry + 72f, 140f, 30f, 4f);
-        PxText(s, "환생하기", 180f, ry + 87f, 14f, Color.white, 2f, Navy);
-        MdHit(s, 110f, ry + 72f, 140f, 30f, ShowRebirth);
+        // 환생 (정리안 A: 낮은 카드 70 · 버튼 오른쪽)
+        float ry = ay + 280f + 8f;
+        Plate(s, "ex_card_reb", 16f, ry, 328f, 70f, 4f);
+        PxTextG(s, "환생", 28f, ry + 17f, 13f, Color.white, 1.6f, TextAlignmentOptions.Left);
+        exStageTx = PxTextG(s, $"{stage} / {need}", 28f + MeasureG("환생", 13f) + 8f, ry + 17.5f, 10f, Hex("#ffe07a"), 1f, TextAlignmentOptions.Left);
+        exRebFill = null;
+        string rt = can ? $"★ 별의 먼지 +{mgr.RebirthGain:N0}" : $"스테이지 {need}부터 환생할 수 있어요";
+        PxTextG(s, rt, 28f, ry + 39f, 11f, Hex("#cfd8ff"), 1f, TextAlignmentOptions.Left);
+        Plate(s, can ? "ux_btn_gold" : "ux_btn_gray", 236f, ry + 22f, 96f, 30f, 4f);
+        exRebTx = PxTextG(s, "환생하기", 284f, ry + 37f, 13f, can ? Color.white : Hex("#c8d0e6"), 1.6f);
+        MdHit(s, 236f, ry + 22f, 96f, 30f, ShowRebirth);
         ExSetStage(stage, need);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         // 개발용: 증강 테스트 창 (출시 빌드에는 없어요)
-        MtSmallBtn(s, "tb_pill_purple", "테스트", 298f, ry + 130f, 46f, 20f, ShowDebugAugments);
+        MtSmallBtn(s, "tb_pill_purple", "테스트", 298f, ry + 70f + 18f, 46f, 20f, ShowDebugAugments);
 #endif
         GameFontAll(s);   // 미리보기 크기·미원 글꼴 그대로 (예전 CrispTexts 는 0.82 배로 줄이고 숫자는 다른 글꼴이었어요 — 2026-11-28 화면 비교 shot_req_39)
+        RlBold(exRebTx);   // 버튼 글 = 남색 외곽선 (GameFontAll 뒤에, 2026-11-28 사용자 "환생하기 문구 테두리 없다")
     }
 
     void ExSetStage(int stage, int need)

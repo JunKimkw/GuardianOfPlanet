@@ -801,6 +801,7 @@ public partial class RemasterUI : MonoBehaviour
     public void ShowPull(List<AugmentDef> defs, List<int> newLevels, List<bool> rerolled, string rerollLabel, Action<int> onAccept, Action<int> onReroll)
     {
         if(!EnsureBuilt() || defs.Count == 0) { onAccept?.Invoke(0); return; }
+        if(ShowPullA(defs, newLevels, rerolled, rerollLabel, onAccept, onReroll)) return;   // 고르기 카드 A (AugPickUI.cs)
         if(pullPanel == null) pullPanel = OpenModal(new Vector2(900, 1500), out pullClose);
         for(int i = pullPanel.childCount - 1; i >= 0; i--) Destroy(pullPanel.GetChild(i).gameObject);
         if(pullRoutine != null) StopCoroutine(pullRoutine);
@@ -1005,6 +1006,7 @@ public partial class RemasterUI : MonoBehaviour
     public void ShowRoulette(string[] ids, string result, Action onDone)
     {
         if(!EnsureBuilt()) { onDone?.Invoke(); return; }
+        if(ShowRouletteA(ids, result, onDone)) return;   // 룰렛 A (RouletteUI.cs)
         var p = OpenModal(new Vector2(900, 1280), out Action close);
 
         // 몸통 + 위쪽 간판(아치)
@@ -1696,6 +1698,7 @@ public partial class RemasterUI : MonoBehaviour
     {
         if(!EnsureBuilt() || mgr == null || !mgr.Loaded) return;
         mgr.PauseForUI();
+        if(ShowRebirthA()) return;   // 환생 창 A + 영원한 힘 B (RebirthUI.cs)
         var p = OpenModal(new Vector2(980, 1600), out Action close);
         BuildRebirth(p, close);
     }

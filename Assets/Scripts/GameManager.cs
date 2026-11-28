@@ -274,12 +274,12 @@ public class GameManager : MonoBehaviour, IDataPersistence
 
     public static int GetTotalExpOfEnemy(Enemy enemy)
     {
-        return (int)((enemy.Enemy_EXP + EquipingManager.Instance.ExtraEXPByNumber_Equip) * (1 + Player.GetStatsByType(Upgrade_StatsPrefab.StatsType.ExtraEXP)) * WeaponJob.KillExpMul(enemy.lastHitWeapon));   // 전직 '경험치'
+        return (int)((enemy.Enemy_EXP + EquipingManager.Instance.ExtraEXPByNumber_Equip) * (1 + Player.GetStatsByType(Upgrade_StatsPrefab.StatsType.ExtraEXP)) * WeaponJob.KillExpMul(enemy.lastHitWeapon) * AugmentManager.TreeLootMul);   // 전직 '경험치' · 환생 트리 '원정 수확'
     }
 
     public static long GetTotalGoldOfEnemy(Enemy enemy)
     {
-        return (long)((enemy.enemy_Money + EquipingManager.Instance.ExtraGoldByNumber_Equip) * (1 + Player.GetStatsByType(Upgrade_StatsPrefab.StatsType.ExtraMoney)) * WeaponJob.KillGoldMul(enemy.lastHitWeapon));   // 전직 '골드'
+        return (long)((enemy.enemy_Money + EquipingManager.Instance.ExtraGoldByNumber_Equip) * (1 + Player.GetStatsByType(Upgrade_StatsPrefab.StatsType.ExtraMoney)) * WeaponJob.KillGoldMul(enemy.lastHitWeapon) * AugmentManager.TreeLootMul);   // 전직 '골드' · 환생 트리 '원정 수확'
     }
 
     public static int GetDiamond()

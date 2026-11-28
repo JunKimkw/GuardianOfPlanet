@@ -17,14 +17,19 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
 
     // 환생 트리: 0 행운, 1 출발 가속, 2 첫 선물
     // 환생 트리 (설계서 3-2): 4갈래 11칸. 번호는 저장 데이터 순서라 바꾸지 말고 뒤에만 추가해요.
-    public static readonly string[] TreeNames = { "행운", "출발 가속", "첫 선물", "별의 가호", "리롤 주머니", "예비 실드", "관문의 선물", "먼지 수집", "가벼운 환생", "천장 단축", "보스 사냥꾼" };
-    public static readonly int[] TreeMax = { 10, 5, 3, 99, 3, 2, 1, 5, 4, 2, 5 };
-    static readonly int[] TreeBaseCost = { 5, 20, 40, 0, 30, 60, 80, 25, 50, 60, 15 };
-    // 갈래: 0 증강, 1 출발, 2 원정, 3 보상
-    public static readonly int[] TreeBranch = { 0, 1, 1, 3, 0, 2, 2, 3, 3, 0, 2 };
-    public static readonly string[] BranchNames = { "증강", "출발", "원정", "보상" };
+    public static readonly string[] TreeNames = { "행운", "출발 가속", "첫 선물", "별의 가호", "리롤 주머니", "원정 수확", "관문의 선물", "강화석 수집", "먼지 수집", "천장 단축", "보스 사냥꾼" };
+    // 5 = 원정 수확 (2026-11-28 사용자: 예비 실드 → 원정 골드·경험치, 최대 2 → 5, 가격 60 → 20 × 레벨)
+    //  7 = 강화석 수집 (예전 먼지 수집) · 8 = 먼지 수집 (예전 가벼운 환생, 2026-11-28 사용자 "가벼운 환생 없애고, 먼지 수집 → 강화석 수집, 가벼운 환생 자리 → 먼지 더 주기 (먼지가 더 좋으니 뒤로)")
+    public static readonly int[] TreeMax = { 10, 5, 3, 99, 3, 5, 1, 5, 4, 2, 5 };
+    static readonly int[] TreeBaseCost = { 5, 20, 40, 0, 30, 20, 80, 25, 50, 60, 15 };
+    // 원정 수확: 원정(행성 한 판 빼고)에서 적을 잡아 얻는 골드·경험치 × (1 + tree_loot_per × Lv)
+    public static float TreeLootMul => Instance != null && Instance.loaded && !Instance.InPlanetRun ? 1f + Tuning.Get("tree_loot_per", 0.1f) * Instance.T(5) : 1f;
+    // 갈래: 0 증강, 1 출발, 2 전투, 3 보상 (2026-11-28 사용자 "원정 피해 증가는 보상이 아니고, 골드·경험치가 보상")
+    //  전투 = 별의 가호 → 보스 사냥꾼 → 관문의 선물 · 보상 = 원정 수확 → 먼지 수집 → 가벼운 환생
+    public static readonly int[] TreeBranch = { 0, 1, 1, 2, 0, 3, 2, 3, 3, 0, 2 };
+    public static readonly string[] BranchNames = { "증강", "출발", "전투", "보상" };
     // 먼저 찍어야 하는 칸 (-1 = 없음)
-    public static readonly int[] TreeRequires = { -1, -1, 1, -1, 0, -1, 5, 3, 7, 4, 6 };
+    public static readonly int[] TreeRequires = { -1, -1, 1, -1, 0, -1, 10, 5, 7, 4, 3 };   // 관문의 선물 ← 보스 사냥꾼 ← 별의 가호 · 먼지 수집 ← 원정 수확 (2026-11-28 갈래 바꿈)
     public const int StarPowerNode = 3;
     int T(int node) => node < tree.Length ? tree[node] : 0;
     public bool TreeUnlocked(int node) => TreeRequires[node] < 0 || T(TreeRequires[node]) > 0;
@@ -743,7 +748,12 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     #endregion
 
     #region 원정 시작 / 환생
-    public int RebirthThreshold => rebirthCount == 0 ? RemasterBalance.FirstRebirthStage : Mathf.Max(40, Mathf.FloorToInt(bestStage * (0.5f - 0.05f * T(8))));
+    // 강화석 수집(7) · 먼지 수집(8) 레벨당 (2026-11-28)
+    public static float TreeStonePer => Tuning.Get("tree_stone_per", 0.1f);
+    static float TreeDustPer => Tuning.Get("tree_dust_per", 0.1f);
+    // 강화석 얻을 때 배율 (UpgradeStoneManager.addStone)
+    public static float TreeStoneMul => Instance != null && Instance.loaded ? 1f + TreeStonePer * Instance.T(7) : 1f;
+    public int RebirthThreshold => rebirthCount == 0 ? RemasterBalance.FirstRebirthStage : Mathf.Max(40, Mathf.FloorToInt(bestStage * 0.5f));   // 가벼운 환생은 없앴어요 (2026-11-28)
     public bool CanRebirth => loaded && CurrentStage >= RebirthThreshold;
 
     public static long StardustFor(int stage)
@@ -757,7 +767,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             long g = StardustFor(CurrentStage);
             int c = Level("collector");
             if(c > 0) g = (long)(g * (1f + AugmentDefs.CollectorBonus(c)));
-            if(T(7) > 0) g = (long)(g * (1f + 0.1f * T(7)));   // 환생 트리 "먼지 수집"
+            if(T(8) > 0) g = (long)(g * (1f + TreeDustPer * T(8)));   // 환생 트리 "먼지 수집" (8번 칸, 2026-11-28)
             g = (long)(g * (1.0 + PlanetBuffManager.DustBonus));   // 행성 버프 '별의 먼지' (2026-11-25)
             return g;
         }
@@ -777,6 +787,43 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         return true;
     }
 
+    // 영원한 힘(환생 트리) 화면용 (2026-11-28 사용자 "별의 먼지로 업그레이드하면 올라가는 수치를 더 정확하게"):
+    //  TreeWhat = 한 줄 쉬운 설명 · TreeValue(node, l) = 레벨 l 일 때 정확한 값 → 화면에 "지금 → 강화하면" 으로
+    public static string TreeWhat(int node)
+    {
+        switch(node) {
+            case 0: return "골드·프리즘 증강이 더 잘 나와요";
+            case 1: return "다음 원정을 무한 스테이지 앞쪽에서 시작";   // 미리보기 B 와 같게 짧게 (길면 글이 작아졌어요, shot_req_58)
+            case 2: return "원정을 증강 1개 들고 시작";
+            case 3: return "모든 원정에서 주는 피해가 세져요";
+            case 4: return "원정을 리롤을 들고 시작";
+            case 5: return "원정에서 얻는 골드·경험치가 늘어요";
+            case 6: return "신의 관문을 이길 때마다 증강 추가";
+            case 7: return "강화석을 얻을 때 더 많이 받아요";
+            case 8: return "환생할 때 받는 별의 먼지가 늘어요";
+            case 9: return "실버만 계속 나올 때 골드가 더 빨리 확정";
+            case 10: return "보스·관문 보스에게 주는 피해가 세져요";
+        }
+        return "";
+    }
+    public static string TreeValue(int node, int l)
+    {
+        switch(node) {
+            case 0: return $"골드 +{l * 2} · 프리즘 +{l * 0.4f:0.#}%p";
+            case 1: return l == 0 ? "무한 스테이지 1부터" : $"최고 기록의 {l * 10}%부터";
+            case 2: return l == 0 ? "없음" : $"{(l == 1 ? "실버" : l == 2 ? "골드" : "프리즘")} 이상 1개";
+            case 3: return $"피해 ×{Mathf.Pow(RemasterBalance.StarPowerPerLevel, Mathf.Min(RemasterBalance.StarPowerMax, l)):0.##}";
+            case 4: return $"리롤 +{l}회";
+            case 5: return $"골드·경험치 +{l * Tuning.Get("tree_loot_per", 0.1f) * 100f:0.#}%";
+            case 6: return l == 0 ? "없음" : $"관문마다 증강 +{l}";
+            case 7: return $"강화석 +{l * TreeStonePer * 100f:0.#}%";
+            case 8: return $"별의 먼지 +{l * TreeDustPer * 100f:0.#}%";
+            case 9: return $"실버 {PityLimit - 2 * l}번 연속이면 골드 이상";
+            case 10: return $"보스 피해 +{l * 10}%";
+        }
+        return "";
+    }
+
     public string TreeDesc(int node)
     {
         int l = tree[node];
@@ -786,10 +833,10 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             case 2: return l == 0 ? "원정 시작 시 증강 1개를 들고 출발" : $"{(l == 1 ? "실버" : l == 2 ? "골드" : "프리즘")} 이상 증강 1개를 들고 출발";
             case 3: return $"원정 피해 ×{StarPowerMultiplier:0.##} (레벨마다 ×{RemasterBalance.StarPowerPerLevel:0.##})";
             case 4: return $"원정마다 리롤 +{Mathf.Max(1, l)}회로 출발";
-            case 5: return $"원정 시작 실드 +{Mathf.Max(1, l)}";
+            case 5: return $"원정 골드·경험치 +{Mathf.Max(1, l) * Tuning.Get("tree_loot_per", 0.1f) * 100f:0.#}%";
             case 6: return "신의 관문을 이길 때마다 증강 1개 추가";
-            case 7: return $"환생할 때 별의 먼지 +{Mathf.Max(1, l) * 10}%";
-            case 8: return $"환생 조건: 최고 기록의 {(int)((0.5f - 0.05f * Mathf.Max(1, l)) * 100)}%만 가면 환생 가능";
+            case 7: return $"강화석을 얻을 때 +{Mathf.Max(1, l) * TreeStonePer * 100f:0.#}%";
+            case 8: return $"환생할 때 별의 먼지 +{Mathf.Max(1, l) * TreeDustPer * 100f:0.#}%";
             case 9: return $"실버 연속 {PityLimit - 2 * Mathf.Max(1, l)}번이면 다음은 골드 이상 (기본 {PityLimit}번)";
             case 10: return $"보스·관문 보스에게 주는 피해 +{Mathf.Max(1, l) * 10}%";
         }
@@ -813,6 +860,9 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         jobGranted.Clear();   // 전직 시작 증강 (새 원정)
         OnAugmentsChanged();
     }
+
+    // 환생하면 시작할 스테이지 (환생 창 A 에 보여 줘요 — DoRebirth 와 같은 계산)
+    public int RebirthStartPreview { get { int best = Mathf.Max(bestStage, CurrentStage); if(tree[1] <= 0) return 1; return Mathf.Max(1, Mathf.FloorToInt(best * 0.1f * tree[1] / PullInterval) * PullInterval + 1); } }
 
     public void DoRebirth()
     {
@@ -1053,6 +1103,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         if(!loaded) return;
         if(Input.GetKeyDown(KeyCode.F1)) QueuePull(1);
+        if(Input.GetKeyDown(KeyCode.R)) pendingRoulettes++;   // [개발] 기본총 룰렛 바로 (2026-11-28, F10 은 녹화 키와 겹쳐서 R)
         if(Input.GetKeyDown(KeyCode.F2) && InfiniteStage.Instance != null) {
             InfiniteStage.Instance.JumpToStage(InfiniteStage.Instance.CurrentStage + 20);
             ui.Toast($"[개발] {InfiniteStage.Instance.CurrentStage}스테이지로 이동", Color.white);

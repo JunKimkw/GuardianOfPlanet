@@ -780,8 +780,12 @@ planet_buff_ore_max = 1
 planet_buff_stone_max = 0.5
 planet_buff_tower_cut_max = 0.3
 # 성장 예산표에서 정할 값 (지금은 예전 그대로): 별의 가호 레벨당 배율·최대 레벨, 특성 피해% 크기
-star_power_per_level = 1.25
+star_power_per_level = 1.15
 star_power_max = 99
+# 별의 가호 가격 = 이 값 × 1.3^레벨 (2026-11-28: 4 → 10)
+star_power_cost_base = 10
+# 환생 트리 '원정 수확': 레벨당 원정 골드·경험치 (2026-11-28, 예비 실드 대신)
+tree_loot_per = 0.1
 trait_dmg_scale = 1
 # 장비 가방 (2026-11-25): 같은 장비도 한 칸씩, 능력치마다 무작위 ×min~×max (평균 mid 가 등급 사다리). 가득 차면 장비 뽑기 막기
 equip_bag_size = 100
@@ -988,10 +992,19 @@ upgrade_fx_burst=0.3
 upgrade_fx_reveal=0.35
 
 # Claude 의 스크린샷 요청 (에디터 플레이 중만). 숫자가 바뀌면 previews/shot_req_<번호>.png 를 찍어요 — 사용자는 손대지 않아도 돼요
-shot_request=41
+shot_request=63
 # 장비 강화 결과 창 바탕 진하기 (0 ~ 1)
 upgrade_result_dim=1
 # 우주선 강화 창 잠긴 무기 자물쇠와 글 사이 (단위, 클수록 위로)
 upgrade_lock_gap=0
 # 우주선 강화 창: 무기 이름과 바로 오른쪽 "Lv.N" 사이 (단위 = px × 3, 2026-11-28 사용자 "이름 오른쪽에 붙여 줘")
 upgrade_lv_gap=18
+# 증강 고르기 카드 A (2026-11-28, AugPickUI.cs). 0 = 예전 카드
+aug_pick_a=1
+# 기본총 룰렛 A (2026-11-28, RouletteUI.cs). 0 = 예전 슬롯머신
+rl_ui_a=1
+# 환생 창 A + 영원한 힘 B (2026-11-28, RebirthUI.cs). 0 = 예전 환생 창
+rb_ui_a=1
+# 환생 트리 강화석 수집(7) · 먼지 수집(8): 레벨당 +% (2026-11-28)
+tree_stone_per = 0.1
+tree_dust_per = 0.1

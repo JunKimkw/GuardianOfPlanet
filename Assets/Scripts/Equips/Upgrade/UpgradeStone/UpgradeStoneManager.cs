@@ -23,9 +23,12 @@ public class UpgradeStoneManager : MonoBehaviour, IDataPersistence
         return null;
     }
 
+    static int TreeStones(int n) { if(n <= 0) return n; float f = n * AugmentManager.TreeStoneMul; int k = Mathf.FloorToInt(f); return k + (Random.value < f - k ? 1 : 0); }
+
     public void addStone(UpgradeStone us, int n) 
     {
-        n = PlanetBuffManager.Stones(n);   // 행성 버프 '강화석 획득' (얻을 때만, 2026-11-25)
+        n = PlanetBuffManager.Stones(n);
+        n = TreeStones(n);   // 환생 트리 '강화석 수집' (2026-11-28)   // 행성 버프 '강화석 획득' (얻을 때만, 2026-11-25)
         for(int i = 0; i < stonesData.Count; i++) {
             if(us.stoneGrade == stonesData[i].stoneGrade) {
                 stonesData[i].StoneAmount += n;
@@ -37,6 +40,7 @@ public class UpgradeStoneManager : MonoBehaviour, IDataPersistence
     public void addStone(UpgradeStone.TypeOfStone type, int n)
     {
         n = PlanetBuffManager.Stones(n);
+        n = TreeStones(n);   // 환생 트리 '강화석 수집' (2026-11-28)
         for(int i = 0; i < stonesData.Count; i++) {
             if(type == stonesData[i].stoneGrade) {
                 stonesData[i].StoneAmount += n;

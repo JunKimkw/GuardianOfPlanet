@@ -781,6 +781,24 @@ public static class AugmentDefs
         }
     }
 
+    // 계열 그림 (게임 아이콘 팩, Resources/RemasterUI). 한 글자 배지(증·중) 대신 그림 + 이름으로 (2026-11-28 사용자 정리안 A · 고르기 카드 A)
+    public static string TagPic(AugTag t)
+    {
+        switch(t) {
+            case AugTag.Chain: return "PictoIcon_Fire";
+            case AugTag.Curse: return "ItemIcon_Skull";
+            case AugTag.Split: return "ItemIcon_Battle";
+            case AugTag.Crit: return "ItemIcon_Damage";
+            case AugTag.Plague: return "ItemIcon_Clover_Green";
+            case AugTag.Thunder: return "ItemIcon_Energy_Blue";
+            case AugTag.Frost: return "ItemIcon_Gem_Star_Blue";
+            case AugTag.Gravity: return "ItemIcon_Earth";
+            case AugTag.Guard: return "Icon_Shield";
+            case AugTag.Treasure: return "ItemIcon_Key_Gold";
+            default: return "ItemIcon_Gear_Sword";
+        }
+    }
+
     public static Color TagColor(AugTag t)
     {
         switch(t) {
