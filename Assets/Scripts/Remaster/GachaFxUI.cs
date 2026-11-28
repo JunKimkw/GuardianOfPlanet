@@ -47,9 +47,12 @@ public partial class RemasterUI
         if(type == GachaData.GachaType.Normal || type == GachaData.GachaType.Normalx10) { big = 2; huge = 3; }
         else if(type == GachaData.GachaType.Special || type == GachaData.GachaType.Specialx10) { big = 3; huge = 4; }
         else { big = 4; huge = 5; }
+        // 연출이 이미 진행 중이면 줄 세워요 (2026-11-29: 남아 있던 패키지 결제가 다시 처리되며 뽑기 연출이 겹쳐, 뒤 연출이 앞 화면을 지워 오류가 났어요)
+        if(GachaFxBusy) { fxQueue.Enqueue((items, big, huge, chest, data)); return; }
         GachaFxBusy = true;
         StartCoroutine(GachaFxRun(items, big, huge, chest, data));
     }
+    readonly Queue<(List<FxItem> items, int big, int huge, Sprite chest, GachaData data)> fxQueue = new Queue<(List<FxItem>, int, int, Sprite, GachaData)>();
 
     static float FxBack(float t) { const float c1 = 1.70158f, c3 = c1 + 1f; t -= 1f; return 1f + c3 * t * t * t + c1 * t * t; }   // 살짝 넘쳤다 돌아오기
     Color FxCol(int g, float a = 1f) { var c = Hex(MgGlow[Mathf.Clamp(g, 0, 5)]); c.a = a; return c; }
@@ -717,6 +720,11 @@ public partial class RemasterUI
         fxTest = false;
         if(layer != null) Destroy(layer.gameObject);
         GachaFxBusy = false;
+        if(fxQueue.Count > 0) {   // 줄 서 있던 다음 연출
+            var q = fxQueue.Dequeue();
+            GachaFxBusy = true;
+            StartCoroutine(GachaFxRun(q.items, q.big, q.huge, q.chest, q.data));
+        }
         gsKey = null;   // 뽑기 창 (최근 장비) 새로
         var em = EquipManager.Instance;
         if(em != null) em.ChangeEquipsUI();

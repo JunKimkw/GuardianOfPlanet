@@ -7,6 +7,9 @@ using TMPro;
 public class ShopManager : MonoBehaviour, IDataPersistence
 {
     public static ShopManager Instance;
+    public static event System.Action BoughtWithDiamond;   // 다이아로 산 뒤 (리마스터 구매 완료 창, 2026-11-29)
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStaticsOnPlay() { BoughtWithDiamond = null; }   // 에디터가 플레이마다 코드를 새로 안 불러와서 지난 구독이 남지 않게
 
     [Header("#-----Datas")]
     [Space(5)]
@@ -59,6 +62,7 @@ public class ShopManager : MonoBehaviour, IDataPersistence
                     GameManager.SetMoney(currentShoppingProduct.Value);
                     break;
             }
+            BoughtWithDiamond?.Invoke();
         } else {
             ErrorMesseage.SetActive(true);
         }

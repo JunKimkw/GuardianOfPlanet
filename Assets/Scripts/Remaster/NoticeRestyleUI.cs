@@ -28,7 +28,9 @@ public partial class RemasterUI
         }
         for(int i = 0; i < ntAll.Count; i++) {
             var p = ntAll[i];
-            if(p == null || !p.gameObject.activeInHierarchy || ntDone.Contains(p)) continue;
+            if(p == null || !p.gameObject.activeInHierarchy) continue;
+            if(NtErrorToToast(p)) continue;   // 에러 창(…가 부족합니다) → 짧은 알림
+            if(ntDone.Contains(p)) continue;
             ntDone.Add(p);
             NtRestyle(p);
         }
@@ -61,6 +63,32 @@ public partial class RemasterUI
             msg = System.Text.RegularExpressions.Regex.Replace(msg, @"(.+?) 행성 클리어 이후\s*이용 가능합니다\.?", "$1 행성을 깨면 열려요");
             if(msg.Length > 0) Toast(msg, new Color(1f, 0.85f, 0.5f));
         }
+    }
+
+    // 에러 창 → 경고 알림 (2026-11-29 사용자 "이 경고 메시지 바꿔 줘, 우리가 정했던 에러 메시지로" + "게임 안 다른 에러 메시지도 다 이걸로")
+    //  안내 창(Popup04_TopBar) 중 글이 에러이고(부족 · 없 · 할 수 없 · 불가 · 실패 · 초과 · 이미) 버튼이 닫기뿐인 창만: 창은 닫고 Toast(경고, 주황 자물쇠)
+    //  글은 해요체로 ("다이아가 부족합니다" → "다이아가 부족해요"). 고르는 창(광고 보기 · 살까요?)은 그대로. error_toast 0 이면 원래 창
+    static readonly System.Text.RegularExpressions.Regex NtErrRx = new System.Text.RegularExpressions.Regex("부족|없습니다|없어요|할 수 없|불가|실패|초과|이미 ");
+    bool NtErrorToToast(RectTransform p)
+    {
+        if(Tuning.Get("error_toast", 1f) <= 0f) return false;
+        var info = p.Find("Text_Info");
+        var tm = info != null ? info.GetComponent<TMP_Text>() : null;
+        string msg = tm != null ? (tm.text ?? "").Replace("\n", " ").Trim() : "";
+        if(msg.Length == 0 || !NtErrRx.IsMatch(msg)) return false;
+        var root = p.parent != null && p.parent.name.StartsWith("Popup") ? p.parent : (Transform)p;
+        // 버튼이 닫기만 하는 창인지 (SetActive · 소리 말고 다른 일을 하면 고르는 창)
+        foreach(var b in root.GetComponentsInChildren<Button>(true)) {
+            for(int k = 0; k < b.onClick.GetPersistentEventCount(); k++) {
+                string m = b.onClick.GetPersistentMethodName(k);
+                if(m != "SetActive" && !m.StartsWith("play")) return false;
+            }
+        }
+        root.gameObject.SetActive(false);
+        msg = System.Text.RegularExpressions.Regex.Replace(msg, @"합니다\.?", "해요");
+        msg = System.Text.RegularExpressions.Regex.Replace(msg, @"습니다\.?", "어요");
+        Toast(msg, new Color(1f, 0.85f, 0.5f), false, 0);
+        return true;
     }
 
     static readonly Vector3[] corners0 = new Vector3[4];

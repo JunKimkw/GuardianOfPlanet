@@ -185,6 +185,7 @@ public partial class RemasterUI
         ifKey = key;
         for(int i = ifRoot.childCount - 1; i >= 0; i--) Destroy(ifRoot.GetChild(i).gameObject);
         IfBuild(eq);
+        NumLetterSpace(ifRoot);   // 숫자 글자 사이 = 상점 값과 같게 (2026-11-28 사용자)
     }
 
     void IfBuild(List<EquipFrame> eq)
@@ -219,7 +220,7 @@ public partial class RemasterUI
         float req = Mathf.Max(1f, p.getEXPRequired()), frac = Mathf.Clamp01(p.exp / req);
         IfBox(IfS("Middle/Slider_Level/Bg"), px + 290f, py + 146f, 560f, 44f, Hex("#1e1e2a"));
         if(frac > 0f) IfBox(IfS("Middle/Slider_Level/Bg/FillArea/Fill"), px + 296f, py + 151f, Mathf.Max(20f, 548f * frac), 34f, Hex("#3386ff"));
-        IfTx($"{frac * 100f:0}% · {p.exp:N0} / {req:N0}", px + 570f, py + 168f, 24f, W);
+        IfTx((Mathf.Floor(frac * 1000f) / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + $"% · {p.exp:N0} / {req:N0}", px + 570f, py + 168f, 24f, W);   // 위 상단 바와 같게 소수 한 자리 (반올림 안 함, 2026-11-28 사용자)
         IfPic(IfS("Middle/Slider_Level/LevelMark"), px + 236f, py + 132f, 66f, 73f, Hex("#3b67f6"));
         // 레벨 숫자: 미리보기 = 32 (한 자리 "5"). 배지(66) 안쪽 50 보다 길면 (세 자리 "452" 등) 글자를 줄여 배지 밖으로 안 나가게 (2026-11-28 화면 비교 shot_req_12)
         var lvt = IfTx(p.Lvl.ToString(), px + 269f, py + 168f, 32f, W);

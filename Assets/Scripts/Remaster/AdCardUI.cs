@@ -31,6 +31,10 @@ public partial class RemasterUI
         public string confirmPath, closePath, altPath, altText, altIcon;
         public System.Func<Sprite> iconFunc;
         public System.Func<string> badgeFunc;
+        // 광고를 끝까지 보면 카드 안에서 '○○을 받았어요' + [확인] (2026-11-29 사용자: 보상을 뭐 얻었는지 안 떠요 — 상점만 B 창, 광고는 이 카드에서)
+        public System.Func<string> doneText;
+        public bool doubleOnDone;   // 받은 뒤 배지 숫자를 2배로 (출석 2배)
+        public AdCtx Done(System.Func<string> f, bool dbl = false) { doneText = f; doubleOnDone = dbl; return this; }
         public AdCtx Choice(string confirmPath, string closePath, string altPath, string altText, string altIcon)
         { this.confirmPath = confirmPath; this.closePath = closePath; this.altPath = altPath; this.altText = altText; this.altIcon = altIcon; return this; }
         public AdCtx(string path, string title, string icon, string badge, string desc, string btn, System.Func<string> count)
@@ -38,7 +42,8 @@ public partial class RemasterUI
     }
     List<AdCtx> adCtxs;
     AdCtx adCur;
-    int adState;            // 0 확인 · 1 불러오는 중 · 2 실패
+    int adState;            // 0 확인 · 1 불러오는 중 · 2 실패 · 3 받았어요
+    bool adRewarded, adHooked;
     int adPressFrame;
     float adLoadStart;
     RectTransform adLayer, adCard, adSpin, adBlock;
@@ -52,12 +57,14 @@ public partial class RemasterUI
             // 고르기 창 2개 (2026-11-28 사용자: "이런 창들도 다 광고 카드 A 모양으로") — 미리보기 ad_ui_A_dungeon_single.png · ad_ui_A_attend_single.png
             new AdCtx("Canvas2/Dungeon/DungeonTab/AddDungeonTicket", "던전 입장권", "ItemIcon_Ticket_Gold", "+1", "광고를 보거나 다이아로 입장권 1장을 받아요", "광고 보고 받기",
                 () => { var d = DungeonManager.instance; return d != null ? $"오늘 {Mathf.Max(0, 3 - d.ExtraTicketsToday)} / 3" : null; })
-                .Choice("Popup04_TopBar/Popup_Ads/Popup04_TopBar/Button_Confirm", "Popup04_TopBar/Button_Close", "Popup04_TopBar/Popup_Diamond/Popup04_TopBar/Button_Confirm", "100", "ItemIcon_Gem_Diamond_Purple"),
-            new AdCtx("Canvas/Tabs Above Buttons/Attendance Tab/Reward Tab", "오늘 출석 보상", null, null, "광고를 보면 2배로 받아요", "광고 보고 2배", null)
-                .Choice("Popup02_Basic_Divided/Popup_Ads/Popup04_TopBar/Button_Confirm", null, "Popup02_Basic_Divided/BottomArea/Button_Ok", "받기", null),
+                .Choice("Popup04_TopBar/Popup_Ads/Popup04_TopBar/Button_Confirm", "Popup04_TopBar/Button_Close", "Popup04_TopBar/Popup_Diamond/Popup04_TopBar/Button_Confirm", "100", "ItemIcon_Gem_Diamond_Purple")
+                .Done(() => "던전 입장권 1장을 받았어요"),
+            new AdCtx("Canvas/Tabs Above Buttons/Attendance Tab/Reward Tab", "오늘 출석 보상", null, null, "광고를 보면 2배로 받아요", "광고 보고 2배", () => "오늘 1 / 1")   // 출석 2배 광고는 하루 한 번 (2026-11-29 사용자: 다른 광고처럼 1/1 넣어 줘)
+                .Choice("Popup02_Basic_Divided/Popup_Ads/Popup04_TopBar/Button_Confirm", null, "Popup02_Basic_Divided/BottomArea/Button_Ok", "받기", null)
+                .Done(() => "오늘 출석 보상을 2배로 받았어요", true),
             new AdCtx("Canvas/Tabs Above Buttons/Daily Gacha/Ads Tab", "한 번 더 돌리기", "ItemIcon_Ticket_Gold", "+1", "광고를 보면 일일 뽑기를 한 번 더 돌려요", "광고 보고 돌리기",
                 () => { var d = DailyRewardManager.instance; return d != null ? $"오늘 {Mathf.Max(0, 1 - d.AdsUsedToday)} / 1" : null; }),
-            new AdCtx("Canvas/Tabs Above Buttons/Attendance Tab/Reward Tab/Popup02_Basic_Divided/Popup_Ads", "출석 보상 2배", "ItemIcon_Calendar_Check", "×2", "광고를 보면 오늘 출석 보상을 2배로 받아요", "광고 보고 2배", () => "하루 1번"),
+            new AdCtx("Canvas/Tabs Above Buttons/Attendance Tab/Reward Tab/Popup02_Basic_Divided/Popup_Ads", "출석 보상 2배", "ItemIcon_Calendar_Check", "×2", "광고를 보면 오늘 출석 보상을 2배로 받아요", "광고 보고 2배", () => "오늘 1 / 1").Done(() => "오늘 출석 보상을 2배로 받았어요"),
             new AdCtx("Canvas2/Dungeon/DungeonTab/AddDungeonTicket/Popup04_TopBar/Popup_Ads", "던전 입장권", "ItemIcon_Dungeon", "+1", "광고를 보면 던전 입장권을 1장 받아요", "광고 보고 받기",
                 () => { var d = DungeonManager.instance; return d != null ? $"오늘 {Mathf.Max(0, 3 - d.ExtraTicketsToday)} / 3" : null; }),
             new AdCtx("Canvas2/Adventure/PopupDim_Play_Result_Victory/Popup_Ads", "승리 보상 2배", "ItemIcon_Chest_Gold", "×2", "광고를 보면 이번 승리 보상을 2배로 받아요", "광고 보고 2배", null),
@@ -140,7 +147,7 @@ public partial class RemasterUI
         if(adSpin != null) adSpin.localEulerAngles = new Vector3(0f, 0f, -Time.unscaledTime * 360f);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         // [개발] 카드가 떠 있을 때 N = 확인 → 불러오는 중 → 실패 → 확인 (화면만, 광고는 안 불러요. 에디터는 테스트 광고가 바로 떠서 못 봐요 — 2026-11-28 사용자)
-        if(Input.GetKeyDown(KeyCode.N)) { adFake = true; adState = (adState + 1) % 3; AdBuild(); return; }
+        if(Input.GetKeyDown(KeyCode.N)) { adFake = true; adState = (adState + 1) % (adCur != null && adCur.doneText != null ? 4 : 3); AdBuild(); return; }
         if(adFake) return;
 #endif
         switch(adState) {
@@ -207,6 +214,8 @@ public partial class RemasterUI
     {
         if(adCur == null || adCur.confirm == null) { AdCancel(); return; }
         adState = 1; adPressFrame = Time.frameCount; adLoadStart = Time.unscaledTime; adFake = false;
+        adRewarded = false;
+        if(!adHooked) { adHooked = true; AdmobManager.Rewarded += () => adRewarded = true; }
         AdBuild();
         adCur.confirm.onClick.Invoke();   // 원래 확인 버튼 (원래 창을 닫고 광고를 불러와요)
     }
@@ -214,6 +223,11 @@ public partial class RemasterUI
     void AdDone()
     {
         var c = adCur;
+        if(adRewarded && c != null && c.doneText != null) {
+            if(c.popup != null && c.popup.activeInHierarchy) c.popup.SetActive(false);
+            adState = 3; AdBuild();   // '○○을 받았어요' + [확인]
+            return;
+        }
         AdClose();
         // 일일 뽑기처럼 원래 창이 스스로 안 닫히는 곳
         if(c != null && c.popup != null && c.popup.activeInHierarchy) c.popup.SetActive(false);
@@ -240,7 +254,7 @@ public partial class RemasterUI
         hit.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0.001f);
         Plate(s, "adc_panel", 30f, 259f, 300f, 262f, 6f);
         PxTextG(s, c.title, 180f, AdY + 25.5f, 18f, Color.white, 2f);
-        if(adState != 1) {   // 불러오는 중엔 ✕ 없음
+        if(adState == 0 || adState == 2) {   // 불러오는 중 · 받았어요 엔 ✕ 없음
             Plate(s, "ex_close", AdX + 254f, AdY + 10f, 30f, 30f, 4f);
             MdHit(s, AdX + 250f, AdY + 6f, 38f, 38f, AdCancel);
         }
@@ -251,17 +265,24 @@ public partial class RemasterUI
         im.sprite = c.iconFunc != null ? c.iconFunc() : Skin(c.icon); im.preserveAspect = true; im.raycastTarget = false;
         if(im.sprite == null) im.color = Color.clear;
         string badge = c.badgeFunc != null ? c.badgeFunc() : c.badge;
+        if(adState == 3 && c.doubleOnDone && !string.IsNullOrEmpty(badge)) {
+            var m = System.Text.RegularExpressions.Regex.Match(badge, @"^(\D*)([\d,]+)(\D*)$");
+            if(m.Success && long.TryParse(m.Groups[2].Value.Replace(",", ""), out long bn)) badge = m.Groups[1].Value + (bn * 2).ToString("N0") + m.Groups[3].Value;
+        }
         if(!string.IsNullOrEmpty(badge)) {
             float bw = MeasureG(badge, 12f) + 18f;
             Plate(s, "adc_badge", bx + 2.5f + 50f, by + 2.5f + 58f, bw, 21f, 0f);
             PxTextG(s, badge, bx + 2.5f + 50f + bw / 2f, by + 2.5f + 58f + 10.5f, 12f, Hex("#3a2400"));
         }
         // 설명 · 남은 횟수
-        if(adState == 2) {
+        if(adState == 3) {
+            PxTextG(s, c.doneText(), 180f, AdY + 149.5f, 13f, Hex("#7dff9a"), 1.4f);
+            PxTextG(s, "광고 보상이 바로 들어갔어요", 180f, AdY + 172.6f, 10.5f, Hex("#9fb0d8"));
+        } else if(adState == 2) {
             PxTextG(s, "광고를 불러오지 못했어요", 180f, AdY + 149.8f, 12.5f, Hex("#ff8a8a"), 1.2f);
             PxTextG(s, "인터넷을 확인하고 다시 해 주세요", 180f, AdY + 172.6f, 10.5f, Hex("#9fb0d8"));
         } else {
-            PxTextG(s, c.desc, 180f, AdY + 149.5f, 12f, Color.white, 1.2f);   // +2: 화면 비교(shot_req_68·75·77)에서 미리보기보다 2px 위였어요
+            PxTextG(s, c.desc, 180f, AdY + 149.5f, 12f, Color.white, 1.2f);   // +2: 화면 비교(shot_req_68·75·77)에서 미리보기보다 2px 위였어요 (칩이 없을 때 가운데로 내렸다가 사용자 "이전이 나은 것 같다"로 되돌림, 2026-11-29)
             string n = c.count != null ? c.count() : null;
             if(!string.IsNullOrEmpty(n)) {
                 float tw = MeasureG(n, 10.5f), cw = 9f + 13f + 4f + tw + 9f, cx0 = 180f - cw / 2f, cy = AdY + 164f + 8.5f;
@@ -273,7 +294,11 @@ public partial class RemasterUI
         }
         // 버튼
         float y = AdY + 198f;
-        if(adState == 1) {
+        if(adState == 3) {
+            Plate(s, "ad_btn_gold", AdX + 18f, y, 258f, 44f, 4f);
+            PxTextG(s, "확인", 180f, y + 22f, 15f, Color.white, 2f);
+            MdHit(s, AdX + 18f, y, 258f, 44f, AdClose);
+        } else if(adState == 1) {
             Plate(s, "ad_btn_loading", AdX + 18f, y, 258f, 44f, 4f);
             float tw = MeasureG("불러오는 중…", 13.5f), x0 = 180f - (16f + 8f + tw) / 2f;
             adSpin = PxAt("Spin", s, x0 + 8f, y + 22f, 16f, 16f);

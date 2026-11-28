@@ -447,7 +447,9 @@ public partial class RemasterUI
     Transform MnBtn(string n) => mtTopbar != null ? mtTopbar.Find("Popup_LobbyMenu/Popup_List_VerticalLayout/" + n) : null;
     Sprite MnIcon(string n) { var t = MnBtn(n); t = t != null ? t.Find("Icon") : null; var im = t != null ? t.GetComponent<Image>() : null; return im != null ? im.sprite : null; }
     bool MnAlert(string n) { var t = MnBtn(n); t = t != null ? t.Find("Alert_Circle_s_Red") : null; return t != null && t.gameObject.activeSelf; }
-    public bool MnAnyAlert() { foreach(var it in MnItems) if(MnAlert(it.btn)) return true; return false; }
+    // 업적은 메뉴에서 뺐어요 (2026-11-28 사용자 "메뉴 안에 업적은 빼 줘" — 퀘스트는 서랍 기지 줄에). menu_quest 1 이면 다시
+    bool MnShow(string btn) => btn != "Button_Achievement" || Tuning.Get("menu_quest", 0f) > 0f;
+    public bool MnAnyAlert() { foreach(var it in MnItems) if(MnShow(it.btn) && MnAlert(it.btn)) return true; return false; }
 
     void MnOpen()
     {
@@ -516,18 +518,21 @@ public partial class RemasterUI
             string b = it.btn;
             MdHit(s, x, y, 159f, 120f, () => MnPress(b));
         }
-        // 작은 칸 3 (102.67 × 80, 사이 10): 아이콘 32 · 이름 13 · 상태 9
-        float sw = (328f - 20f) / 3f;
-        for(int k = 0; k < 3; k++) {
-            var it = MnItems[2 + k];
+        // 작은 칸 (사이 10): 아이콘 32 · 이름 13 · 상태 9. 3칸 = 102.67 × 80 · 업적을 빼면 2칸 = 159 × 80 (mn_small_w)
+        var small = new List<(string btn, string name)>();
+        for(int i = 2; i < MnItems.Length; i++) if(MnShow(MnItems[i].btn)) small.Add(MnItems[i]);
+        int sc = Mathf.Max(1, small.Count);
+        float sw = (328f - 10f * (sc - 1)) / sc;
+        for(int k = 0; k < small.Count; k++) {
+            var it = small[k];
             bool a = MnAlert(it.btn);
             var bt = MnBtn(it.btn);
             bool live = bt != null && bt.gameObject.activeSelf;   // 이벤트가 없는 기간엔 원래 버튼이 꺼져 있어요
             float x = 16f + k * (sw + 10f), y = y0 + 202f, cx = x + sw / 2f;
-            Plate(s, "mn_small", x, y, sw, 80f, 4f);
+            Plate(s, sc == 2 ? "mn_small_w" : "mn_small", x, y, sw, 80f, 4f);
             MnIconAt(s, it.btn, cx, y + 24f, 32f);
             PxText(s, it.name, cx, y + 50f, 13f, live ? Color.white : Hex("#7a80a0"), live ? 1.6f : 0f, Navy);
-            string st = !live ? "기간 아님" : k == 0 ? "소리 · 계정" : k == 1 ? (a ? "받을 보상 있어요" : "진행 보기") : (a ? "받을 수 있어요" : "이벤트 보기");
+            string st = !live ? "기간 아님" : it.btn == "Button_Settings" ? "소리 · 계정" : it.btn == "Button_Achievement" ? (a ? "받을 보상 있어요" : "진행 보기") : (a ? "받을 수 있어요" : "이벤트 보기");
             PxText(s, st, cx, y + 65f, 9f, Hex("#9fb0d8"));
             if(a) Plate(s, "mn_dot", x + sw - 2.5f - 6f - 12f, y + 8.5f, 12f, 12f, 0f);
             string b = it.btn;

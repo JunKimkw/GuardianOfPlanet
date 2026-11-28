@@ -11,10 +11,25 @@ using TMPro;
 // - 리마스터 UI 맨 위 레이어(Modals, 정렬 20)라 원래 UI·다른 창 위에서도 화면 전체가 어두워져요. 바깥·확인을 누르면 닫혀요
 public partial class RemasterUI
 {
+    static readonly System.Text.RegularExpressions.Regex MsgErrRx = new System.Text.RegularExpressions.Regex("부족|모자라|없어요|할 수 없|수 없어요|못 |못해");
+    static bool MsgIsError(string title, string body) => MsgErrRx.IsMatch(title ?? "") || MsgErrRx.IsMatch((body ?? "").Split('\n')[0]);
+
     public void ShowMessage(string title, string body, string button = "확인", Action onOk = null,
                             string icon = null, long have = -1, long need = -1, string hint = null, string cancel = null)
     {
         if(!EnsureBuilt()) return;
+        // 에러 창 → 경고 알림 (2026-11-29 사용자 "게임 안 다른 에러 메시지도 다 이걸로"): 묻는 창·할 일(onOk)이 없고 글이 에러면
+        //  "다이아가 부족해요 · 다이아 1,000개가 필요해요" 처럼 한두 줄 알림으로. error_toast 0 이면 예전 창
+        if(onOk == null && string.IsNullOrEmpty(cancel) && Tuning.Get("error_toast", 1f) > 0f && MsgIsError(title, body)) {
+            // 한 줄로 (2026-11-29 사용자: 두 줄이 되니까 좀 이상해요). 제목이 짧은 설명이면 뒤 글이 짧을 때만 '·' 로 붙여요
+            string first = (body ?? "").Split('\n')[0].Trim();
+            string msg = title;
+            bool weakTitle = title.Length <= 6 && !MsgErrRx.IsMatch(title);   // "초기화" · "입장권 추가" 같은 제목만 있으면 뜻이 안 보여서 글을 써요
+            if(weakTitle && first.Length > 0) msg = first;
+            else if(first.Length > 0 && first.Length <= 12 && first != title && !(have >= 0 && need >= 0)) msg += " · " + first;
+            Toast(msg, new Color(1f, 0.85f, 0.5f), false, 0);
+            return;
+        }
         MapFont();
         var layer = Stretch("Message", modalRoot);
         layer.SetAsLastSibling();

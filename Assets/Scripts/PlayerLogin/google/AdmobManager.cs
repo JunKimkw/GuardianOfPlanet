@@ -18,6 +18,10 @@ public class AdmobManager : MonoBehaviour
     public GameObject NoAdsTab;
 
     public static AdmobManager Instance { get; private set; }
+    // 광고를 끝까지 봐서 보상을 줄 때 (리마스터 광고 카드의 '받았어요' 화면, 2026-11-29)
+    public static event Action Rewarded;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetRewardedOnPlay() { Rewarded = null; }   // 에디터가 플레이마다 코드를 새로 안 불러와서 지난 구독이 남지 않게
 
     RewardedAd rewardedAd;
     bool isAdsInitialized;
@@ -157,6 +161,7 @@ public class AdmobManager : MonoBehaviour
             if(showNoAdsTab && NoAdsTab != null)
                 NoAdsTab.SetActive(true);
             onReward?.Invoke();
+            Rewarded?.Invoke();
             return;
         }
         LoadingAdsScreen.SetActive(true);
@@ -170,6 +175,7 @@ public class AdmobManager : MonoBehaviour
                 ad.Show((Reward reward) => RunOnMainThread(() => {
                     LoadingAdsScreen.SetActive(false);
                     onReward?.Invoke();
+                    Rewarded?.Invoke();
                 }));
             } else {
                 LoadingAdsScreen.SetActive(false);

@@ -113,6 +113,21 @@ public partial class RemasterUI
     //  → 미리보기보다 글자가 작고 글꼴이 섞였어요 (2026-11-28 화면 비교: 원정 창 shot_req_39 · 증강 자세히 창 shot_req_40)
     //  여기선 모든 글을 미원(GameFont)으로, 크기는 그대로(= 미리보기 px), 외곽선 있던 글은 같은 외곽선 색으로. 바꾼 글은 CrispTexts 가 다시 안 건드려요
     // 창 글 = 미리보기 크기 그대로 (GameFontAll) · ui_text_full 0 이면 예전처럼 0.82 배 (CrispTexts) — 2026-11-28 외출 중 작업 4: 상단 바 · 메뉴 판 · 서랍 · 던전 · 행성 지도 · 적 정보 창
+    // 숫자 글씨 글자 사이 (2026-11-28 사용자: "상점 원화에 있는 넓이 글씨 값으로 이미지에 있는 애들도" — 상점 값 = characterSpacing 4)
+    //  root 아래에서 숫자가 들어간 글씨만 (ID 처럼 긴 영문·숫자 줄은 빼요). ui_num_letter_space 0 이면 안 바꿔요
+    void NumLetterSpace(Transform root)
+    {
+        float v = Tuning.Get("ui_num_letter_space", 4f);
+        if(root == null || v <= 0f) return;
+        foreach(var t in root.GetComponentsInChildren<TMP_Text>(true)) {
+            if(t == null) continue;
+            string s = t.text ?? "";
+            if(s.StartsWith("ID") || s.Length > 24) continue;
+            bool dig = false; foreach(char ch in s) if(ch >= '0' && ch <= '9') { dig = true; break; }
+            if(dig && Mathf.Abs(t.characterSpacing - v) > 0.01f) t.characterSpacing = v;
+        }
+    }
+
     void FullText(Transform root)
     {
         if(Tuning.Get("ui_text_full", 1f) > 0f) GameFontAll(root); else CrispTexts(root, true);

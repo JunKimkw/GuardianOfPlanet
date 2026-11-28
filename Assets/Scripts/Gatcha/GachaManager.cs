@@ -327,9 +327,9 @@ public class GachaManager : MonoBehaviour, IDataPersistence
         for(int i = 1; i <= gachaCount; i++) {
             resultEquipsData[i - 1].gameObject.SetActive(true);
             resultEquipsData[i - 1].SetEquipment(RandomEquip[gachaCount - i]);
-            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>().maxValue = RandomEquip[gachaCount - i].equipData.RequiredAmountForMerge;
-            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>().value = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData);
-            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>().gameObject.transform.GetChild(1).GetComponent<TextMeshProUGUI>().text = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData) + "/" + resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>().maxValue;
+            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>(true).maxValue = RandomEquip[gachaCount - i].equipData.RequiredAmountForMerge;
+            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>(true).value = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData);
+            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>(true).gameObject.transform.GetChild(1).GetComponent<TextMeshProUGUI>().text = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData) + "/" + resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>(true).maxValue;
         }
 
 
@@ -429,9 +429,9 @@ public class GachaManager : MonoBehaviour, IDataPersistence
         {
             resultEquipsData[i - 1].gameObject.SetActive(true);
             resultEquipsData[i - 1].SetEquipment(RandomEquip[gachaCount - i]);
-            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>().maxValue = RandomEquip[gachaCount - i].equipData.RequiredAmountForMerge;
-            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>().value = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData);
-            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>().gameObject.transform.GetChild(1).GetComponent<TextMeshProUGUI>().text = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData) + "/" + resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>().maxValue;
+            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>(true).maxValue = RandomEquip[gachaCount - i].equipData.RequiredAmountForMerge;
+            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>(true).value = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData);
+            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>(true).gameObject.transform.GetChild(1).GetComponent<TextMeshProUGUI>().text = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData) + "/" + resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>(true).maxValue;
         }
 
 
@@ -615,9 +615,9 @@ public class GachaManager : MonoBehaviour, IDataPersistence
         for(int i = 1; i <= gachaCount; i++) {
             resultEquipsData[i - 1].gameObject.SetActive(true);
             resultEquipsData[i - 1].SetEquipment(RandomEquip[gachaCount - i]);
-            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>().maxValue = RandomEquip[gachaCount - i].equipData.RequiredAmountForMerge;
-            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>().value = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData);
-            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>().gameObject.transform.GetChild(1).GetComponent<TextMeshProUGUI>().text = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData) + "/" + resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>().maxValue;
+            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>(true).maxValue = RandomEquip[gachaCount - i].equipData.RequiredAmountForMerge;
+            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>(true).value = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData);
+            resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>(true).gameObject.transform.GetChild(1).GetComponent<TextMeshProUGUI>().text = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData) + "/" + resultEquipsData[i - 1].transform.GetComponentInChildren<Slider>(true).maxValue;
         }
 
 
@@ -827,9 +827,9 @@ public class GachaManager : MonoBehaviour, IDataPersistence
         for(int i = 1; i <= gachaCount; i++) {
             resultEquipsData[i-1].gameObject.SetActive(true);
             resultEquipsData[i-1].SetEquipment(RandomEquip[gachaCount - i]);
-            resultEquipsData[i-1].transform.GetComponentInChildren<Slider>().maxValue = RandomEquip[gachaCount - i].equipData.RequiredAmountForMerge;
-            resultEquipsData[i-1].transform.GetComponentInChildren<Slider>().value = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData);
-            resultEquipsData[i-1].transform.GetComponentInChildren<Slider>().gameObject.transform.GetChild(1).GetComponent<TextMeshProUGUI>().text = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData) + "/" + resultEquipsData[i-1].transform.GetComponentInChildren<Slider>().maxValue;
+            resultEquipsData[i-1].transform.GetComponentInChildren<Slider>(true).maxValue = RandomEquip[gachaCount - i].equipData.RequiredAmountForMerge;
+            resultEquipsData[i-1].transform.GetComponentInChildren<Slider>(true).value = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData);
+            resultEquipsData[i-1].transform.GetComponentInChildren<Slider>(true).gameObject.transform.GetChild(1).GetComponent<TextMeshProUGUI>().text = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData) + "/" + resultEquipsData[i-1].transform.GetComponentInChildren<Slider>(true).maxValue;
         }
 
         SetSliderValue();
@@ -863,9 +863,9 @@ public class GachaManager : MonoBehaviour, IDataPersistence
         for(int i = 1; i <= gachaCount; i++) {
             resultEquipsData[i-1].gameObject.SetActive(true);
             resultEquipsData[i-1].SetEquipment(RandomEquip[gachaCount - i]);
-            resultEquipsData[i-1].transform.GetComponentInChildren<Slider>().maxValue = RandomEquip[gachaCount - i].equipData.RequiredAmountForMerge;
-            resultEquipsData[i-1].transform.GetComponentInChildren<Slider>().value = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData);
-            resultEquipsData[i-1].transform.GetComponentInChildren<Slider>().gameObject.transform.GetChild(1).GetComponent<TextMeshProUGUI>().text = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData) + "/" + resultEquipsData[i-1].transform.GetComponentInChildren<Slider>().maxValue;
+            resultEquipsData[i-1].transform.GetComponentInChildren<Slider>(true).maxValue = RandomEquip[gachaCount - i].equipData.RequiredAmountForMerge;
+            resultEquipsData[i-1].transform.GetComponentInChildren<Slider>(true).value = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData);
+            resultEquipsData[i-1].transform.GetComponentInChildren<Slider>(true).gameObject.transform.GetChild(1).GetComponent<TextMeshProUGUI>().text = EquipBag.MergeCount(RandomEquip[gachaCount - i].equipData) + "/" + resultEquipsData[i-1].transform.GetComponentInChildren<Slider>(true).maxValue;
         }
         SetSliderValue();
     }

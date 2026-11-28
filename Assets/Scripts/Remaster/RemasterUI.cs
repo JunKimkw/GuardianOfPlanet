@@ -615,6 +615,9 @@ public partial class RemasterUI : MonoBehaviour
             UpdateDungeonSheet();   // 던전 B안 = 밑에서 올라오는 판 + 목록 + 입장 창 (DungeonSheetUI.cs)
             UpdateAttendGacha();    // 출석 A · 일일 뽑기 A = 밑에서 올라오는 판 (AttendGachaUI.cs, 2026-11-28)
             UpdateQuestSheet();     // 퀘스트 A = 밑에서 올라오는 판 (QuestSheetUI.cs, 2026-11-28)
+            UpdateShopRestyle();    // 상점 A = 원래 상점 색만 남색으로 (ShopRestyleUI.cs, 2026-11-28)
+            UpdateShopSheet();      // 상점 A = 새로 그린 전체 화면 (ShopSheetUI.cs, 2026-11-28)
+            UpdateShopDone();       // 상점 구매 완료 B (ShopDoneUI.cs, 2026-11-29)
             // 새로 덮는 페이지 창(뽑기·던전·도감·버프·랭킹·설정)은 꺼 둬요 — 2026-11-27 사용자 "다른 창은 다 원래대로 돌려 두고, 원래 UI 를 이용해서".
             //  코드는 남겨 두고 ui_new_pages 1 이면 다시 켜져요 (켜고 끄면 플레이 다시 시작)
             if(Tuning.Get("ui_new_pages", 0f) > 0f) { UpdateGachaPage(); UpdateDungeonPage(); UpdateCollectionPage(); UpdateBuffPage(); UpdateRankingPage(); UpdateSettingsPage(); }

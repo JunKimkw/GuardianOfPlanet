@@ -7,6 +7,7 @@ using UnityEngine.Purchasing;
 public class IAPManager : MonoBehaviour, IStoreListener
 {
     public static IAPManager instance;
+    public static event System.Action<string> Granted;   // 결제가 끝나 보상을 넣은 뒤 (리마스터 구매 완료 창, 2026-11-29)
 
     private static IStoreController m_StoreController;
     private static IExtensionProvider m_StoreExtensionProvider;
@@ -170,6 +171,18 @@ public class IAPManager : MonoBehaviour, IStoreListener
     }
 
 
+    // 플레이를 누를 때마다 결제 연결을 비워요 (2026-11-29: 에디터 'Enter Play Mode Options' 로 도메인을 다시 안 불러와서
+    //  static 결제 연결이 지난 플레이 것으로 남았어요 → 새 플레이는 다시 연결을 안 하고, Buy 결과가 사라진 지난 IAPManager 로 가서 아무 일도 안 일어났어요.
+    //  폰 빌드는 늘 새로 시작해서 상관없어요)
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStaticsOnPlay()
+    {
+        instance = null;
+        Granted = null;   // 지난 플레이의 구독도 비워요
+        m_StoreController = null;
+        m_StoreExtensionProvider = null;
+    }
+
     private bool IsInitialized()
     {
         return m_StoreController != null && m_StoreExtensionProvider != null;
@@ -259,6 +272,7 @@ public class IAPManager : MonoBehaviour, IStoreListener
             return PurchaseProcessingResult.Pending;
         }
         GrantPurchase(p.definition.id);
+        Granted?.Invoke(p.definition.id);   // 리마스터 상점 구매 완료 창 (ShopSheetUI)
         DataPersistenceManager.instance.SaveGameNow();
         return PurchaseProcessingResult.Complete;
     }
@@ -270,6 +284,7 @@ public class IAPManager : MonoBehaviour, IStoreListener
         pendingGrants.Clear();
         foreach(var p in list) {
             GrantPurchase(p.definition.id);
+            Granted?.Invoke(p.definition.id);
             m_StoreController.ConfirmPendingPurchase(p);
         }
         DataPersistenceManager.instance.SaveGameNow();

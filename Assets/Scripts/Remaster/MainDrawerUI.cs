@@ -179,7 +179,8 @@ public partial class RemasterUI
         if(img.sprite == null) img.color = Color.clear;
         return img;
     }
-    bool MdAlert(string btn) { var t = btn == "@menu" ? mdLobby.transform.Find("Topbar/PopUp Button/Alert_Dot_Red") : mdMiddle.Find(btn + "/Alert_Circle_s_Red_Icon"); return t != null && t.gameObject.activeSelf; }
+    bool MdAlert(string btn) { if(btn == "@menu" && mtTopbar != null) return MnAnyAlert();   // 메뉴 점 = 메뉴 안에 남은 칸만 (업적을 뺀 뒤, 2026-11-28)
+        var t = btn == "@menu" ? mdLobby.transform.Find("Topbar/PopUp Button/Alert_Dot_Red") : mdMiddle.Find(btn + "/Alert_Circle_s_Red_Icon"); return t != null && t.gameObject.activeSelf; }
     void MdPress(string btn, bool close = true)
     {
         if(close) MdClose();
@@ -194,6 +195,22 @@ public partial class RemasterUI
     // 3장 넘게 모으면 6/3 처럼 보여서 (2026-11-28 스크린샷) → 넘으면 "6장"
     string MdTicketText() { int t = MdTickets(); return t > 3 ? $"{t}장" : $"{t}/3"; }
     // 탐험: 완료 / 남은 시간 / 보낼 수 있음
+    // 퀘스트 칸: "오늘 3 / 5" (일일 퀘스트 받은 수) · 받을 퀘스트나 열 상자가 있으면 빨간 점
+    string MdQuestTag()
+    {
+        var am = AchievementManager.instance;
+        if(am == null || am.DailyQuest_Slider == null) return "오늘의 할 일";
+        return $"오늘 {(int)am.DailyQuest_Slider.value} / {(int)am.DailyQuest_Slider.maxValue}";
+    }
+    bool MdQuestDot()
+    {
+        var am = AchievementManager.instance;
+        if(am == null) return false;
+        if(am.ExclmationMark != null && am.ExclmationMark.activeSelf) return true;
+        return (am.DailyQuest_presentBox != null && am.DailyQuest_presentBox.interactable && !am.dailyRewarded)
+            || (am.WeeklyQuest_presentBox != null && am.WeeklyQuest_presentBox.interactable && !am.weeklyRewarded);
+    }
+    bool MdTowerHidden => Tuning.Get("tower_hidden", 1f) > 0f;   // 탐험(타워) 숨기기 (2026-11-28 사용자) — 코드는 남겨 둬요, 행성기지에서 비슷하게 다시
     string MdTower(out Color c)
     {
         var tm = TowerManager.Instance;
@@ -235,7 +252,7 @@ public partial class RemasterUI
             PxText(mdHandleStatus, text, x, cy, 12f, col, 0f, null, TextAlignmentOptions.Left); x += MeasureG(text, 12f) + 6f;
         }
         Item("Dungeon", MdTicketText(), Hex("#d6e2ff"));
-        if(tower.Length > 0) Item("Tower", tower, tc);
+        if(tower.Length > 0 && !MdTowerHidden) Item("Tower", tower, tc);
         if(gems > 0) Item("Collection", $"+{gems}", Hex("#ffd23f"));
         FullText(mdHandleStatus);
     }
@@ -271,7 +288,7 @@ public partial class RemasterUI
         bool towerDot = MdAlert("Tower") || tower == "완료";
         string towerState = tower == "완료" || tower == "대기" ? tower : "중";
         if(!force && mdTowerTag != null && towerState == "중" && mdTowerTag.text != tower) mdTowerTag.text = tower;   // 남은 시간만 바꿔요 (다시 만들지 않게 — 2026-11-28 점검: 1초마다 버튼이 새로 만들어져 누른 게 씹혔어요)
-        string key = planet + "|" + MdTickets() + "|" + towerState + "|" + MdAlert("Collection") + MdAlert("Buff") + MdAlert("Ranking") + MdAlert("Packages") + MdAlert("@menu");
+        string key = planet + "|" + MdTickets() + "|" + towerState + "|" + MdQuestTag() + MdQuestDot() + "|" + MdAlert("Collection") + MdAlert("Buff") + MdAlert("Ranking") + MdAlert("Packages") + MdAlert("@menu");
         if(!force && key == mdSheetKey) return;
         mdSheetKey = key;
         foreach(Transform ch in mdSheet) Destroy(ch.gameObject);
@@ -285,40 +302,59 @@ public partial class RemasterUI
         s.Find("md_sheet").gameObject.AddComponent<MdSwipe>().onSwipe = up => { if(!up) MdClose(); };
         PxText(s, "모험", 18f, y0 + 28f, 16f, Hex("#ffd23f"), 1.6f, Navy, TextAlignmentOptions.Left);
         // 모험 4칸 (2 × 2, 159 × 80 가로형: 왼쪽 아이콘 · 오른쪽 이름 + 상태, 사이 10)
-        var cards = new (string btn, string title, string tag, string col, bool dot)[] {
-            ("Adventure", "행성 모험", planet, "gold", false),
-            ("Dungeon", "던전", "입장권 " + MdTicketText(), "purple", MdTickets() > 0),
-            ("Tower", "타워", tower == "완료" ? "탐험 완료!" : tower == "대기" ? "탐험 보내기" : tower, "blue", towerDot),
-            ("Mine", "광산", "곧 행성기지", "gray", false),
-        };
-        for(int i = 0; i < 4; i++) {
+        // 타워(탐험)는 뺐어요 (2026-11-28 사용자 "탐험 없애자, 행성기지에서 비슷한 기능")
+        //  → 위 줄 = 넓은 '행성 모험', 아래 줄 = 던전 · 행성기지(곧 열려요, 나중에 채굴·파견) (사용자 "모험을 가로로 길게 하고 던전이랑 행성기지")
+        //  퀘스트는 아래 기지 줄의 패키지 자리로 (패키지는 상점에서). tower_hidden 0 이면 예전 4칸
+        bool noTower = MdTowerHidden;
+        var cards = noTower
+            ? new (string btn, string title, string tag, string col, bool dot)[] {
+                ("Adventure", "행성 모험", planet, "gold_w", false),
+                ("Dungeon", "던전", "입장권 " + MdTicketText(), "purple", MdTickets() > 0),
+                ("Mine", "행성기지", "곧 열려요", "gray", false),
+            }
+            : new (string btn, string title, string tag, string col, bool dot)[] {
+                ("Adventure", "행성 모험", planet, "gold", false),
+                ("Dungeon", "던전", "입장권 " + MdTicketText(), "purple", MdTickets() > 0),
+                ("Tower", "타워", tower == "완료" ? "탐험 완료!" : tower == "대기" ? "탐험 보내기" : tower, "blue", towerDot),
+                ("Mine", "광산", "곧 행성기지", "gray", false),
+            };
+        for(int i = 0; i < cards.Length; i++) {
             var c = cards[i];
             float x = 16f + (i % 2) * 169f, y = y0 + 44f + (i / 2) * 90f;
-            Plate(s, "md_card_" + c.col, x, y, 159f, 80f, 4f);
-            MdIcon(s, c.btn, x + 34f, y + 40f, 48f);
+            float cw = 159f;
+            if(noTower) { cw = i == 0 ? 328f : 159f; x = i == 0 ? 16f : 16f + (i - 1) * 169f; y = y0 + 44f + (i == 0 ? 0f : 90f); }
+            Plate(s, "md_card_" + c.col, x, y, cw, 80f, 4f);
+            if(c.btn == "@quest") MnIconAt(s, "Button_Achievement", x + 34f, y + 40f, 48f);   // 원래 메뉴의 업적 아이콘
+            else MdIcon(s, c.btn, x + 34f, y + 40f, 48f);
             PxText(s, c.title, x + 64f, y + 28f, 17f, Color.white, 2f, Navy, TextAlignmentOptions.Left);
             bool isTimer = c.btn == "Tower" && tower != "완료" && tower != "대기";
             float tw = Mathf.Max(MeasureG(c.tag, 11f), isTimer ? MeasureG("00:00:00", 11f) : 0f) + 14f;
             Plate(s, "md_tag", x + 64f, y + 44f, tw, 18f, 0f);
             var tagTx = PxText(s, c.tag, x + 64f + tw / 2f, y + 53f, 11f, Color.white);
             if(c.btn == "Tower") mdTowerTag = isTimer ? tagTx : null;
-            if(c.dot) Plate(s, "md_dot", x + 136f, y + 6f, 16f, 16f, 0f);
+            if(c.dot) Plate(s, "md_dot", x + cw - 23f, y + 6f, 16f, 16f, 0f);
             string b = c.btn;
-            MdHit(s, x, y, 159f, 80f, () => MdPress(b));
+            if(b == "@quest") MdHit(s, x, y, cw, 80f, () => { MdClose(); MnPress("Button_Achievement"); });   // 원래 메뉴의 업적 버튼 = 퀘스트 A 판
+            else MdHit(s, x, y, cw, 80f, () => MdPress(b));
         }
         // 기지 4칸 (60, 양 끝 맞춤)
         PxText(s, "기지", 18f, y0 + 236f, 16f, Hex("#ffd23f"), 1.6f, Navy, TextAlignmentOptions.Left);
         // ≡ 메뉴(설정·업적·출석·일일 뽑기)는 다섯째 칸 '메뉴' (원래 ≡ 버튼을 그대로 눌러요). 오른쪽 위로 뺐다가 어색해서 되돌렸어요 (2026-11-27 사용자)
         // 기지 칸을 눌러도 서랍은 그대로 열려 있어요. 메뉴만 서랍을 닫아요 (메뉴 창이 서랍 뒤에 뜨는 옛 UI 라서)
-        var bases = new (string btn, string title)[] { ("Collection", "도감"), ("Ranking", "랭킹"), ("Buff", "버프"), ("Packages", "패키지"), ("@menu", "메뉴") };
+        // 패키지 → 퀘스트 (2026-11-28 사용자 "패키지를 빼고 퀘스트를 패키지에", 패키지는 상점에서 살 수 있어요). tower_hidden 0 이면 예전대로
+        var bases = noTower
+            ? new (string btn, string title)[] { ("Collection", "도감"), ("Ranking", "랭킹"), ("Buff", "버프"), ("@quest", "퀘스트"), ("@menu", "메뉴") }
+            : new (string btn, string title)[] { ("Collection", "도감"), ("Ranking", "랭킹"), ("Buff", "버프"), ("Packages", "패키지"), ("@menu", "메뉴") };
         for(int i = 0; i < bases.Length; i++) {
             float x = 16f + i * (328f - 60f) / (bases.Length - 1), y = y0 + 252f;
             Plate(s, "md_ic", x, y, 60f, 60f, 3f);
-            MdIcon(s, bases[i].btn, x + 30f, y + 24f, 34f);
+            if(bases[i].btn == "@quest") MnIconAt(s, "Button_Achievement", x + 30f, y + 24f, 34f);   // 원래 메뉴의 업적 아이콘
+            else MdIcon(s, bases[i].btn, x + 30f, y + 24f, 34f);
             PxText(s, bases[i].title, x + 30f, y + 46f, 11f, Color.white, 1.6f, Navy);
-            if(MdAlert(bases[i].btn)) Plate(s, "md_dot", x + 48f, y - 6f, 14f, 14f, 0f);
+            if(bases[i].btn == "@quest" ? MdQuestDot() : MdAlert(bases[i].btn)) Plate(s, "md_dot", x + 48f, y - 6f, 14f, 14f, 0f);
             string b = bases[i].btn;
             if(b == "@menu") MdHit(s, x, y, 60f, 60f, MnOpen);   // 메뉴 → 메뉴 판 C (MainTopUI.cs, 2026-11-28 사용자)
+            else if(b == "@quest") MdHit(s, x, y, 60f, 60f, () => MnPress("Button_Achievement"));   // 원래 메뉴의 업적 버튼 = 퀘스트 A 판 (서랍은 열어 둬요, 다른 기지 칸처럼)
             else MdHit(s, x, y, 60f, 60f, () => MdPress(b, false));
         }
         FullText(s);

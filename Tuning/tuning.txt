@@ -992,7 +992,7 @@ upgrade_fx_burst=0.3
 upgrade_fx_reveal=0.35
 
 # Claude 의 스크린샷 요청 (에디터 플레이 중만). 숫자가 바뀌면 previews/shot_req_<번호>.png 를 찍어요 — 사용자는 손대지 않아도 돼요
-shot_request=80
+shot_request=102
 # 장비 강화 결과 창 바탕 진하기 (0 ~ 1)
 upgrade_result_dim=1
 # 우주선 강화 창 잠긴 무기 자물쇠와 글 사이 (단위, 클수록 위로)
@@ -1033,3 +1033,23 @@ pull_sep = 0.5
 pull_smooth = 14
 pull_max_step = 1.2
 pull_amount_mul = 1
+# 탐험(타워) 숨기기 (MainDrawerUI.cs, 2026-11-28 사용자 "탐험 없애자"). 서랍 그 자리 = 퀘스트. 0 이면 예전 타워 칸
+tower_hidden = 1
+# 메뉴 판에 업적 칸 (MainTopUI.cs, 2026-11-28 사용자 "메뉴 안에 업적은 빼 줘"). 1 이면 다시
+menu_quest = 0
+# 상점 A = 원래 상점 색만 남색으로 (ShopRestyleUI.cs, 2026-11-28). 0 이면 원래 색 (플레이 다시 시작) · 레전더리 확정 띠 내리기(단위)
+shop_restyle = 1
+shop_legend_down = 15
+shop_price_shift = 0.8
+# 상점 A 새로 그리기 (ShopSheetUI.cs, 2026-11-28 사용자 "아예 처음부터"). 0 이면 원래 상점(+ shop_restyle 색 바꾸기)
+shop_sheet_a = 1
+shop_price_cspace = 4
+# 숫자 글씨 글자 사이 (정보 창 등, GlobalStyleUI.NumLetterSpace, 2026-11-28 사용자 '상점 값처럼'). 0 이면 안 바꿔요
+ui_num_letter_space = 4
+shop_chip_text_dy = 0
+# 상점 장비 탭 C (ShopSheetUI.SpEquipC, 2026-11-29 사용자 'C 로'). 0 이면 예전 줄
+shop_equip_c = 1
+# 상점 구매 완료 B (ShopDoneUI.cs, 2026-11-29). 0 이면 안 띄워요
+shop_done_b = 1
+# 에러 창 → 경고 알림 (NoticeRestyleUI.NtErrorToToast · MessageBox.ShowMessage, 2026-11-29 사용자). 0 이면 예전 창
+error_toast = 1
