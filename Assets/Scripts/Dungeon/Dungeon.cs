@@ -64,7 +64,7 @@ public class Dungeon : MonoBehaviour
         coolTimeStartTime = coolTime;
         Boss_Lvl.text = getBossLevel(_bossLvl);
         Least_Damage_For_Boss.text = string.Format("{0:#,###0}", LeastDamage);
-        Boss_Name.text = dungeonData.DungeonName;
+        Boss_Name.text = DungeonNames.Show(dungeonData.DungeonName);   // 보이는 이름만 우주 이름 (2026-11-28)
         DungeonTitleImage.color = ColorForTitle;
     }
 

@@ -31,7 +31,7 @@ public partial class RemasterUI
     {
         var z = new System.Text.StringBuilder(t.Length);
         foreach(char c in t) z.Append(char.IsDigit(c) ? '0' : c);
-        return Mathf.Max(MeasureText(t, size), MeasureText(z.ToString(), size));
+        return Mathf.Max(MeasureG(t, size), MeasureG(z.ToString(), size));
     }
     static string MtText(Transform t, string path) { var x = t != null ? t.Find(path) : null; var tm = x != null ? x.GetComponent<TMP_Text>() : null; return tm != null ? tm.text : ""; }
     static Sprite MtSprite(Transform t, string path) { var x = t != null ? t.Find(path) : null; var im = x != null ? x.GetComponent<Image>() : null; return im != null ? im.sprite : null; }
@@ -155,7 +155,7 @@ public partial class RemasterUI
         for(int i = 0; i < 4; i++) {
             float cx0 = i * 90f;
             if(i > 0) MtSolid(s, cx0, 0f, 1f, 28f, new Color(1f, 1f, 1f, 0.12f));
-            float cw = 17f + 3f + MeasureText(res[i].val, 12f), rx = cx0 + 45f - cw / 2f;
+            float cw = 17f + 3f + MeasureG(res[i].val, 12f), rx = cx0 + 45f - cw / 2f;
             MtIcon(s, MtSprite(res[i].t, res[i].icon), rx + 8.5f, 14f, 17f);
             mtResTx[i] = PxText(s, res[i].val, rx + 20f, 14f, 12f, Color.white, 1.6f, Navy, TextAlignmentOptions.Left);
             if(res[i].btn != null && res[i].t != null) {
@@ -176,7 +176,7 @@ public partial class RemasterUI
         string stage = "", hp = "", kill = "";
         if(stageOn) {
             stage = MtText(mtIS, "Stage/Text (TMP)"); hp = MtText(mtIS, "Health/Text (TMP)"); kill = MtText(mtIS, "MonsterCount/Text (TMP)");
-            sw += 8f + MeasureText("스테이지", 10f) + 8f + MtW(stage, 14f) + 8f + 12f + 2f + MtW(hp, 11f) + 5f + 12f + 2f + MtW(kill, 11f);
+            sw += 8f + MeasureG("스테이지", 10f) + 8f + MtW(stage, 14f) + 8f + 12f + 2f + MtW(hp, 11f) + 5f + 12f + 2f + MtW(kill, 11f);
         } else sw -= 8f + 1f;   // 스테이지가 없으면 나눔 선도 빼요
         sw += 14f;
         Plate(s, "tb_strip", 0f, 32f, sw, 24f, 0f);
@@ -187,14 +187,14 @@ public partial class RemasterUI
         mtStageTx = mtHpTx = mtKillTx = null;
         if(stageOn) {
             MtSolid(s, x, cy - 6f, 1f, 12f, new Color(1f, 1f, 1f, 0.2f)); x += 1f + 8f;
-            PxText(s, "스테이지", x, cy, 10f, Hex("#ffd23f"), 1.2f, Navy, TextAlignmentOptions.Left); x += MeasureText("스테이지", 10f) + 8f;
+            PxText(s, "스테이지", x, cy, 10f, Hex("#ffd23f"), 1.2f, Navy, TextAlignmentOptions.Left); x += MeasureG("스테이지", 10f) + 8f;
             mtStageTx = PxText(s, stage, x, cy, 14f, Color.white, 1.6f, Navy, TextAlignmentOptions.Left); x += MtW(stage, 14f) + 8f;
             MtIcon(s, MtSprite(mtIS, "Health/Icon_Skull"), x + 6f, cy, 12f); x += 14f;
             mtHpTx = PxText(s, hp, x, cy, 11f, Color.white, 1.6f, Navy, TextAlignmentOptions.Left); x += MtW(hp, 11f) + 5f;
             MtIcon(s, MtSprite(mtIS, "MonsterCount/Icon_Skull"), x + 6f, cy, 12f); x += 14f;
             mtKillTx = PxText(s, kill, x, cy, 11f, Color.white, 1.6f, Navy, TextAlignmentOptions.Left);
         }
-        CrispTexts(s, true);
+        FullText(s);
     }
 
     Image MtIcon(Transform parent, Sprite sp, float cx, float cy, float size)
@@ -236,14 +236,14 @@ public partial class RemasterUI
             exEntryKey = key;
             foreach(Transform ch in exEntry) Destroy(ch.gameObject);
             // [btn gold 높이 30 · 안쪽 여백 12 · 별 18 · 사이 3 · 글 12]
-            float tw = MeasureText(label, 12f), w = 12f + 18f + 3f + tw + 12f, x = 350f - w, y = 616f;
+            float tw = MeasureG(label, 12f), w = 12f + 18f + 3f + tw + 12f, x = 350f - w, y = 616f;
             Plate(exEntry, "ex_entry_gold", x, y, w, 30f, 4f);
             var star = PxAt("Icon", exEntry, x + 12f + 9f, y + 15f, 18f, 18f).gameObject.AddComponent<Image>();
             star.sprite = MapSprite("ex_star"); star.preserveAspect = true; star.raycastTarget = false;
             PxText(exEntry, label, x + 12f + 18f + 3f, y + 15f, 12f, Color.white, 2f, Navy, TextAlignmentOptions.Left);
             if(can) Plate(exEntry, "ex_dot", x + w - 7f, y - 3f, 10f, 10f, 0f);
             MdHit(exEntry, x, y, w, 30f, ExOpen);
-            CrispTexts(exEntry, true);
+            FullText(exEntry);
         }
         if(exSheet != null && exSheet.gameObject.activeSelf) ExBuildSheet(false);
     }
@@ -305,6 +305,7 @@ public partial class RemasterUI
         sb.Append(mgr.Stardust).Append('|').Append(mgr.Blessing).Append('|').Append(need).Append('|').Append(can).Append('|').Append(can ? mgr.RebirthGain : 0).Append('|').Append(ExAugCount());
         foreach(var w in weapons) sb.Append('|').Append(w.name).Append(w.lv);
         foreach(var t in tags) sb.Append('|').Append((int)t).Append(':').Append(mgr.TagCount(t));
+        sb.Append('|').Append(mgr.TagCount(AugTag.Treasure)).Append(',').Append(mgr.TagCount(AugTag.Weapon));   // 아래 계열 그림 줄 (보물·무기 개수가 바뀌어도 다시 그려요, 2026-11-28 점검)
         string key = sb.ToString();
         // 스테이지만 바뀌면 글자·막대만 (다시 만들면 누른 게 씹혀요)
         if(!force && key == exSheetKey) { ExSetStage(stage, need); return; }
@@ -532,7 +533,7 @@ public partial class RemasterUI
             string b = it.btn;
             if(live) MdHit(s, x, y, sw, 80f, () => MnPress(b));
         }
-        CrispTexts(s, true);
+        FullText(s);
     }
     void MnIconAt(Transform s, string btn, float cx, float cy, float size)
     {

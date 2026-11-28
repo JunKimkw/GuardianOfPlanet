@@ -128,6 +128,6 @@ public class AuthManager : MonoBehaviour
     {
         Debug.LogWarning("[Auth] " + msg);
         var ui = FindFirstObjectByType<RemasterUI>();
-        if(ui != null) ui.Toast(msg, new Color(1f, 0.6f, 0.55f));
+        if(ui != null) ui.Toast(msg, new Color(1f, 0.6f, 0.55f), false, 0);
     }
 }

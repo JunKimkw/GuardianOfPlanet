@@ -174,7 +174,7 @@ public partial class AugmentManager
         ForgetPlanetRun(planetIndex, planetAbyss);
         FreshPlanetState();
         planetPendingLevels = 0;
-        ui.Toast("이 행성의 증강을 초기화했어요", Color.white, true);
+        ui.Toast("이 행성의 증강을 초기화했어요", Color.white, true, 2);
         ui.RefreshHUD();
     }
 

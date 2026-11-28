@@ -147,7 +147,7 @@ public partial class RemasterUI
         MdPlace();
         MdBuildStatus();
         MtBuild();   // 2단계 위쪽 (MainTopUI.cs)
-        CrispTexts(mdLayer, true);
+        FullText(mdLayer);
     }
 
     // 아래 바 윗선 → 판 위치 (화면 크기·안전 영역이 바뀌어도 따라가요)
@@ -232,12 +232,12 @@ public partial class RemasterUI
         void Item(string btn, string text, Color col)
         {
             MdIcon(mdHandleStatus, btn, x + 9f, cy, 18f); x += 18f + 3f;
-            PxText(mdHandleStatus, text, x, cy, 12f, col, 0f, null, TextAlignmentOptions.Left); x += MeasureText(text, 12f) + 6f;
+            PxText(mdHandleStatus, text, x, cy, 12f, col, 0f, null, TextAlignmentOptions.Left); x += MeasureG(text, 12f) + 6f;
         }
         Item("Dungeon", MdTicketText(), Hex("#d6e2ff"));
         if(tower.Length > 0) Item("Tower", tower, tc);
         if(gems > 0) Item("Collection", $"+{gems}", Hex("#ffd23f"));
-        CrispTexts(mdHandleStatus, true);
+        FullText(mdHandleStatus);
     }
 
     void MdOpen()
@@ -298,7 +298,7 @@ public partial class RemasterUI
             MdIcon(s, c.btn, x + 34f, y + 40f, 48f);
             PxText(s, c.title, x + 64f, y + 28f, 17f, Color.white, 2f, Navy, TextAlignmentOptions.Left);
             bool isTimer = c.btn == "Tower" && tower != "완료" && tower != "대기";
-            float tw = Mathf.Max(MeasureText(c.tag, 11f), isTimer ? MeasureText("00:00:00", 11f) : 0f) + 14f;
+            float tw = Mathf.Max(MeasureG(c.tag, 11f), isTimer ? MeasureG("00:00:00", 11f) : 0f) + 14f;
             Plate(s, "md_tag", x + 64f, y + 44f, tw, 18f, 0f);
             var tagTx = PxText(s, c.tag, x + 64f + tw / 2f, y + 53f, 11f, Color.white);
             if(c.btn == "Tower") mdTowerTag = isTimer ? tagTx : null;
@@ -321,7 +321,7 @@ public partial class RemasterUI
             if(b == "@menu") MdHit(s, x, y, 60f, 60f, MnOpen);   // 메뉴 → 메뉴 판 C (MainTopUI.cs, 2026-11-28 사용자)
             else MdHit(s, x, y, 60f, 60f, () => MdPress(b, false));
         }
-        CrispTexts(s, true);
+        FullText(s);
     }
 }
 

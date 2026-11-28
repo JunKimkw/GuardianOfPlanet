@@ -39,7 +39,8 @@ public partial class RemasterUI
         if(dm == null || dm.DungeonDatas == null) return new List<DungeonData>();
         return dm.DungeonDatas.Where(d => d != null).OrderBy(d => d.RequiredDPS).ToList();
     }
-    static string DnName(DungeonData d)
+    static string DnName(DungeonData d) => DungeonNames.Show(d.DungeonName);   // 보이는 이름 (우주 이름, 2026-11-28)
+    static string DnNameRaw(DungeonData d)
     {
         var toks = System.Text.RegularExpressions.Regex.Split((d.DungeonName ?? "").Trim(), @"\s+");
         if(toks.Length >= 3 && toks.All(t => t.Length == 1)) return string.Concat(toks.Take(toks.Length - 1)) + " " + toks.Last();   // "망 령 의  집" → "망령의 집"
@@ -214,5 +215,27 @@ public partial class RemasterUI
         rt.sizeDelta = new Vector2(w, h);
         rt.anchoredPosition = new Vector2(cx - w / 2f, top);
         genPad[box] = 0f;
+    }
+}
+
+// 던전 보이는 이름 (2026-11-28 사용자: "던전 이름을 우주나 별 관련된 걸로 바꿔 줘")
+//  저장(깬 던전 dungeon_clear_<원래 이름>)·장면 데이터는 원래 이름 그대로 두고, 화면에 보일 때만 바꿔요
+public static class DungeonNames
+{
+    static readonly System.Collections.Generic.Dictionary<string, string> Map = new System.Collections.Generic.Dictionary<string, string> {
+        { "사바나 평원", "별먼지 평원" },
+        { "망령의 집", "유령 성운" },
+        { "그린우드 숲", "초록 위성" },
+        { "아폴로의 불타는 산", "태양 화산" },
+        { "다크 메이즈 던전", "블랙홀 미궁" },
+    };
+    // 띄어 쓴 이름 정리 ("망 령 의  집" → "망령의 집") 뒤 바꿔요
+    public static string Show(string original)
+    {
+        var toks = System.Text.RegularExpressions.Regex.Split((original ?? "").Trim(), @"\s+");
+        string n = toks.Length >= 3 && System.Linq.Enumerable.All(toks, t => t.Length == 1)
+            ? string.Concat(System.Linq.Enumerable.Take(toks, toks.Length - 1)) + " " + toks[toks.Length - 1]
+            : string.Join(" ", toks);
+        return Map.TryGetValue(n, out var v) ? v : n;
     }
 }

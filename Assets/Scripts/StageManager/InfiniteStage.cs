@@ -452,10 +452,10 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         if(AugmentManager.Instance == null || AugmentManager.Instance.UI == null) return;
         if(ExpeditionZones.StageInZone(CurrentStage) != 1) return;
         var ui = AugmentManager.Instance.UI;
-        ui.Toast(ExpeditionZones.ZoneLabel(CurrentStage), new Color(0.75f, 0.9f, 1f), true);
+        ui.Toast(ExpeditionZones.ZoneLabel(CurrentStage), new Color(0.75f, 0.9f, 1f), true, 2);
         if(ExpeditionZones.Zone(CurrentStage) == 0 && ExpeditionZones.Dimension(CurrentStage) >= 2)
             foreach(var r in ExpeditionZones.Rules(CurrentStage))
-                ui.Toast(ExpeditionZones.RuleName(r), new Color(1f, 0.6f, 0.5f));
+                ui.Toast(ExpeditionZones.RuleName(r), new Color(1f, 0.6f, 0.5f), false, 0);
     }
 
     public void setSpawnSpeed()

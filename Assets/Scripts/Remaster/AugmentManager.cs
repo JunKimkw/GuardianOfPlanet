@@ -400,7 +400,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             // 모든 증강이 최대 레벨이면 별의 먼지로 대신 지급
             pendingPulls = 0;
             stardust += 5;
-            ui.Toast("모든 증강이 최대 레벨이에요! 별의 먼지 +5", AugmentDefs.TagColor(AugTag.Treasure));
+            ui.Toast("모든 증강이 최대 레벨이에요! 별의 먼지 +5", AugmentDefs.TagColor(AugTag.Treasure), false, 1);
             return;
         }
         pendingPulls--;
@@ -556,7 +556,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             // 폭발
             case "gunpowder": return HasExplosion || IsEquipped(SideWeapon.Bomber);   // 폭격기 폭탄 범위에도 들어가요
             case "embers": case "chain": case "furnace": case "shrapnel": case "heatwave": return HasExplosion;
-            case "hammer": return Level("chain") > 0;
+            case "hammer": return Level("chain") > 0 && AugmentDefs.ChainDepth(Level("chain")) + (TagCount(AugTag.Chain) >= 4 ? 2 : 0) >= 10;   // 10단에 닿을 수 있을 때만 (2026-11-28 사용자: 연쇄 폭발 + 연쇄 4세트)
             // 독
             case "venom": case "corrode": case "contagion": case "toxburst": case "nemesis": return HasPoison;
             case "cloud": return IsEquipped(SideWeapon.Poison) || Fused(AugmentDefs.FzPlague);   // 독 지대는 독 비행기에서만

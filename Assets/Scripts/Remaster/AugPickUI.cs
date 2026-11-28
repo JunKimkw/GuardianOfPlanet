@@ -22,6 +22,7 @@ public partial class RemasterUI
     bool ShowPullA(List<AugmentDef> defs, List<int> newLevels, List<bool> rerolled, string rerollLabel, Action<int> onAccept, Action<int> onReroll)
     {
         if(Tuning.Get("aug_pick_a", 1f) <= 0f) return false;
+        if(defs.Count > 3) return false;   // 카드 A 는 3장 자리만 있어요 (aug_choices 를 4 이상으로 올리면 예전 카드로, 2026-11-28 점검)
         MapFont();
         bool first = apLayer == null;
         if(first) {
@@ -37,7 +38,7 @@ public partial class RemasterUI
             apSheet = PxBox("Sheet", frame, 0f, 0f, 360f, 780f);
             openModals++;
             // 아래 서랍(자동·x1·원정·모험·올리기)은 어두운 막 너머로 비쳐 보여서 고르는 동안 숨겨요 (미리보기 A 엔 없어요, 2026-11-28 화면 비교 shot_req_45)
-            if(mdLayer != null) { var mcg = mdLayer.GetComponent<CanvasGroup>(); if(mcg == null) mcg = mdLayer.gameObject.AddComponent<CanvasGroup>(); mcg.alpha = 0f; }
+            MdHideFor(true);
         }
         foreach(Transform ch in apSheet) Destroy(ch.gameObject);
         if(apRoutine != null) StopCoroutine(apRoutine);
@@ -47,7 +48,7 @@ public partial class RemasterUI
         Action close = () => {
             if(apLayer != null) Destroy(apLayer.gameObject);
             apLayer = null; apSheet = null;
-            if(mdLayer != null) { var mcg = mdLayer.GetComponent<CanvasGroup>(); if(mcg != null) mcg.alpha = 1f; }
+            MdHideFor(false);
             openModals = Mathf.Max(0, openModals - 1);
             RefreshHUD();
         };
@@ -156,6 +157,16 @@ public partial class RemasterUI
         return true;
     }
     Action apTake;
+
+    // 아래 서랍 숨기기 (고르기·룰렛·환생 창이 떠 있는 동안). 여러 창이 겹쳐도 마지막 창이 닫힐 때만 다시 보여요 (2026-11-28 점검: 먼저 닫힌 창이 서랍을 다시 켰어요)
+    int mdHideCount;
+    void MdHideFor(bool on)
+    {
+        mdHideCount = Mathf.Max(0, mdHideCount + (on ? 1 : -1));
+        if(mdLayer == null) return;
+        var mcg = mdLayer.GetComponent<CanvasGroup>(); if(mcg == null) mcg = mdLayer.gameObject.AddComponent<CanvasGroup>();
+        mcg.alpha = mdHideCount > 0 ? 0f : 1f;
+    }
 
     IEnumerator ApCountdown(RectTransform fill, TextMeshProUGUI cd, Func<int> picked, Action<int> accept)
     {

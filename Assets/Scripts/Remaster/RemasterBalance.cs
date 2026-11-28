@@ -79,7 +79,7 @@ public static class RemasterBalance
     // ---- 환생 트리 "별의 가호"
     // 별의 가호 (2026-11-25 사용자 승인 '1': 끝없이 ×1.25 면 다른 성장을 다 덮어요 → 레벨당 배율·최대 레벨을 tuning 으로. 값은 성장 예산표에서 정해요)
     // 별의 가호 (2026-11-28 사용자 "너무 사기" → 추천안 A): 레벨당 ×1.25 → ×1.15, 가격 4 → 10 × 1.3^Lv
-    public static float StarPowerPerLevel => Tuning.Get("star_power_per_level", 1.15f);
+    public static float StarPowerPerLevel => Tuning.Get("star_power_per_level", 1.25f);
     public static int StarPowerMax => Mathf.Max(0, Tuning.GetInt("star_power_max", 99));
     public static int StarPowerCost(int level) => Mathf.FloorToInt(Tuning.Get("star_power_cost_base", 10f) * Mathf.Pow(1.3f, level));
 

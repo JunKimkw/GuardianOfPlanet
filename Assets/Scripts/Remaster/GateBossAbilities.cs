@@ -106,6 +106,6 @@ public class GateBossAbilities : MonoBehaviour
     static void Notify(string text)
     {
         var ui = AugmentManager.Instance != null ? AugmentManager.Instance.UI : null;
-        if(ui != null) ui.Toast(text, new Color(1f, 0.5f, 0.45f));
+        if(ui != null) ui.Toast(text, new Color(1f, 0.5f, 0.45f), false, 0);
     }
 }

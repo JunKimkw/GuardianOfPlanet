@@ -55,7 +55,7 @@ public partial class RemasterUI
         string box = enDungeon ? "dg_info" : "info";
 
         // 리본 제목 · 닫기
-        float rw = MeasureText("적 정보", 18f) + 44f;
+        float rw = MeasureG("적 정보", 18f) + 44f;
         Plate(s, "mg_title", 164f - rw / 2f, -18f, rw, 36f, 0f);
         BtnText(s, "적 정보", 164f, 0f, 18f, TextAlignmentOptions.Center, 0f, Hex("#10142a"));
         Plate(s, "ex_close", 328f - 10f - 38f, -16f, 38f, 38f, 38f * 4f / 30f);   // 모든 창 공통 회색 ✕ (2026-11-28, 예전 btn_close)
@@ -64,7 +64,7 @@ public partial class RemasterUI
         cl.gameObject.AddComponent<Button>().onClick.AddListener(CloseEnemyInfo);
         // 이름 · 칩 · 줄 이름
         PxText(s, enTitle, 16f, 38f, 16f, Color.white, 2f, Navy, TextAlignmentOptions.Left);
-        float cw = 1.5f + 9f + MeasureText(enChip, 13f) + 9f + 1.5f;
+        float cw = 1.5f + 9f + MeasureG(enChip, 13f) + 9f + 1.5f;
         Chip(s, "chip_dark", null, enChip, 328f - 16f - cw, 31f);   // (2026-11-28 사용자: 조금 내려 줘) 26 → 31
         PxText(s, enRow, 16f, 67f, 11f, Hex(enDungeon ? "#c9b8ff" : "#9fb4ff"), 0f, null, TextAlignmentOptions.Left);
 
@@ -105,7 +105,7 @@ public partial class RemasterUI
         var big = bigRt.gameObject.AddComponent<Image>();
         big.sprite = sel.img; big.preserveAspect = true; big.raycastTarget = false; if(sel.img == null) big.color = Color.clear;
         if(!string.IsNullOrEmpty(sel.tag)) {
-            float tw = MeasureText(sel.tag, 12f) + 18f;
+            float tw = MeasureG(sel.tag, 12f) + 18f;
             Plate(s, "en_pill", 28f, 170f, tw, 22f, 0f);
             PxText(s, sel.tag, 28f + tw / 2f, 181f, 12f, Color.white, 1f, Hex("#5a0010"));
         }
@@ -121,7 +121,7 @@ public partial class RemasterUI
         // 화면 가운데 (아래 기준이 아니라 가운데), 처음 열 때 아래에서 올라와요
         holder.anchorMin = holder.anchorMax = new Vector2(0.5f, 0.5f); holder.pivot = new Vector2(0.5f, 0.5f);
         holder.anchoredPosition = Vector2.zero;
-        CrispTexts(enLayer, true);
+        FullText(enLayer);
         if(slide) StartCoroutine(SlideIn(holder, hs));
     }
 

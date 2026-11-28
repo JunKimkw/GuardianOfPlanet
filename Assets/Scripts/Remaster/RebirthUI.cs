@@ -23,7 +23,8 @@ public partial class RemasterUI
     {
         if(Tuning.Get("rb_ui_a", 1f) <= 0f) return false;
         MapFont();
-        RbClose(false);
+        // 이미 떠 있으면 새로 만들지 않고 첫 화면으로만 (ShowRebirth 가 PauseForUI 를 한 번 더 불러서, 닫을 때 멈춤이 남았어요 — 2026-11-28 점검)
+        if(rbLayer != null) { if(mgr != null) mgr.ResumeFromUI(); RbBuildA(); return true; }
         rbLayer = Stretch("Rebirth", modalRoot);
         var cv = rbLayer.gameObject.AddComponent<Canvas>(); cv.overrideSorting = true; cv.sortingOrder = Mathf.RoundToInt(Tuning.Get("aug_pick_sort", 500f));
         rbLayer.gameObject.AddComponent<GraphicRaycaster>();
@@ -34,7 +35,7 @@ public partial class RemasterUI
         fit.target = frame; fit.Apply();
         rbSheet = PxBox("Sheet", frame, 0f, 0f, 360f, 780f);
         openModals++;
-        if(mdLayer != null) { var mcg = mdLayer.GetComponent<CanvasGroup>(); if(mcg == null) mcg = mdLayer.gameObject.AddComponent<CanvasGroup>(); mcg.alpha = 0f; }
+        MdHideFor(true);
         RbBuildA();
         return true;
     }
@@ -45,7 +46,7 @@ public partial class RemasterUI
         Destroy(rbLayer.gameObject);
         rbLayer = null; rbSheet = null;
         openModals = Mathf.Max(0, openModals - 1);
-        if(mdLayer != null) { var mcg = mdLayer.GetComponent<CanvasGroup>(); if(mcg != null) mcg.alpha = 1f; }
+        MdHideFor(false);
         RefreshHUD();
         if(resume && mgr != null) mgr.ResumeFromUI();
     }

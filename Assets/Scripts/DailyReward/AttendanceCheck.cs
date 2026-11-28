@@ -17,6 +17,9 @@ public class AttendanceCheck : MonoBehaviour, IDataPersistence
     private const string LastRewardTimeKey = "LastRewardTime";
 
     int RewardedIndex;
+    // 리마스터 출석 창(AttendGachaUI.cs)이 읽어요: 받은 날 수 · 오늘 받을 수 있나
+    public int RewardedCount => RewardedIndex;
+    public bool CanClaimToday => DateTime.Now.Date > GetLastRewardTime().Date && RewardedIndex < AttendanceDatas.Count;
 
     public GameObject priceTab;
     public Image RewardTab_Image;

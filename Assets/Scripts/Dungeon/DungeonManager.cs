@@ -73,7 +73,7 @@ public class DungeonManager : MonoBehaviour, IDataPersistence
 
         for(int i = 0; i < EnemiesParent.childCount; i++)
             EnemiesParent.GetChild(i).gameObject.SetActive(false);
-        StageInfoTitle.text = data.DungeonName;
+        StageInfoTitle.text = DungeonNames.Show(data.DungeonName);
         TotalEnemyText.text = "출현 몬스터: " + data.getTotalEnemy() + "마리";
 
         for(int i = 0; i < data.DungeonEnimes.Length; i++) {
@@ -100,6 +100,8 @@ public class DungeonManager : MonoBehaviour, IDataPersistence
         Movement_Text.text = data.enemyMovingSpeed.ToString("F2");
         Stun_Text.text = data.StunResistence + "%";
     }
+
+    public void DebugResetExtraTickets() { LimitExtraDungeonTicket = 0; setDungeonTicketText(); }   // [개발] T 키: 오늘 받은 입장권 횟수 0 (DungeonSheetUI.cs)
 
     public void setDungeonTicketText()
     {
@@ -132,7 +134,7 @@ public class DungeonManager : MonoBehaviour, IDataPersistence
     public void Pausestage()
     {
         PauseTab.SetActive(true);
-        pauseTab_CurentStage.text = currentDungeon.DungeonName;
+        pauseTab_CurentStage.text = DungeonNames.Show(currentDungeon.DungeonName);
     }
 
     //Dungeon Algorithm Related
@@ -152,7 +154,7 @@ public class DungeonManager : MonoBehaviour, IDataPersistence
 
         WeaponManager.instance.shootType = WeaponManager.ShootType.AutoShoot;
         TransformTab.instance.gameObject.SetActive(true);
-        TransformTab.instance.startFading(data.DungeonName);
+        TransformTab.instance.startFading(DungeonNames.Show(data.DungeonName));
 
         //Default the values
         KilledEnemy = 0;

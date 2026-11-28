@@ -37,6 +37,8 @@ public class DailyRewardManager : MonoBehaviour, IDataPersistence
     int myTime = DateTime.Now.DayOfYear;
 
     int adsPerDay;
+    public int AdsUsedToday => adsPerDay;   // 리마스터 일일 뽑기 창(AttendGachaUI.cs)이 읽어요
+    public void DebugResetAds() { adsPerDay = 0; }   // [개발] Y 키: 광고 한 번 더 다시 (AttendGachaUI.cs)
     bool Drafting;
     public bool DraftingSet
     {

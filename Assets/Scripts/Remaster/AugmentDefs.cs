@@ -449,7 +449,7 @@ public static class AugmentDefs
         A("contagion", "전염", AugTag.Plague, G, L => $"독에 걸린 적이 죽으면\n주변 {ContagionTargets(L)}마리에게 독 전염", 3),
         A("mutate", "변이", AugTag.Plague, G, L => $"누적: 독이 옮을 때마다 독 피해 +{MutatePer(L) * 100:0.##}%\n(최대 +{P(MutateCap)})"),
         A("toxburst", "독 폭발", AugTag.Plague, G, L => $"독이 {ToxburstStacks(L)}중첩 쌓이면 터지며\n주변 적에게 피해와 독"),
-        A("nemesis", "네메시스의 역병", AugTag.Plague, R, L => $"화면의 일반 적이 모두 독에 걸리면\n3초 뒤 한꺼번에 소멸\n(보스는 최대 체력의 {P(NemesisBoss(L))})"),
+        A("nemesis", "네메시스의 역병", AugTag.Plague, R, L => $"화면의 일반 적(5마리 이상)이 모두 독에 걸리면\n3초 뒤 한꺼번에 소멸 · 15초에 한 번\n(보스는 최대 체력의 {P(NemesisBoss(L))})"),
 
         // ---- 번개 (제우스)
         A("static", "정전기탄", AugTag.Thunder, S, L => $"적중 시 {P(StaticChance(L))} 확률로\n번개가 옆 적에게 2번 튐 (공격력의 50%)"),
@@ -729,7 +729,7 @@ public static class AugmentDefs
         new ComboDef("포보스", "공포", AugTag.Gravity, AugTag.Chain, "폭발이 주변 적을 중심으로 끌어당김", "끌어당김 + 폭발 피해 +20%"),
         new ComboDef("에리스", "불화", AugTag.Curse, AugTag.Plague, "독에 걸린 적을 처치하면 처치 1번 더", "독에 걸린 적을 처치하면 처치 2번 더"),
         new ComboDef("니케", "승리", AugTag.Split, AugTag.Crit, "파편도 치명타 적용 (확률 절반)", "파편도 치명타 적용 (같은 확률)"),
-        new ComboDef("키오네", "눈보라", AugTag.Frost, AugTag.Guard, "실드가 깎이면 화면 전체 3초 둔화", "실드가 깎이면 화면 전체 1.5초 빙결"),
+        new ComboDef("키오네", "눈보라", AugTag.Frost, AugTag.Guard, "실드가 깎이면 화면 전체 3초 둔화", "실드가 깎이면 화면 전체 1.5초 빙결 (보스는 둔화)"),
         new ComboDef("모로스", "운명", AugTag.Guard, AugTag.Gravity, "실드가 깎이면 즉시 블랙홀 생성", "실드가 깎이면 즉시 큰 블랙홀 생성"),
     };
     public const int ComboThunderHammer = 0, ComboReaper = 1, ComboDeepSleep = 2, ComboRainbow = 3, ComboFear = 4,
@@ -860,7 +860,7 @@ public static class AugmentDefs
             case AugTag.Plague: s = new[] { "독 지속 +1초", "전염 대상 +2", "보스에게도 전염", "지속 피해 2배 + 처치하면 무조건 전염" }; break;
             case AugTag.Thunder: s = new[] { "번개 튐 +1", "번개에 맞으면 잠깐 기절", "처치 20마다 낙뢰", "모든 적중이 번개를 띰" }; break;
             case AugTag.Frost: s = new[] { "적 이동속도 -10%", "얼어 있는 적 피해 2배", "얼었다 깨지면 폭발", "보스도 얼어붙음 + 빙결 확률 2배" }; break;
-            case AugTag.Gravity: s = new[] { "적중 시 적을 끌어당김", "보스 이동속도 -15%", "블랙홀 주기 절반 (없으면 20초마다)", "블랙홀 가운데의 일반 적 즉시 처치" }; break;
+            case AugTag.Gravity: s = new[] { "적중 시 적을 끌어당김", "보스 이동속도 -15%", $"블랙홀이 {(1f - Tuning.Get("horizon_set6_mul", 0.75f)) * 100f:0}% 더 자주 (없으면 {40f * Tuning.Get("horizon_set6_mul", 0.75f):0}초마다)", "블랙홀 가운데의 일반 적 즉시 처치" }; break;
             case AugTag.Guard: s = new[] { "실드 +1", "실드가 깎이면 반격 폭발", "남은 실드 1칸마다 피해 +4%", "스테이지마다 1번, 실드가 깎이면 10초 무적" }; break;
             default: return "";
         }
@@ -893,7 +893,7 @@ public static class AugmentDefs
         var m = AugmentManager.Instance;
         var via = m != null ? m.FusionVia(f) : SideWeapon.None;
         if(via == SideWeapon.None) via = f.a;
-        string text = $"[합체] {FusionPair(f)}\n{f.effect}\n{WeaponName(f.a)} 위력 ×{FusionPower:0} ({WeaponName(via)} 전용 증강 3개 제거)";
+        string text = $"[합체] {FusionPair(f)}\n{f.effect}\n({WeaponName(via)} 전용 증강 3개 제거)";
         if(via == f.b && m != null && !m.IsEquipped(f.a)) text += $"\n{WeaponName(f.b)} 자리에 {WeaponName(f.a)} 배치";
         return text;
     }

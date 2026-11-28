@@ -43,6 +43,10 @@ public partial class RemasterUI
         if(dsLayer == null) DsMakeLayer();
         DsSafe();
         CrispTexts(dsLayer);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // [개발] 던전 창이 열려 있을 때 T = 오늘 받은 입장권 횟수 0 (2026-11-28 사용자: + 를 다 써서 확인을 못 해요)
+        if(Input.GetKeyDown(KeyCode.T) && DungeonManager.instance != null) { DungeonManager.instance.DebugResetExtraTickets(); Toast("[개발] 입장권 추가 횟수를 0 으로", Color.white, false, 2); }
+#endif
         if(Time.unscaledTime < dsNext) return;
         dsNext = Time.unscaledTime + 0.5f;
         var dm0 = DungeonManager.instance;
@@ -124,6 +128,21 @@ public partial class RemasterUI
         if(dsQuick != null) dsQuick.anchoredPosition = new Vector2(0f, gap * K + b);
     }
 
+    // 던전 글씨 크기 (2026-11-28 사용자: "글씨들이 좀 큰 것 같아서") — 외출 중 ui_text_full 로 원래 크기(×1)가 됐던 것을 던전만 예전 ×0.82 (map_crisp_scale) 로.
+    //  dungeon_text_full 1 이면 다른 창처럼 원래 크기. 이미 연 창은 다시 열면 바뀌어요
+    // 글씨를 ×0.82 로 줄일 땐 칸(칩·이름판·별 줄) 폭도 같은 비율로 재요 (2026-11-28 사용자: 이름이 가운데가 아니에요 — 글씨만 줄어 왼쪽으로 쏠렸어요)
+    float DsTs => Tuning.Get("dungeon_text_full", 0f) > 0f || Tuning.Get("map_crisp_text", 1f) <= 0f ? 1f : Mathf.Clamp(Tuning.Get("map_crisp_scale", 0.82f), 0.5f, 1.2f);
+    void DsMeasured(System.Action build)
+    {
+        float keep = measureMul;
+        measureMul = DsTs;
+        try { build(); } finally { measureMul = keep; }
+    }
+    void DsText(Transform root)
+    {
+        if(Tuning.Get("dungeon_text_full", 0f) > 0f) FullText(root); else CrispTexts(root, true);
+    }
+
     void DsClose()
     {
         if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX();
@@ -158,7 +177,8 @@ public partial class RemasterUI
     }
 
     // ---- 지도
-    void DsBuildMap()
+    void DsBuildMap() => DsMeasured(DsBuildMapCore);
+    void DsBuildMapCore()
     {
         var list = DnList();
         var dm = DungeonManager.instance;
@@ -166,12 +186,13 @@ public partial class RemasterUI
         double my = DsMyPower();
         DsBuildRoute(list, rec, my);
         DsBuildQuick(list, rec);
-        CrispTexts(dsMap, true); CrispTexts(dsQuick, true);
+        DsText(dsMap); DsText(dsQuick);
         if(!dsScrolled && dsScroll != null) { Canvas.ForceUpdateCanvases(); dsScroll.verticalNormalizedPosition = 0f; dsScrolled = true; }   // 처음엔 맨 아래(쉬운 던전)부터
     }
 
     // 위: 재화 + 닫기 + 입장권 줄
-    void DsBuildTop()
+    void DsBuildTop() => DsMeasured(DsBuildTopCore);
+    void DsBuildTopCore()
     {
         var dm = DungeonManager.instance;
         Clear(dsTop);
@@ -187,13 +208,13 @@ public partial class RemasterUI
         bool full = dm.DungeonTicket >= 3;
         var left = System.DateTime.Today.AddDays(1) - System.DateTime.Now;
         string chip = full ? "가득" : $"{(int)left.TotalHours:00}:{left.Minutes:00}:{left.Seconds:00} 뒤 3장";
-        float cw = MeasureText(chip, 12f) + 20f;
+        float cw = MeasureG(chip, 12f) + 20f;
         Plate(dsTop, full ? "chip_yellow" : "chip_dark", px - 6f - cw, 60f, cw, 24f, 1f);
         PxText(dsTop, chip, px - 6f - cw / 2f, 72f, 12f, full ? Hex("#3a2000") : Hex("#e2d6ff"));
         Plate(dsTop, "nt_btn_y", px, 57f, 34f, 30f, 4f);
         BtnText(dsTop, "+", px + 17f, 71.5f, 20f, TextAlignmentOptions.Center, 0f, Hex("#6a2e00"));
         DsHitBox(dsTop, 12f + 336f - 50f, 50f, 50f, 44f, DsAddTicket);
-        CrispTexts(dsTop, true);
+        DsText(dsTop);
     }
 
     void DsBuildRoute(List<DungeonData> list, int rec, double my)
@@ -230,18 +251,23 @@ public partial class RemasterUI
             if(weak) PxIcon(node, "Icon_Lock03", 0f, 0f, 28f);
             if(cur) {
                 float side = c.x < 180f ? -1f : 1f;   // 1 = 왼쪽에 (미리보기). 차원문이 왼쪽이면 오른쪽에 (2026-11-28: 왼쪽 화면 밖으로 잘렸어요)
-                var ship = PxAt("Ship", node, side * (-size / 2f - 50f + 22f), -size / 2f + 6f + 22f, 44f, 44f);
-                var si = ship.gameObject.AddComponent<Image>(); si.sprite = Skin("Ship_LVL_1"); si.preserveAspect = true; si.raycastTarget = false;
-                ship.localRotation = Quaternion.Euler(0, 0, 28f * side);
-                float chipW = 1.5f + 9f + MeasureText("추천", 13f) + 9f + 1.5f;
-                Chip(node, "chip_yellow", null, "추천", side > 0 ? -size / 2f - 82f : size / 2f + 82f - chipW, -size / 2f + 54f, Hex("#3a2000"));
+                // 우주선은 뺐어요 (2026-11-28 사용자 "우주선은 없애 줘"). dungeon_ship 1 이면 다시
+                if(Tuning.Get("dungeon_ship", 0f) > 0f) {
+                    var ship = PxAt("Ship", node, side * (-size / 2f - 50f + 22f), -size / 2f + 6f + 22f, 44f, 44f);
+                    var si = ship.gameObject.AddComponent<Image>(); si.sprite = Skin("Ship_LVL_1"); si.preserveAspect = true; si.raycastTarget = false;
+                    ship.localRotation = Quaternion.Euler(0, 0, 28f * side);
+                }
+                float chipW = 1.5f + 9f + MeasureG("추천", 13f) + 9f + 1.5f;
+                bool shipOn = Tuning.Get("dungeon_ship", 0f) > 0f;   // 우주선이 없으면 '추천'을 차원문 바로 옆에
+                Chip(node, "chip_yellow", null, "추천", side > 0 ? (shipOn ? -size / 2f - 82f : -size / 2f - 6f - chipW) : (shipOn ? size / 2f + 82f - chipW : size / 2f + 6f), -size / 2f + 54f, Hex("#3a2000"));
             }
             float y = size / 2f - 6f;
             y += NamePlate(node, weak ? "plate_dim" : "dg_plate" + Mathf.Clamp(i, 0, 4), DnName(d), 0f, y, cur ? 17f : 15f, weak ? Hex("#9aa0b8") : Color.white);
             // 별 + 권장 칩
             string st = DsStars(d), req = "필요 " + KNum(d.RequiredDPS);   // 이 전투력이 돼야 열려요 (2026-11-28 사용자: 안 열리면 권장이 아니잖아 → 필요)
             int nStar = Mathf.Max(5, Mathf.Clamp((d.DungeonDifficulty ?? "").Count(ch => ch == '★'), 1, 10));
-            float sw = nStar * 12f * 0.95f, cw = MeasureText(req, 11f) + 18f, tot = sw + 4f + cw, x0 = -tot / 2f;
+            float sw = Mathf.Max(nStar * 12f * 0.95f * DsTs, MeasureG(st, 12f)) + 2f, cw = MeasureG(req, 11f) + 18f,   // 별 줄은 실제 글자 폭으로 (2026-11-28 사용자: 별 9개가 필요 3억과 겹쳐요)
+            tot = sw + 4f + cw, x0 = -tot / 2f;
             PxText(node, st, x0, y + 4f + 10f, 12f, Color.white, 0f, null, TextAlignmentOptions.Left);
             Plate(node, "chip_dark", x0 + sw + 4f, y + 4f, cw, 20f, 1f);
             PxText(node, req, x0 + sw + 4f + cw / 2f, y + 14f, 11f, weak ? Hex("#ff9a9a") : Color.white);
@@ -264,7 +290,7 @@ public partial class RemasterUI
         PxText(q, $"추천 던전 · 내 전투력 {KNum(DsMyPower())}", x, 18f, 12f, Hex("#c9b8ff"), 0f, null, TextAlignmentOptions.Left);
         string name = DnName(d);
         float avail = 336f - 3f - 8f - 104f - 8f - x;
-        PxText(q, name, x, 37f, 19f * Mathf.Min(1f, avail / Mathf.Max(1f, MeasureText(name, 19f))), Color.white, 2f, Navy, TextAlignmentOptions.Left);
+        PxText(q, name, x, 37f, 19f * Mathf.Min(1f, avail / Mathf.Max(1f, MeasureG(name, 19f))), Color.white, 2f, Navy, TextAlignmentOptions.Left);
         QuickButton(q, "btn_yellow_m", "ItemIcon_Gear_Sword", "입장", 336f - 3f - 8f - 104f, 104f, Hex("#6a2e00"), () => DsBuildSheet(rec, true));
     }
 
@@ -287,7 +313,8 @@ public partial class RemasterUI
         dsSheetSel = -1;
     }
 
-    void DsBuildSheet(int j, bool slide)
+    void DsBuildSheet(int j, bool slide) => DsMeasured(() => DsBuildSheetCore(j, slide));
+    void DsBuildSheetCore(int j, bool slide)
     {
         var list = DnList();
         if(j < 0 || j >= list.Count) return;
@@ -295,7 +322,8 @@ public partial class RemasterUI
         var d = list[j]; var dm = DungeonManager.instance;
         double my = DsMyPower(); bool ok = my >= d.RequiredDPS;
         // 잠긴 던전 (내 전투력 < 권장) 은 안 열려요 (2026-11-28 사용자: 잠겨 있는데 열 수 있어요)
-        if(!ok) { Toast($"전투력 {KNum(d.RequiredDPS)} 이 되면 열려요", new Color(1f, 0.85f, 0.5f)); if(dsSheetSel == j) DsCloseSheet(); return; }
+        if(!ok) { string rq = KNum(d.RequiredDPS); char lc = rq.Length > 0 ? rq[rq.Length - 1] : '0'; bool bat = lc >= 0xAC00 && lc <= 0xD7A3 ? (lc - 0xAC00) % 28 != 0 : "013678".IndexOf(lc) >= 0;   // 받침 있으면 이, 없으면 가 (5천이 · 2조가)
+            Toast($"전투력 {rq}{(bat ? "이" : "가")} 되면 열려요", new Color(1f, 0.85f, 0.5f)); if(dsSheetSel == j) DsCloseSheet(); return; }
         Clear(dsSheetLayer);
         dsSheetLayer.gameObject.SetActive(true);
         var dimImg = Stretch("Dim", dsSheetLayer).gameObject.AddComponent<Image>();
@@ -315,12 +343,12 @@ public partial class RemasterUI
         DsPortal(s, d, j, 10f + 70f, -70f + 70f, 140f, false);
         string title = DnName(d);
         float room2 = 360f - 14f - 40f - 8f - 164f;
-        float ts = 28f * Mathf.Min(1f, room2 / Mathf.Max(1f, MeasureText(title, 28f)));
+        float ts = 28f * Mathf.Min(1f, room2 / Mathf.Max(1f, MeasureG(title, 28f)));
         PxText(s, title, 164f, 16f + 17f, ts, Color.white, 3f * ts / 28f, Navy, TextAlignmentOptions.Left);
         float cx = 164f;
         string st = DsStars(d);
         int nStar = Mathf.Max(5, Mathf.Clamp((d.DungeonDifficulty ?? "").Count(ch => ch == '★'), 1, 10));
-        float sw = nStar * 13f * 0.95f + 18f;
+        float sw = Mathf.Max(nStar * 13f * 0.95f * DsTs, MeasureG(st, 13f)) + 2f + 18f;
         Plate(s, "chip_dark", cx, 58f, sw, 24f, 1f);
         PxText(s, st, cx + 9f, 58f + 12f, 13f, Color.white, 0f, null, TextAlignmentOptions.Left);
         cx += sw + 5f;
@@ -347,7 +375,7 @@ public partial class RemasterUI
         Kv(s, "ItemIcon_Energy_Blue", 20f, "웨이브 ", $"{(d.spawnAmount != null ? d.spawnAmount.Length : 0)}번", 180f, py + 114f);
         var line2 = PxBox("Line", s, 30f, py + 136f, 300f, 2f).gameObject.AddComponent<Image>(); line2.color = new Color(1, 1, 1, 0.08f); line2.raycastTarget = false;
         PxText(s, "보상", 30f, py + 160f, 13f, Hex("#c9b8ff"), 0f, null, TextAlignmentOptions.Left);
-        float rx = 30f + MeasureText("보상", 13f) + 12f;
+        float rx = 30f + MeasureG("보상", 13f) + 12f;
         rx = Reward(s, "ItemIcon_Money_Coin", 22f, GameManager.MoneyString(d.PriceGold), rx, py + 160f, null) + 12f;
         rx = Reward(s, null, 20f, d.PriceStoneAmount.ToString(), rx, py + 160f, StoneSprite(d.DungeonPriceStone != null ? d.DungeonPriceStone.stoneGrade : UpgradeStone.TypeOfStone.Normal)) + 12f;
         Reward(s, "ItemIcon_Star_Gold", 20f, GameManager.MoneyString(d.PriceEXP), rx, py + 160f, null);
@@ -356,19 +384,19 @@ public partial class RemasterUI
         bool cleared = DsCleared(d);
         DsBtn(s, "dg_btn_p", "ItemIcon_Trophy_Gold", "소탕", 184f, 384f, 160f, 44f, 17f, Hex("#3a0d66"), () => { dnPage = dsPage; dnSel = j; DungeonSweep(); dsKey = null; }).color = cleared ? Color.white : new Color(0.6f, 0.6f, 0.68f);
         Plate(s, "btn_yellow_l", 16f, 446f, 328f, 58f, 7f);
-        float gw = 30f + 8f + MeasureText("입장!", 28f) + 6f + MeasureText("(입장권 1)", 15f), gx = 180f - gw / 2f;
+        float gw = 30f + 8f + MeasureG("입장!", 28f) + 6f + MeasureG("(입장권 1)", 15f), gx = 180f - gw / 2f;
         PxIcon(s, "ItemIcon_Gear_Sword", gx + 15f, 446f + 29f, 30f);
         PxText(s, "입장!", gx + 38f, 446f + 29f, 28f, Color.white, 2f, Hex("#6a2e00"), TextAlignmentOptions.Left);
-        PxText(s, "(입장권 1)", gx + 38f + MeasureText("입장!", 28f) + 6f, 446f + 31f, 15f, Color.white, 2f, Hex("#6a2e00"), TextAlignmentOptions.Left);
+        PxText(s, "(입장권 1)", gx + 38f + MeasureG("입장!", 28f) + 6f, 446f + 31f, 15f, Color.white, 2f, Hex("#6a2e00"), TextAlignmentOptions.Left);
         DsHitBox(s, 16f, 446f, 328f, 58f, () => { dnPage = dsPage; dnSel = j; DsCloseSheet(); DungeonEnter(); });   // 예전 입장과 같은 순서 (DungeonUI.DungeonEnter)
-        CrispTexts(dsSheetLayer, true);
+        DsText(dsSheetLayer);
         if(slide) StartCoroutine(SlideIn(holder, hs));
     }
 
     Image DsBtn(Transform s, string sprite, string icon, string text, float x, float y, float w, float h, float size, Color ol, UnityEngine.Events.UnityAction act)
     {
         var img = Plate(s, sprite, x, y, w, h, 7f);
-        float tw = 22f + 6f + MeasureText(text, size), cx = x + w / 2f - tw / 2f;
+        float tw = 22f + 6f + MeasureG(text, size), cx = x + w / 2f - tw / 2f;
         PxIcon(s, icon, cx + 11f, y + h / 2f, 22f);
         PxText(s, text, cx + 28f, y + h / 2f, size, Color.white, 2f, ol, TextAlignmentOptions.Left);
         DsHitBox(s, x, y, w, h, act);

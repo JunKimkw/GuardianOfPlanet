@@ -597,13 +597,14 @@ public partial class RemasterUI : MonoBehaviour
                 close();
                 mgr.ResumeFromUI();
                 after?.Invoke();
-                Toast($"{cp.PlanetName} 행성의 증강을 초기화했어요", Color.white, true);
+                Toast($"{cp.PlanetName} 행성의 증강을 초기화했어요", Color.white, true, 2);
             }, 36);
         }
     }
     void Update()
     {
         UpdateNoticeRestyle();   // 게임 전체 안내 창 B안 (NoticeRestyleUI.cs)
+        UpdateAdCard();          // 모든 광고 보기 = 광고 카드 A (AdCardUI.cs, 2026-11-28)
         UpdateGlobalStyle();     // 게임 전체 스크롤 흐림 · 회색 닫기 (GlobalStyleUI.cs, 2026-11-28)
         UpdateShotRequest();     // Claude 의 스크린샷 요청 (GlobalStyleUI.cs, 에디터만)
         if(mgr != null && mgr.Loaded) { UpdatePlanetMap(); UpdateWeaponJob(); UpdateEquipSetBar(); UpdateEquipSortBar(); UpdateEquipUpB(); UpdateAutoDismantle(); UpdatePageSlides();
@@ -612,6 +613,7 @@ public partial class RemasterUI : MonoBehaviour
             UpdateCollectionSheet();   // 도감 A안 = 원래 칸으로 밑에서 올라오는 판 (CollectionSheetUI.cs)
             UpdateMainDrawer();     // 메인 화면 C안 끌어올리는 서랍 (MainDrawerUI.cs)
             UpdateDungeonSheet();   // 던전 B안 = 밑에서 올라오는 판 + 목록 + 입장 창 (DungeonSheetUI.cs)
+            UpdateAttendGacha();    // 출석 A · 일일 뽑기 A = 밑에서 올라오는 판 (AttendGachaUI.cs, 2026-11-28)
             // 새로 덮는 페이지 창(뽑기·던전·도감·버프·랭킹·설정)은 꺼 둬요 — 2026-11-27 사용자 "다른 창은 다 원래대로 돌려 두고, 원래 UI 를 이용해서".
             //  코드는 남겨 두고 ui_new_pages 1 이면 다시 켜져요 (켜고 끄면 플레이 다시 시작)
             if(Tuning.Get("ui_new_pages", 0f) > 0f) { UpdateGachaPage(); UpdateDungeonPage(); UpdateCollectionPage(); UpdateBuffPage(); UpdateRankingPage(); UpdateSettingsPage(); }
@@ -744,7 +746,8 @@ public partial class RemasterUI : MonoBehaviour
     readonly Dictionary<RectTransform, string> toastText = new Dictionary<RectTransform, string>();
     readonly Dictionary<RectTransform, Coroutine> toastRun = new Dictionary<RectTransform, Coroutine>();
 
-    public void Toast(string text, Color color, bool big = false)
+    // kind: -1 = 글·색으로 알아내요 · 0 경고 · 1 얻음 · 2 안내 (짧은 알림 A, 2026-11-28 토스트 89곳 점검)
+    public void Toast(string text, Color color, bool big = false, int kind = -1)
     {
         if(!EnsureBuilt()) return;
         // 같은 문구가 이미 떠 있으면 새로 띄우지 않고 그 알림의 시간만 다시 (2026-11-28 사용자: 똑같은 문구가 줄줄이 쌓여요)
@@ -752,6 +755,14 @@ public partial class RemasterUI : MonoBehaviour
             if(kv.Key == null || kv.Value != text) continue;
             if(toastRun.TryGetValue(kv.Key, out var old) && old != null) StopCoroutine(old);
             toastRun[kv.Key] = StartCoroutine(ToastLife(kv.Key, big ? 3f : 2.2f));
+            return;
+        }
+        if(Tuning.Get("toast_a", 1f) > 0f) {   // 짧은 알림 A (ToastUI.cs)
+            var ta = ToastA(text, color, big, kind);
+            toasts.Insert(0, ta);
+            ToastAStack();
+            toastText[ta] = text;
+            toastRun[ta] = StartCoroutine(ToastLife(ta, big ? 3f : 2.2f));
             return;
         }
         var box = Frame(toastRoot, "ItemFrame02_Single_Navy", new Vector2(900, big ? 124 : 96), Vector2.zero, new Color(1, 1, 1, 0.95f), "Toast");
@@ -779,6 +790,7 @@ public partial class RemasterUI : MonoBehaviour
         toasts.Remove(rt);
         toastText.Remove(rt); toastRun.Remove(rt);
         Destroy(rt.gameObject);
+        if(Tuning.Get("toast_a", 1f) > 0f) ToastAStack();   // 사라진 자리를 메워요 (2026-11-28 점검: 중간 알림이 사라지면 빈칸이 남았어요)
     }
     #endregion
 

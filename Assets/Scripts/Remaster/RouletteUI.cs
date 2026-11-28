@@ -90,11 +90,11 @@ public partial class RemasterUI
         fit.target = frame; fit.Apply();
         var s = PxBox("Sheet", frame, 0f, 0f, 360f, 780f);
         openModals++;
-        if(mdLayer != null) { var mcg = mdLayer.GetComponent<CanvasGroup>(); if(mcg == null) mcg = mdLayer.gameObject.AddComponent<CanvasGroup>(); mcg.alpha = 0f; }
+        MdHideFor(true);
         Action close = () => {
             if(layer != null) Destroy(layer.gameObject);
             openModals = Mathf.Max(0, openModals - 1);
-            if(mdLayer != null) { var mcg = mdLayer.GetComponent<CanvasGroup>(); if(mcg != null) mcg.alpha = 1f; }
+            MdHideFor(false);
             RefreshHUD();
         };
 

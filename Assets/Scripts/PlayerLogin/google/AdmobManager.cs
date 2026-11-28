@@ -140,6 +140,16 @@ public class AdmobManager : MonoBehaviour
             a?.Invoke();
     }
 
+    // 리마스터 광고 카드(AdCardUI.cs)가 읽어요: 광고가 화면에 떠 있나 (불러오는 중 15초 넘김 판단에서 빼려고)
+    public bool AdShowing { get; private set; }
+    int showSeq;
+    // 기다리던 광고를 취소 (카드가 '실패'로 바뀐 뒤 늦게 온 광고가 갑자기 뜨지 않게)
+    public void CancelPendingShow()
+    {
+        showSeq++;
+        if(LoadingAdsScreen != null) LoadingAdsScreen.SetActive(false);
+    }
+
     // 공용: 광고를 보여 주고 보상. 광고 제거 구매자는 noAdsTab 안내 후 바로 보상
     void ShowRewarded(Action onReward, bool showNoAdsTab)
     {
@@ -150,10 +160,13 @@ public class AdmobManager : MonoBehaviour
             return;
         }
         LoadingAdsScreen.SetActive(true);
+        int seq = ++showSeq;
         LoadRewardedAd(() => {
+            if(seq != showSeq) return;   // 취소됐어요 (CancelPendingShow)
             if(rewardedAd != null && rewardedAd.CanShowAd()) {
                 var ad = rewardedAd;
                 rewardedAd = null; // 한 번 보여 준 광고는 다시 못 씀
+                AdShowing = true;
                 ad.Show((Reward reward) => RunOnMainThread(() => {
                     LoadingAdsScreen.SetActive(false);
                     onReward?.Invoke();
@@ -210,11 +223,15 @@ public class AdmobManager : MonoBehaviour
     public void RewardedAdEvents(RewardedAd ad)
     {
         ad.OnAdFullScreenContentClosed += () => RunOnMainThread(() => {
+            AdShowing = false;
+            // 끝까지 안 보고 닫아도 '불러오는 중'이 남지 않게 (2026-11-28: 예전엔 보상을 받을 때만 꺼졌어요)
+            if(LoadingAdsScreen != null) LoadingAdsScreen.SetActive(false);
             // 다음 광고 미리 불러오기
             LoadRewardedAd();
         });
         ad.OnAdFullScreenContentFailed += (AdError error) => RunOnMainThread(() => {
             Debug.LogError("Rewarded ad failed to open full screen content with error : " + error);
+            AdShowing = false;
             LoadingAdsScreen.SetActive(false);
             LoadRewardedAd();
         });

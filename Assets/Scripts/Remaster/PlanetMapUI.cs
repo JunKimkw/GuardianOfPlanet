@@ -224,16 +224,18 @@ public partial class RemasterUI
     }
     // 미원(원래 게임 글꼴, GameFont · PxTextG · GameFontAll) 글씨 폭 (미리보기 px). 넓힌 숫자 사이(num_cspace)까지
     //  MeasureText 는 주아 기준이라, 미원으로 바꾼 창에선 뒤에 붙는 글이 겹쳤어요 (2026-11-28 증강 자세히 창 shot_req_42: "리롤 주머니★1")
+    // measureMul: 글씨를 만든 뒤 줄이는 창(던전 ×0.82)에서 칸 폭도 같이 줄이려고 잠깐 바꿔요 (DungeonSheetUI.DsMeasured)
+    float measureMul = 1f;
     float MeasureG(string text, float size)
     {
-        if(!GameKo(out var kf, out _)) return MeasureText(text, size);
+        if(!GameKo(out var kf, out _)) return MeasureText(text, size) * measureMul;
         MeasureText("", size);   // 재는 글자 만들기
         var keep = measure.font; float ks = measure.fontSize; float kc = measure.characterSpacing; bool kr = measure.richText;
         measure.font = kf; measure.fontSize = size * K * Tuning.Get("ui_game_ko_scale", 1f); measure.characterSpacing = 0f; measure.richText = true;
         string s = NumSpacing.Em != null ? NumSpacing.I.PreprocessText(text) : text;
         float w = measure.GetPreferredValues(s).x / K;
         measure.font = keep; measure.fontSize = ks; measure.characterSpacing = kc; measure.richText = kr;
-        return w;
+        return w * measureMul;
     }
     // 버튼 글씨 폭 (미리보기 px, 베이글 기준)
     float MeasureBtn(string text, float size)
@@ -720,7 +722,7 @@ public partial class RemasterUI
             ("Ore", 22f, (stone != null ? stone.StoneAmount : 0).ToString("N0")),
         };
         foreach(var r in res) {
-            float tw = MeasureText(r.text, 15f);
+            float tw = MeasureG(r.text, 15f);
             float w = 2f + 3f + 24f + 4f + tw + 10f + 2f;   // 테두리·안쪽 여백·아이콘·사이·글자
             Plate(parent, "res", x, 10f, w, 30f, 1f);
             PxIcon(parent, r.icon, x + 2f + 3f + 12f, 25f, r.size);
@@ -766,7 +768,7 @@ public partial class RemasterUI
             }
             bool lockIcon = !open;
             float subSize = Tuning.Get("dim_tab_sub_size", 14f);   // 작은 숫자 2/14 (2026-11-28 사용자: 좀 키워 줘, 11 → 14)
-            float wName = MeasureText(names[d], 16f), wSub = sub.Length > 0 ? MeasureText(sub, subSize) : 0f;
+            float wName = MeasureG(names[d], 16f), wSub = sub.Length > 0 ? MeasureG(sub, subSize) : 0f;
             float total = (lockIcon ? 16f + 5f : 0f) + wName + (sub.Length > 0 ? 5f + wSub : 0f);
             float cx = tx + 54f - total / 2f, cy = ty + 22f;
             if(lockIcon) { PxIcon(mapTop, "Icon_Lock03", cx + 8f, cy, 16f); cx += 21f; }
@@ -911,7 +913,7 @@ public partial class RemasterUI
     #region 지도
     void OnDimTab(int d)
     {
-        if(!DimOpen(d)) { Toast(DimLockText(d), Color.white, true); return; }
+        if(!DimOpen(d)) { Toast(DimLockText(d), Color.white, true, 0); return; }
         if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX();
         ShowDim(d);
     }
@@ -924,7 +926,7 @@ public partial class RemasterUI
         BuildTop(dim);
         BuildNav(dim);
         BuildRoute(dim);
-        CrispTexts(mapRoot, true);
+        FullText(mapRoot);
     }
 
     // 행성 k 의 가운데 (지도 안 px, 위가 0). 미리보기: 짝수 x 97, 홀수 x 256, 아래에서 위로
@@ -1051,7 +1053,7 @@ public partial class RemasterUI
     // 작은 띠 (칩): 높이 24, 글자 13px, 아이콘 16 (왼쪽 여백 5) 또는 글자만 (여백 9). 폭을 돌려줘요
     float Chip(Transform parent, string sprite, string icon, string text, float x, float y, Color? textColor = null, bool centerX = false)
     {
-        float tw = MeasureText(text, 13f);
+        float tw = MeasureG(text, 13f);
         float w = 1.5f + (icon != null ? 5f + 16f + 4f : 9f) + tw + 9f + 1.5f;
         if(centerX) x -= w / 2f;
         Plate(parent, sprite, x, y, w, 24f, 1f);
@@ -1089,7 +1091,7 @@ public partial class RemasterUI
     // 이름판: 글자 size px, 안쪽 여백 3/12/4, 테두리 2.5 → 높이 = 글자줄 + 12. 높이를 돌려줘요
     float NamePlate(Transform parent, string sprite, string text, float cx, float top, float size, Color textColor, string checkIcon = null)
     {
-        float tw = MeasureText(text, size) + (checkIcon != null ? 4f + 14f : 0f);
+        float tw = MeasureG(text, size) + (checkIcon != null ? 4f + 14f : 0f);
         float w = tw + 24f + 5f, h = size * 1.2f + 12f;
         Plate(parent, sprite, cx - w / 2f, top, w, h, 4f);
         float x = cx - tw / 2f;
@@ -1167,7 +1169,7 @@ public partial class RemasterUI
             glow.effectColor = new Color(79 / 255f, 195 / 255f, 1f, 0.35f);
             glow.effectDistance = new Vector2(6, 6);
             shipRt = ship; shipBase = ship.anchoredPosition;
-            float chipW = 1.5f + 9f + MeasureText("현재 위치", 13f) + 9f + 1.5f;
+            float chipW = 1.5f + 9f + MeasureG("현재 위치", 13f) + 9f + 1.5f;
             Chip(node, "chip_yellow", null, "현재 위치", side > 0 ? -56f - 78f : 56f + 78f - chipW, -56f + 52f, Hex("#3a2000"));
         }
 
@@ -1185,7 +1187,7 @@ public partial class RemasterUI
             y += 6f;
             var chips = new[] { "체력 " + PlanetDimension.HpText(dim, p), $"규칙 {PlanetDimension.Rules(p, NextMap(dim, p), dim).Count}개", "정예" };
             float tot = -4f;
-            foreach(var t in chips) tot += 1.5f * 2f + 9f * 2f + MeasureText(t, 13f) + 4f;
+            foreach(var t in chips) tot += 1.5f * 2f + 9f * 2f + MeasureG(t, 13f) + 4f;
             float x = -tot / 2f;
             foreach(var t in chips) x += Chip(node, "chip_abyss", null, t, x, y) + 4f;
             y += 24f + 6f;
@@ -1244,14 +1246,14 @@ public partial class RemasterUI
         // 이름이 길면 (평행 베헤모스 1-1) 출격 버튼 앞까지 들어가게 글자를 줄여요
         string qt = $"{PlanetTitle(dim, p)} {sm.planets[p].StagesOfThisPlanet[m].StageName}";
         float avail = 336f - 3f - 8f - 112f - 8f - x;
-        float qs = 20f * Mathf.Min(1f, avail / Mathf.Max(1f, MeasureText(qt, 20f)));
+        float qs = 20f * Mathf.Min(1f, avail / Mathf.Max(1f, MeasureG(qt, 20f)));
         PxText(q, qt, x, 37f, qs, Color.white, 2f, Navy, TextAlignmentOptions.Left);
         QuickButton(q, "btn_yellow_m", "ItemIcon_Gear_Sword", "출격", 336f - 3f - 8f - 112f, 112f, Hex("#6a2e00"), () => Launch(dim, p, m));
     }
     void QuickButton(Transform parent, string sprite, string icon, string text, float x, float w, Color ol, Action onClick)
     {
         Plate(parent, sprite, x, 7f, w, 46f, 7f);
-        float tw = MeasureText(text, 22f), total = 24f + 8f + tw, cx = x + w / 2f - total / 2f;
+        float tw = MeasureG(text, 22f), total = 24f + 8f + tw, cx = x + w / 2f - total / 2f;
         PxIcon(parent, icon, cx + 12f, 30f, 24f);
         PxText(parent, text, cx + 32f, 30f, 22f, Color.white, 2f, ol, TextAlignmentOptions.Left);
         var hit = PxBox("Go", parent, x, 7f, w, 46f);
@@ -1322,7 +1324,7 @@ public partial class RemasterUI
         // (2026-11-25 사용자: 닫기 X 가 이름을 가려요) 이름이 길면 (심연 베헤모스, 평행 헤파이스토스) X 앞까지 들어가게 글자를 줄여요
         string title = PlanetTitle(dim, p);
         float titleRoom = 360f - 14f - 40f - 8f - 160f;
-        float titleSize = 30f * Mathf.Min(1f, titleRoom / Mathf.Max(1f, MeasureText(title, 30f)));
+        float titleSize = 30f * Mathf.Min(1f, titleRoom / Mathf.Max(1f, MeasureG(title, 30f)));
         PxText(s, title, 160f, 16f + 18f, titleSize, Color.white, 3f * titleSize / 30f, Navy, TextAlignmentOptions.Left);
         float cx = 160f;
         cx += Chip(s, "chip_dark", "ItemIcon_Gear_Sword", $"{WeaponOf(p)} 행성", cx, 58f) + 5f;
@@ -1409,7 +1411,7 @@ public partial class RemasterUI
         // 출격 (left 16, top 476, 328×56, 칼 30 + 28px)
         Plate(s, abyss ? "btn_red_l" : "btn_yellow_l", 16f, 476f, 328f, 56f, 7f);
         string goText = abyss ? "도전!" : "출격!";
-        float gw = 30f + 8f + MeasureText(goText, 28f), gx = 180f - gw / 2f;
+        float gw = 30f + 8f + MeasureG(goText, 28f), gx = 180f - gw / 2f;
         PxIcon(s, abyss ? "ItemIcon_Skull" : "ItemIcon_Gear_Sword", gx + 15f, 476f + 28f, 30f);
         PxText(s, goText, gx + 38f, 476f + 28f, 28f, Color.white, 2f, abyss ? Hex("#5a0010") : Hex("#6a2e00"), TextAlignmentOptions.Left);
         var go = PxBox("Go", s, 16f, 476f, 328f, 56f);
@@ -1417,7 +1419,7 @@ public partial class RemasterUI
         var gb = go.gameObject.AddComponent<Button>();
         gb.onClick.AddListener(() => Launch(dim, p, m));
         gb.interactable = MapOpen(dim, p, m);
-        CrispTexts(sheetLayer, true);
+        FullText(sheetLayer);
     }
 
     // 보스 그림: 그림자(흰 동그라미 'Circle')는 빼고 가장 큰 몸통 그림 (2026-11-25: 흰 동그라미가 나왔어요)
@@ -1476,7 +1478,7 @@ public partial class RemasterUI
         PxIcon(s, icon, x + iconSize / 2f, cy, iconSize);
         x += iconSize + 6f;
         PxText(s, label, x, cy, 14f, Hex("#cfd6f5"), 0f, null, TextAlignmentOptions.Left);
-        x += MeasureText(label.TrimEnd(), 14f) + (label.EndsWith(" ") ? 4f : 0f);   // 끝 띄어쓰기는 폭에 안 잡혀요
+        x += MeasureG(label.TrimEnd(), 14f) + (label.EndsWith(" ") ? 4f : 0f);   // 끝 띄어쓰기는 폭에 안 잡혀요
         PxText(s, value, x, cy, 16f, Color.white, 0f, null, TextAlignmentOptions.Left);
     }
     // 보상 하나: 아이콘 + 값 (16px). 끝 x 를 돌려줘요
@@ -1488,7 +1490,7 @@ public partial class RemasterUI
         } else if(icon != null) PxIcon(s, icon, x + iconSize / 2f, cy, iconSize);
         x += iconSize + 4f;
         PxText(s, value, x, cy, 16f, Color.white, 0f, null, TextAlignmentOptions.Left);
-        return x + MeasureText(value, 16f);
+        return x + MeasureG(value, 16f);
     }
 
     // 강화석 그림: 옛날 결과 창의 강화석 칸에서 가져와요

@@ -305,7 +305,7 @@ public class StageManager : MonoBehaviour
     {
         int side = Random.value < 0.5f ? 2 : 4;   // 2 = 위, 4 = 아래 (EnemyManager.RandomLocation)
         var ui = AugmentManager.Instance != null ? AugmentManager.Instance.UI : null;
-        if(ui != null) ui.Toast(side == 2 ? "위쪽에서 대군 출현!" : "아래쪽에서 대군 출현!", new Color(1f, 0.45f, 0.35f), true);
+        if(ui != null) ui.Toast(side == 2 ? "위쪽에서 대군 출현!" : "아래쪽에서 대군 출현!", new Color(1f, 0.45f, 0.35f), true, 0);   // 경고 (느낌표라 얻음으로 잘못 떴어요)
         yield return new WaitForSeconds(Mathf.Max(0f, Tuning.Get("planet_horde_delay", 1f)));
         if(!InBattle) yield break;
         var em = EnemyManager.Instance;
@@ -463,7 +463,7 @@ public class StageManager : MonoBehaviour
         StartSpawningEnemy();
         // 차원 알림 (2026-11-25): "평행 우주 · 질주: 적 이동속도 +30%"
         if(CurrentDim != PlanetDimension.Normal && AugmentManager.Instance != null && AugmentManager.Instance.UI != null)
-            AugmentManager.Instance.UI.Toast($"{PlanetDimension.Name(CurrentDim)}\n{PlanetDimension.RulesText(CurrentRules)}", PlanetDimension.Accent(CurrentDim), true);
+            AugmentManager.Instance.UI.Toast($"{PlanetDimension.Name(CurrentDim)}\n{PlanetDimension.RulesText(CurrentRules)}", PlanetDimension.Accent(CurrentDim), true, 2);
 
         isInStage = true;
     }

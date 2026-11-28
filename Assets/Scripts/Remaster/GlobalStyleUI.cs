@@ -112,6 +112,12 @@ public partial class RemasterUI
     //  CrispTexts 는 외곽선 있는 글만 바꾸면서 크기를 0.82 배로 줄이고(map_crisp_scale), 숫자만 있는 글은 숫자 글꼴로 바꿔요. 외곽선 없는 글은 주아 그대로
     //  → 미리보기보다 글자가 작고 글꼴이 섞였어요 (2026-11-28 화면 비교: 원정 창 shot_req_39 · 증강 자세히 창 shot_req_40)
     //  여기선 모든 글을 미원(GameFont)으로, 크기는 그대로(= 미리보기 px), 외곽선 있던 글은 같은 외곽선 색으로. 바꾼 글은 CrispTexts 가 다시 안 건드려요
+    // 창 글 = 미리보기 크기 그대로 (GameFontAll) · ui_text_full 0 이면 예전처럼 0.82 배 (CrispTexts) — 2026-11-28 외출 중 작업 4: 상단 바 · 메뉴 판 · 서랍 · 던전 · 행성 지도 · 적 정보 창
+    void FullText(Transform root)
+    {
+        if(Tuning.Get("ui_text_full", 1f) > 0f) GameFontAll(root); else CrispTexts(root, true);
+    }
+
     void GameFontAll(Transform root)
     {
         if(root == null) return;

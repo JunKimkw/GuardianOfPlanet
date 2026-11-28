@@ -20,6 +20,7 @@ public partial class RemasterUI
     void UpdateNoticeRestyle()
     {
         if(Tuning.Get("notice_restyle", 1f) <= 0f) return;
+        NtAlertsToToast();
         if(!ntScanned) {
             ntScanned = true;
             foreach(var t in FindObjectsByType<RectTransform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
@@ -34,6 +35,32 @@ public partial class RemasterUI
         // 던전 입장권: 오늘 받은 수 (창이 떠 있을 때)
         if(ntDungeonHint != null && ntDungeonHint.gameObject.activeInHierarchy && DungeonManager.instance != null)
             ntDungeonHint.text = $"오늘 {DungeonManager.instance.ExtraTicketsToday} / 3 번 받았어요";
+    }
+
+    // 제목 없는 잠금 알림 (Canvas/Tabs Above Buttons/Alerts/… 예: "베해모스 행성 클리어 이후 이용 가능합니다", 파란 판 + 빨간 느낌표)
+    //  → 창 대신 다른 잠금 안내와 같은 짧은 알림(Toast)으로 (2026-11-28 사용자 "다른 에러 메시지랑 통일" → 안내 창으로 입혔더니 "이상한데")
+    //  글은 해요체로: "OO 행성 클리어 이후 이용 가능합니다" → "OO 행성을 깨면 열려요" (베해모스 오타도 고쳐요). alert_toast 0 이면 원래 창
+    Transform ntAlerts; bool ntAlertsTried;
+    void NtAlertsToToast()
+    {
+        if(Tuning.Get("alert_toast", 1f) <= 0f) return;
+        if(ntAlerts == null) {
+            if(ntAlertsTried) return;
+            ntAlertsTried = true;
+            var go = GameObject.Find("Canvas/Tabs Above Buttons");
+            ntAlerts = go != null ? go.transform.Find("Alerts") : null;
+            if(ntAlerts == null) return;
+        }
+        foreach(Transform c in ntAlerts) {
+            if(!c.gameObject.activeSelf) continue;
+            var info = c.GetComponentsInChildren<TMP_Text>(true);
+            string msg = "";
+            foreach(var t in info) if(t.name == "Text_Info") { msg = t.text; break; }
+            c.gameObject.SetActive(false);
+            msg = msg.Replace("\n", " ").Replace("베해모스", "베헤모스").Trim();
+            msg = System.Text.RegularExpressions.Regex.Replace(msg, @"(.+?) 행성 클리어 이후\s*이용 가능합니다\.?", "$1 행성을 깨면 열려요");
+            if(msg.Length > 0) Toast(msg, new Color(1f, 0.85f, 0.5f));
+        }
     }
 
     static readonly Vector3[] corners0 = new Vector3[4];
