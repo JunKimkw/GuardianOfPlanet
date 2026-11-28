@@ -28,6 +28,8 @@ public partial class RemasterUI
         public GameObject page;
         public RectTransform layer, frame, baseRt, dim, body;
         public string key;
+        public string[] keep = AgKeep;      // 숨기지 않을 원래 팝업
+        public string closePath = "Button_Close";
         public readonly List<CanvasGroup> hidden = new List<CanvasGroup>();
     }
     readonly SheetHost atHost = new SheetHost(), dwHost = new SheetHost();
@@ -64,14 +66,14 @@ public partial class RemasterUI
         var host = h.page.transform;
         // 원래 판·배경은 숨겨요 (팝업만 남겨요)
         foreach(Transform t in host) {
-            if(System.Array.IndexOf(AgKeep, t.name) >= 0) continue;
+            if(System.Array.IndexOf(h.keep, t.name) >= 0) continue;
             var cg = t.GetComponent<CanvasGroup>(); if(cg == null) cg = t.gameObject.AddComponent<CanvasGroup>();
             cg.alpha = 0f; cg.blocksRaycasts = false;
             if(!h.hidden.Contains(cg)) h.hidden.Add(cg);
         }
         h.layer = Stretch("SheetA", host);
         int idx = host.childCount - 1;
-        foreach(var n in AgKeep) { var t = host.Find(n); if(t != null) idx = Mathf.Min(idx, t.GetSiblingIndex()); }
+        foreach(var n in h.keep) { var t = host.Find(n); if(t != null) idx = Mathf.Min(idx, t.GetSiblingIndex()); }
         h.layer.SetSiblingIndex(idx);   // 원래 팝업보다 아래
         var fit = h.layer.gameObject.AddComponent<RemasterWidthFit>();
         h.frame = Rect("Frame", h.layer, new Vector2(1080, 2340), Vector2.zero);
@@ -114,7 +116,7 @@ public partial class RemasterUI
     void AgClose(SheetHost h)
     {
         if(h.page == null) return;
-        var c = h.page.transform.Find(h == dwHost ? "Roulette/Button_Close" : "Button_Close");
+        var c = h.page.transform.Find(h == dwHost ? "Roulette/Button_Close" : h.closePath);
         var b = c != null ? c.GetComponent<Button>() : null;
         if(b != null) b.onClick.Invoke(); else h.page.SetActive(false);
     }

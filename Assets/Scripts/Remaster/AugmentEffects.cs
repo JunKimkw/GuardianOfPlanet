@@ -1062,13 +1062,70 @@ public partial class AugmentManager
     }
 
     // 주변 일반 적을 center 쪽으로 조금 당겨요
+    // 끌어당김 (2026-11-28 사용자: 뭉치는 모습이 이상하고 너무 뭉쳐서 몇 마리인지 안 보여요)
+    //  예전: 맞을 때마다 0.12 씩 순간이동 + 한 점까지 → 덜덜 튀고 완전히 겹쳤어요
+    //  지금: 옮길 만큼을 PullNudge 에 쌓아 두고 부드럽게 미끄러지듯 (pull_smooth) · 맞은 적에서 pull_min_dist 안으로는 안 들어와요 ·
+    //        끌려온 적끼리 pull_sep 보다 가까우면 서로 밀어내요 (한 덩어리지만 몇 마리인지 보이게)
+    static readonly List<Enemy> pullTmp = new List<Enemy>();
+    static readonly List<Vector3> pullPos = new List<Vector3>();
     static void PullToward(Vector3 center, float radius, float amount, Enemy exclude)
     {
+        float minD = Tuning.Get("pull_min_dist", 0.7f), sep = Tuning.Get("pull_sep", 0.5f);
+        amount *= Tuning.Get("pull_amount_mul", 1f);
+        center.z = 0f;
+        pullTmp.Clear(); pullPos.Clear();
         foreach(var t in EnemiesInRadius(center, radius)) {
-            if(t == exclude || t.IsBoss) continue;
-            Vector3 d = center - t.transform.position;
-            t.transform.position += Vector3.ClampMagnitude(d, amount);
+            if(t == null || t == exclude || t.IsBoss) continue;
+            Vector3 p = t.transform.position + PullNudge.Pending(t);
+            Vector3 d = center - p; d.z = 0f;
+            float dist = d.magnitude;
+            if(dist > minD + 0.001f) p += d / dist * Mathf.Min(amount, dist - minD);   // 가까이 와 있으면 더 안 당겨요
+            pullTmp.Add(t); pullPos.Add(p);
+        }
+        // 서로 밀어내기 (끌려온 적끼리만, 두 번)
+        for(int it = 0; it < 2; it++)
+            for(int i = 0; i < pullPos.Count; i++)
+                for(int j = i + 1; j < pullPos.Count; j++) {
+                    Vector3 a = pullPos[i], b = pullPos[j], ab = b - a; ab.z = 0f;
+                    float m = ab.magnitude;
+                    if(m >= sep) continue;
+                    Vector3 dir = m > 0.0001f ? ab / m : (Vector3)Random.insideUnitCircle.normalized;
+                    Vector3 push = dir * (sep - m) * 0.5f;
+                    pullPos[i] = a - push; pullPos[j] = b + push;
+                }
+        for(int i = 0; i < pullTmp.Count; i++) {
+            var t = pullTmp[i];
+            PullNudge.Set(t, pullPos[i] - t.transform.position);
         }
     }
     #endregion
+}
+
+// 끌어당김을 부드럽게: 옮길 만큼(pending)을 0.1초쯤에 걸쳐 나눠 옮겨요 (AugmentEffects.PullToward). 적이 죽으면 같이 사라져요
+public class PullNudge : MonoBehaviour
+{
+    Vector3 pending;
+    public static Vector3 Pending(Enemy e)
+    {
+        var n = e != null ? e.GetComponent<PullNudge>() : null;
+        return n != null ? n.pending : Vector3.zero;
+    }
+    public static void Set(Enemy e, Vector3 offset)
+    {
+        if(e == null) return;
+        var n = e.GetComponent<PullNudge>();
+        if(n == null) n = e.gameObject.AddComponent<PullNudge>();
+        offset.z = 0f;
+        n.pending = Vector3.ClampMagnitude(offset, Tuning.Get("pull_max_step", 1.2f));   // 한 번에 너무 멀리 끌려가지 않게
+        n.enabled = true;
+    }
+    void OnDisable() { pending = Vector3.zero; }   // 적을 다시 쓸 때(풀) 남은 이동이 없게
+    void Update()
+    {
+        if(pending.sqrMagnitude < 1e-6f) { pending = Vector3.zero; enabled = false; return; }
+        float k = 1f - Mathf.Exp(-Mathf.Max(1f, Tuning.Get("pull_smooth", 14f)) * Time.deltaTime);
+        Vector3 mv = pending * k;
+        transform.position += mv;
+        pending -= mv;
+    }
 }

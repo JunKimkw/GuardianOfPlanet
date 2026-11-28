@@ -992,7 +992,7 @@ upgrade_fx_burst=0.3
 upgrade_fx_reveal=0.35
 
 # Claude 의 스크린샷 요청 (에디터 플레이 중만). 숫자가 바뀌면 previews/shot_req_<번호>.png 를 찍어요 — 사용자는 손대지 않아도 돼요
-shot_request=77
+shot_request=80
 # 장비 강화 결과 창 바탕 진하기 (0 ~ 1)
 upgrade_result_dim=1
 # 우주선 강화 창 잠긴 무기 자물쇠와 글 사이 (단위, 클수록 위로)
@@ -1021,3 +1021,15 @@ ad_card_sort = 600
 dungeon_text_full = 0
 # 던전 지도 추천 던전 옆 우주선: 0 = 없음 (2026-11-28 사용자 "우주선은 없애 줘") · 1 = 다시
 dungeon_ship = 0
+# 퀘스트 A 판 (QuestSheetUI.cs, 2026-11-28). 0 이면 원래 업적 창
+quest_sheet_a = 1
+# 퀘스트 빼기 (QuestSheetUI.cs, 2026-11-28 사용자). 0 이면 다시 나와요 (플레이 다시 시작). 광산은 나중에 다시 넣을 거라 따로
+quest_prune_tower = 1
+quest_prune_mine = 1
+# 끌어당김(중력) 모양 (AugmentEffects.PullToward, 2026-11-28 사용자: 뭉치는 게 이상하고 너무 뭉쳐요)
+#  맞은 적에서 이 거리 안으로는 안 당겨요 · 끌려온 적끼리 이 간격은 둬요 · 부드러움(클수록 빨리) · 한 번에 최대 이동 · 당기는 세기 배율
+pull_min_dist = 0.7
+pull_sep = 0.5
+pull_smooth = 14
+pull_max_step = 1.2
+pull_amount_mul = 1
