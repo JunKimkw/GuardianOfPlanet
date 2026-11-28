@@ -19,6 +19,7 @@ public partial class RemasterUI
     {
         if(esMiddle == null && !SetupEquipSetBar()) return;
         if(!esMiddle.gameObject.activeInHierarchy) return;
+        EqLayout();   // 고른 장비 칸 자리 (원래 코드가 옮겨도 다시)
         string key;
         if(EquipSets.Best(out var st, out int now)) key = $"{st}_{now}_{Tuning.Get("equip_set_scale", 1f):0.###}";
         else key = "none";
@@ -249,7 +250,7 @@ public partial class RemasterUI
     string soKey;
     // 가방을 크게 (2026-11-26 사용자: "장비가 너무 안 보여, 장비가 메인이 돼야") — 위 장비 정보 영역을 위 기준으로 줄이고 가방을 그만큼 올려요
     RectTransform soBag;
-    float soMidH, soBagTop, soMidTop;
+    float soMidH, soBagTop, soMidTop, soMenuH;
     RectTransform soPanel;
     readonly System.Collections.Generic.List<RectTransform> soViews = new System.Collections.Generic.List<RectTransform>();
 
@@ -264,7 +265,7 @@ public partial class RemasterUI
         BuildEquipSortBar();
     }
 
-    // 매 프레임 (tuning 바로 반영): 위 영역 크기 equip_top_scale, 가방 칸 위 여백 equip_bag_top_inset (원래 105)
+    // 매 프레임 (tuning 바로 반영): 위 영역 크기 equip_top_scale, 가방 칸 위 끝 = 정렬 칩 아래 + equip_bag_under_sort (원래 Tabs 위에서 105)
     void ApplyBagLayout()
     {
         float sc = Mathf.Clamp(Tuning.Get("equip_top_scale", 0.85f), 0.5f, 1f);
@@ -284,8 +285,19 @@ public partial class RemasterUI
             var om = new Vector2(wx, 0f);
             if(soPanel.offsetMax != om) { soPanel.offsetMax = om; soPanel.offsetMin = -om; }
         }
-        float inset = Tuning.Get("equip_bag_top_inset", 12f);
+        // 가방 칸(스크롤 칸) 위 끝 = 정렬 칩 아래 끝 + equip_bag_under_sort (2026-11-28 사용자 사진: 맨 위일 때도 첫 줄이 정렬 줄 바로 아래 ~30단위)
+        //  예전: 가방 칸 묶음(Tabs) 위 끝에서 12 아래 (equip_bag_top_inset) → 맨 위일 때 칩 아래 ~58단위 비어 보였어요
+        //  칩 아래 끝 (탭 줄 아래 끝 기준) = 4px × 1.709 + equip_sort_down + 칩 높이(SoChipH × K). Tabs 위 끝 = 탭 줄 아래 끝 + SoRowH
+        //  첫 줄 = 칸 위 끝 + 격자 위 여백(30 × 0.85) → 칩 아래 약 30단위. 흐림(scroll_fade 30)은 칩 바로 아래에서 시작해요
+        float sortDown = Tuning.Get("equip_sort_down", 12f);
+        float chipBottom = 4f * 1.709f + sortDown + SoChipH * K;
+        float inset = chipBottom - SoRowH + Tuning.Get("equip_bag_under_sort", 0f);
         foreach(var v in soViews) if(v != null && Mathf.Abs(v.offsetMax.y + inset) > 0.01f) v.offsetMax = new Vector2(v.offsetMax.x, -inset);
+        // 정렬 줄(등급·강화·잠재력·세트·최신): 탭 줄 아래 4px + equip_sort_down 단위 더 아래 (2026-11-28 사용자 "얘네 조금만 내려 줘")
+        if(soRow != null) {
+            float sy = -(soMenuH + 4f * 1.709f + sortDown);
+            if(Mathf.Abs(soRow.anchoredPosition.y - sy) > 0.01f) soRow.anchoredPosition = new Vector2(soRow.anchoredPosition.x, sy);
+        }
     }
 
     bool SetupEquipSortBar()
@@ -346,21 +358,23 @@ public partial class RemasterUI
             holder.anchoredPosition = new Vector2(0f, Tuning.Get("dismantle_btn_up", 20f));
             holder.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;   // 회색 판엔 가로 정렬이 있어요
             Plate(holder, "mg_btn_p", bx, 0f, bw, bh, 3f);
-            GameFont(PxText(holder, "일괄 분해", bx + bw / 2f, bh / 2f, 11.5f, Color.white, 1f, MgEdge), true, MgEdge);
+            GameFont(PxText(holder, "분해하기", bx + bw / 2f, bh / 2f, 11.5f, Color.white, 1f, MgEdge), true, MgEdge);   // '일괄 분해' → '분해하기' (2026-11-28 사용자: 한 개 분해 버튼을 없애서 이름 바꿔요)
             JobHit(holder, "OpenDismantle", bx, 0f, bw, bh, () => { if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX(); ShowDismantle(true); });
         } else if(topbar != null) {
             float th = ((RectTransform)topbar).rect.height / K;
             Plate(topbar, "mg_btn_p", 360f - 12f - 92f, (th - 30f) / 2f, 92f, 30f, 3f);
-            GameFont(PxText(topbar, "일괄 분해", 360f - 12f - 46f, th / 2f, 12f, Color.white, 1f, MgEdge), true, MgEdge);
+            GameFont(PxText(topbar, "분해하기", 360f - 12f - 46f, th / 2f, 12f, Color.white, 1f, MgEdge), true, MgEdge);
             JobHit(topbar, "OpenDismantle", 360f - 12f - 92f, (th - 30f) / 2f, 92f, 30f, () => { if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX(); ShowDismantle(true); });
         }
         soBag = bag; soBagTop = bag.offsetMax.y;
+        EqRestyle(bag);   // 장비 창 A 배치 + 남색 (2026-11-28)
         foreach(Transform t in tabs) { var v = t.Find("Viewport") as RectTransform; if(v != null) soViews.Add(v); }
         soRow = Rect("SortBar (remaster)", bag, Vector2.zero, Vector2.zero);
         soRow.anchorMin = new Vector2(0.5f, 1f); soRow.anchorMax = new Vector2(0.5f, 1f); soRow.pivot = new Vector2(0.5f, 1f);
         float w = 5f * SoChipW + SoArrowW + 5f * SoGap;
         soRow.sizeDelta = new Vector2(w * K, SoRowH);
-        soRow.anchoredPosition = new Vector2(0f, -(menu.rect.height + 4f * 1.709f));   // 탭 줄 아래 4px
+        soMenuH = menu.rect.height;
+        soRow.anchoredPosition = new Vector2(0f, -(soMenuH + 4f * 1.709f + Tuning.Get("equip_sort_down", 12f)));   // 탭 줄 아래 4px + 조금 더 (ApplyBagLayout 에서 매 프레임)
         return true;
     }
 
@@ -387,5 +401,243 @@ public partial class RemasterUI
             EquipSorting.Ascending = !EquipSorting.Ascending;
             if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX();
         });
+    }
+
+    // ---- 장비 창 A 배치 + B 색 (2026-11-28 사용자 "장비 창은 A 좋은데 색감은 B처럼", previews/used/equip2_abcd.png · equip2_preview.js)
+    // - 색: 바탕·맨 위 띠 #10153a, 위 판·정보 판·칸은 남색 그림 (eq_top_panel_n · eq_info_n · eq_box_n)
+    // - 고른 장비(Equip Info, 게임 단위 · 왼쪽 위 기준): 아이콘 칸 (30, 30, 252) · 등급 배지는 아이콘 위 가운데 · 이름은 오른쪽 위 (318, 30) 왼쪽 맞춤
+    //   별 10개는 이름 밑 (318, 99) · 능력치는 그 밑 (318, 168, 664 × 314)
+    // - equip_style_a 0 이면 예전 그대로
+    void EqRestyle(RectTransform bag)
+    {
+        if(Tuning.Get("equip_style_a", 1f) <= 0f) return;
+        var win = bag.parent;
+        Color navy = Hex("#10153a");
+        var wi = win != null ? win.GetComponent<Image>() : null; if(wi != null) wi.color = navy;
+        var tb = win != null ? win.Find("Topbar") : null; var tbi = tb != null ? tb.GetComponent<Image>() : null; if(tbi != null) tbi.color = navy;
+        if(soPanel != null) { var pi = soPanel.GetComponent<Image>(); if(pi != null) pi.sprite = MapSprite("eq_top_panel_n"); }
+        var menu = bag.Find("Menu"); var mi = menu != null ? menu.GetComponent<Image>() : null; if(mi != null) mi.color = Hex("#141a44");
+        // 가방 바탕 (부위 탭 판 5개, 원래 #022c72 파랑) → 미리보기 A·B 바탕 남색 (2026-11-28 화면 비교 shot_req_15)
+        var bagTabs = bag.Find("Tabs");
+        if(bagTabs != null) foreach(Transform t in bagTabs) { var ti = t.GetComponent<Image>(); if(ti != null) ti.color = navy; }
+        var info = esMiddle != null ? esMiddle.Find("Equip Info") as RectTransform : null;
+        if(info == null) return;
+        EqSprite(info, "eq_info_n");
+        foreach(var n in new[] { "Equip Grade", "Equip Stats" }) { var t = info.Find(n); if(t != null) EqSprite(t, "eq_box_n"); }
+        // 아이콘 뒤 어두운 상자는 미리보기 C 에 없어요 → 투명 (누르는 자리는 그대로)
+        { var t = info.Find("Equip Image"); var ii = t != null ? t.GetComponent<Image>() : null; if(ii != null) ii.color = new Color(1f, 1f, 1f, 0f); }
+        var nm = info.Find("Equip Name"); var nmi = nm != null ? nm.GetComponent<Image>() : null; if(nmi != null) nmi.color = new Color(1f, 1f, 1f, 0f);
+        eqInfo = info;
+        EqLayout();
+    }
+
+    // 고른 장비 칸 = 미리보기 C (2026-11-28 사용자 "장비는 C로, 별은 상세 스탯 오른쪽 끝이랑 맞게" · previews/used/equip_detail_abc.png · equip_detail_preview.js)
+    //  미리보기 좌표 = 카드 테두리(3px) 안쪽 기준 (안쪽 341 × 184 px). 미리보기 카드는 347 × 190 이지만 게임 카드의 보이는 크기는
+    //  (Equip Info − 그림자 여백 24) / 3 = 약 338.7 × 182 px 라서, 안쪽 크기 비율(eqSx · eqSy)로 옮겨요 (2026-11-28 화면 비교 shot_req_17:
+    //  예전엔 px × 3 그대로라 상세 스탯 칸이 오른쪽 테두리에 붙고, 아이콘이 3px 왼쪽 위로 어긋났어요)
+    //  게임 단위 (Equip Info 왼쪽 위에서) = 12(그림자 여백) + 3 × (3(테두리) + px × 비율)
+    //  맨 위 머리 띠 (등급 색으로 물듦, 높이 36): 가운데 이름 / 왼쪽 아이콘 86 (10, 46) + 아래 등급 알약 (25, 140) / 오른쪽 별 (108, 위 46) · 상세 스탯 (108, 70, 229 × 108)
+    //  원래 등급·이름 글자·판은 숨기고 같은 글을 따라 써요 (원래 코드가 크기를 다시 정해서). 창이 보일 때마다 자리를 다시 맞춰요
+    RectTransform eqInfo;
+    TextMeshProUGUI eqGradeTx, eqNameTx, eqHeadTx; Image eqGradePill, eqHead;
+    Image eqEmptySlot, eqEmptyPill; TextMeshProUGUI eqEmptyQ, eqEmptyTitle, eqEmptyHint1, eqEmptyHint2; GameObject[] eqFakeBtns;   // 아무것도 안 골랐을 때 (미리보기 B)
+    float eqSx = 1f, eqSy = 1f;
+    float EqX(float px) => 12f + 3f * (3f + px * eqSx);
+    float EqY(float py) => 12f + 3f * (3f + py * eqSy);
+    void EqLayout()
+    {
+        if(eqInfo == null || Tuning.Get("equip_style_a", 1f) <= 0f) return;
+        var info = eqInfo;
+        if(info.rect.width > 100f && info.rect.height > 100f) {
+            eqSx = ((info.rect.width - 24f) / 3f - 6f) / 341f;
+            eqSy = ((info.rect.height - 24f) / 3f - 6f) / 184f;
+        }
+        void Place(Transform t, float cx, float cy, float w, float h)
+        {
+            var rt = t as RectTransform; if(rt == null) return;
+            var a = new Vector2(0f, 1f); var pos = new Vector2(cx, -cy); var size = new Vector2(w, h);
+            if(rt.anchorMin != a || rt.anchorMax != a) { rt.anchorMin = rt.anchorMax = a; }
+            if(rt.pivot != new Vector2(0.5f, 0.5f)) rt.pivot = new Vector2(0.5f, 0.5f);
+            if(rt.sizeDelta != size) rt.sizeDelta = size;
+            if(rt.anchoredPosition != pos) rt.anchoredPosition = pos;
+        }
+        var img = info.Find("Equip Image");
+        if(img != null) {
+            float isz = 86f * 3f * eqSx;
+            Place(img, EqX(53f), EqY(89f), isz, isz);
+            // 미리보기 C = 등급 색 아이콘이 86px 칸을 꽉 채워요 (예전: 1.1배라 작게 들어가고 둘레에 어두운 상자가 보였어요 — 2026-11-28 화면 비교 shot_req_15)
+            var fr = img.Find("Equip Frame") as RectTransform;
+            if(fr != null) {
+                float fw = Mathf.Max(fr.rect.width, fr.rect.height), k = fw > 1f ? isz / fw : 1.1f;
+                if(Mathf.Abs(fr.localScale.x - k) > 0.001f) fr.localScale = new Vector3(k, k, 1f);
+            }
+        }
+        var st = info.Find("Equip Stats");
+        if(st != null) Place(st, EqX(108f + 114.5f), EqY(70f + 54f), 229f * 3f * eqSx, 108f * 3f * eqSy);
+        var stars = info.Find("Stars") as RectTransform;
+        if(stars != null) {
+            var hl = stars.GetComponent<HorizontalLayoutGroup>(); if(hl != null && hl.childAlignment != TextAnchor.MiddleLeft) hl.childAlignment = TextAnchor.MiddleLeft;
+            float pw = 0f, ph = 46f; int n = 0;
+            foreach(RectTransform c in stars) { if(!c.gameObject.activeSelf) continue; pw += c.rect.width; ph = Mathf.Max(ph, c.rect.height); n++; }
+            if(hl != null) pw += hl.spacing * Mathf.Max(0, n - 1) + hl.padding.left + hl.padding.right;
+            if(pw > 1f) {
+                float k = 229f * 3f * eqSx / pw;   // 오른쪽 끝 = 상세 스탯 칸 오른쪽 끝 (108 + 229)
+                var a = new Vector2(0f, 1f);
+                if(stars.anchorMin != a || stars.anchorMax != a) { stars.anchorMin = stars.anchorMax = a; }
+                if(stars.pivot != new Vector2(0f, 0.5f)) stars.pivot = new Vector2(0f, 0.5f);
+                var size = new Vector2(pw, ph); if(stars.sizeDelta != size) stars.sizeDelta = size;
+                if(Mathf.Abs(stars.localScale.x - k) > 0.001f) stars.localScale = new Vector3(k, k, 1f);
+                var pos = new Vector2(EqX(108f), -(EqY(46f) + ph * k / 2f)); if(stars.anchoredPosition != pos) stars.anchoredPosition = pos;
+            }
+        }
+        EqLabels(info, info.Find("Equip Grade"), info.Find("Equip Name"));
+        if(esMiddle != null) EqColors(esMiddle);
+    }
+
+    // 프리셋 1~4 · 장착/강화/합성 버튼 색 = 미리보기 A (equip2_preview.js, 2026-11-28 화면 비교 shot_req_15)
+    //  프리셋: 고른 것 빨강(eq_set_on) / 나머지 보라(eq_set_off). 원래 TabGroup 이 색을 바꿔도 매 프레임 흰색 + 우리 그림으로
+    //  버튼: 장착·장착 해제 = 금 · 강화 = 파랑 · 합성 = 초록 · 누를 수 없으면 회색 (모든 창 공통)
+    static readonly (string name, string sprite)[] EqBtnSprites = {
+        ("Button_Equip", "eq_btn_gold"), ("Button_Unequip", "eq_btn_gold"), ("Button_Upgrade", "eq_btn_blue"), ("Button_Fuse", "eq_btn_green") };
+    void EqColors(Transform mid)
+    {
+        var em = EquipManager.Instance; int cur = em != null ? em.CurrentSet : 0;
+        for(int i = 0; i < 4; i++) {
+            var t = mid.Find("Equip Set/Set" + (i + 1)); var im = t != null ? t.GetComponent<Image>() : null; if(im == null) continue;
+            var s = MapSprite(i == cur ? "eq_set_on" : "eq_set_off");
+            if(s != null && im.sprite != s) { im.sprite = s; im.type = Image.Type.Sliced; im.pixelsPerUnitMultiplier = 1f; }
+            if(im.color != Color.white) im.color = Color.white;
+        }
+        foreach(var (n, sp) in EqBtnSprites) {
+            var t = mid.Find("Buttons/" + n); var im = t != null ? t.GetComponent<Image>() : null; if(im == null) continue;
+            var b = t.GetComponent<Button>();
+            if(b != null && b.transition == Selectable.Transition.SpriteSwap) b.transition = Selectable.Transition.ColorTint;   // 눌렀을 때 원래 하늘색 그림이 나오지 않게
+            var s = MapSprite(b != null && !b.interactable ? "eq_btn_gray" : sp);
+            if(s != null && im.sprite != s) { im.sprite = s; im.type = Image.Type.Sliced; im.pixelsPerUnitMultiplier = 1f; }
+            if(im.color != Color.white) im.color = Color.white;
+        }
+        EqFakeButtons(mid, em != null && em.SelectedEquip == null);
+    }
+
+    // 아무것도 안 골랐을 때 버튼 줄 = 회색 [장 착][강 화][합 성] (미리보기 B). 원래 버튼은 그때 꺼져 있어서, 같은 줄(가로 정렬)에 누를 수 없는 회색 판을 대신 켜요
+    //  크기·정렬·글자 = 원래 [강 화] 버튼을 따라 해요 (글자 오브젝트를 복사). 장비를 고르면 끄고 원래 버튼이 나와요
+    void EqFakeButtons(Transform mid, bool on)
+    {
+        var row = mid.Find("Buttons"); if(row == null) return;
+        if(eqFakeBtns == null) {
+            var refBtn = row.Find("Button_Upgrade") as RectTransform;
+            var refTx = refBtn != null ? refBtn.GetComponentInChildren<TMP_Text>(true) : null;
+            if(refBtn == null || refTx == null) return;
+            string[] labels = { "장 착", "강 화", "합 성" };
+            var refLe = refBtn.GetComponent<LayoutElement>();
+            eqFakeBtns = new GameObject[labels.Length];
+            for(int i = 0; i < labels.Length; i++) {
+                var go = new GameObject("EmptyBtn" + i + " (remaster)", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+                var rt = (RectTransform)go.transform; rt.SetParent(row, false); rt.sizeDelta = refBtn.sizeDelta;
+                var im = go.GetComponent<Image>(); im.sprite = MapSprite("eq_btn_gray"); im.type = Image.Type.Sliced; im.pixelsPerUnitMultiplier = 1f; im.raycastTarget = false;
+                var le = go.GetComponent<LayoutElement>();
+                if(refLe != null) {
+                    le.minWidth = refLe.minWidth; le.preferredWidth = refLe.preferredWidth; le.flexibleWidth = refLe.flexibleWidth;
+                    le.minHeight = refLe.minHeight; le.preferredHeight = refLe.preferredHeight; le.flexibleHeight = refLe.flexibleHeight;
+                }
+                var tx = Instantiate(refTx.gameObject, rt, false).GetComponent<TMP_Text>();
+                tx.text = labels[i]; tx.raycastTarget = false;
+                go.SetActive(false);
+                eqFakeBtns[i] = go;
+            }
+        }
+        foreach(var g in eqFakeBtns) if(g != null && g.activeSelf != on) g.SetActive(on);
+    }
+
+    void EqLabels(RectTransform info, Transform grade, Transform name)
+    {
+        var gtx = grade != null ? grade.GetComponentInChildren<TMP_Text>(true) : null;
+        var ntx = name != null ? name.GetComponentInChildren<TMP_Text>(true) : null;
+        var gImg = grade != null ? grade.GetComponent<Image>() : null; if(gImg != null && gImg.enabled) gImg.enabled = false;
+        if(gtx != null && gtx.enabled) gtx.enabled = false;
+        if(ntx != null && ntx.enabled) ntx.enabled = false;
+        float vw = (info.rect.width - 24f) / 3f;   // 칸 그림의 보이는 폭 (px)
+        if(eqHead == null) {
+            // 원래 칸 글자(능력치·Lv)만 먼저 다듬고, 우리 글자는 그 뒤에 만들어요 (CrispTexts 가 우리 글자까지 다른 글꼴로 바꿨어요 — 2026-11-28 화면 비교 shot_req_15)
+            CrispTexts(info, true);
+            // Plate·PxTextG 는 px × 3 이라 그림자 여백 4px 를 더해요. 글자 = 원래 게임 글꼴 + 외곽선 (미리보기와 같은 글꼴)
+            eqHead = Plate(info, "eq_head", 7f, 7f, vw - 6f, 33f, 0f, "GradeHead (remaster)");   // 카드 테두리(3px) 안쪽에 딱 (2026-11-28 사용자: 띠 아랫줄이 오른쪽으로 튀어나와요)
+            eqHeadTx = PxTextG(info, "", 4f + 12f, 4f + 17f, 11f, Color.white, 1.2f, TextAlignmentOptions.Left);
+            eqNameTx = PxTextG(info, "", 4f + vw / 2f, 4f + 17f, 15f, Color.white, 1.6f, TextAlignmentOptions.Center, vw - 120f);
+            eqNameTx.enableAutoSizing = true; eqNameTx.fontSizeMax = 15f * K; eqNameTx.fontSizeMin = 9f * K;
+            eqGradePill = Plate(info, "eq_grade_pill", 4f + 25f, 4f + 140f, 56f, 18f, 3f, "GradePill (remaster)");
+            eqGradeTx = PxTextG(info, "", 4f + 53f, 4f + 149f, 10f, Color.white, 1.2f);
+            // 아무것도 안 골랐을 때 = 미리보기 B (2026-11-28 사용자 "B 좋다", previews/used/equip_empty_abc_B선택.png · equip_empty_preview.js)
+            //  띠 = 같은 eq_head 를 흰색 19% 로 (왼쪽 .10 → 오른쪽 투명) + "장비를 골라 주세요" (14, #cfd8ff, 외곽선 1.4)
+            //  아이콘 자리 = 점선 칸 eq_empty_slot (86) + "?" (30, #9fb0d8) · 등급 자리 = 회색 알약 eq_pill_empty (56 × 18)
+            //  상세 스탯 칸 안 = "능력치" (12, #9fb0d8) + "장비를 누르면 여기에 나와요" (10, #7d8bb5), 외곽선 없이 · 버튼 줄 = 회색 [장 착][강 화][합 성] (누를 수 없음, EqFakeButtons)
+            eqEmptySlot = Plate(info, "eq_empty_slot", 0f, 0f, 86f, 86f, 0f, "EmptySlot (remaster)");
+            eqEmptyQ = PxTextG(info, "?", 0f, 0f, 30f, Hex("#9fb0d8"), 1.6f);
+            // "?" 는 글자가 커서 원래 재질 외곽선이 두꺼운 검정으로 보였어요 (미리보기 = 얇은 남색 1.6px) → 외곽선을 반으로, 색은 남색 (2026-11-28 화면 비교 shot_req_33)
+            {
+                var qm = new Material(eqEmptyQ.fontSharedMaterial);
+                qm.SetFloat(ShaderUtilities.ID_OutlineWidth, qm.GetFloat(ShaderUtilities.ID_OutlineWidth) * Tuning.Get("equip_empty_q_outline", 0.5f));
+                qm.SetColor(ShaderUtilities.ID_OutlineColor, Navy);
+                eqEmptyQ.fontSharedMaterial = qm;
+            }
+            eqEmptyPill = Plate(info, "eq_pill_empty", 0f, 0f, 56f, 18f, 0f, "EmptyPill (remaster)");
+            eqEmptyTitle = PxTextG(info, "장비를 골라 주세요", 0f, 0f, 14f, Hex("#cfd8ff"), 1.4f);
+            eqEmptyHint1 = PxTextG(info, "능력치", 0f, 0f, 12f, Hex("#9fb0d8"), 0f);
+            eqEmptyHint2 = PxTextG(info, "장비를 누르면 여기에 나와요", 0f, 0f, 10f, Hex("#7d8bb5"), 0f);
+        }
+        // 아무것도 안 골랐을 때 원래 코드는 등급 '글자' 오브젝트를 꺼요 (EquipManager: GradeText.gameObject.SetActive(false)) → 등급 칸이 아니라 글자를 봐요 (2026-11-28 사용자: 안 골랐는데 전설 띠가 나와요)
+        // 띠·이름·알약 자리를 매번 미리보기 좌표 → 게임 (EqX · EqY, 위 EqLayout 설명). 처음 만들 때 폭이 달랐을 수 있어요
+        //  띠 (0, 0, 341 × 36) · 이름 가운데 (170.5, 16.5) · 등급 알약 (25, 140, 56 × 18, 그림자 여백 3) · 알약 글자 가운데 (53, 149)
+        {
+            void Box(RectTransform rt, float xu, float yu, float w, float h, float pad)
+            {
+                var p = new Vector2(xu - pad * K, -(yu - pad * K)); var s = new Vector2((w + pad * 2f) * K, (h + pad * 2f) * K);
+                if(rt.anchoredPosition != p) rt.anchoredPosition = p;
+                if(rt.sizeDelta != s) rt.sizeDelta = s;
+            }
+            void At(RectTransform rt, float xu, float yu) { var p = new Vector2(xu, -yu); if(rt.anchoredPosition != p) rt.anchoredPosition = p; }
+            Box(eqHead.rectTransform, EqX(0f), EqY(0f), 341f * eqSx, 36f * eqSy, 0f);
+            At(eqNameTx.rectTransform, EqX(170.5f), EqY(16.5f));
+            Box(eqGradePill.rectTransform, EqX(25f), EqY(140f), 56f, 18f, 3f);
+            At(eqGradeTx.rectTransform, EqX(53f), EqY(149f));
+            // 빈 상태 (미리보기 B): 점선 칸은 고른 뒤 아이콘과 같은 가운데 (53, 89) · 같은 크기 · 띠 글 (170.5, 18) · 스탯 칸 안 두 줄 (222.5, 116 / 133)
+            float half = 43f * eqSx * 3f;
+            Box(eqEmptySlot.rectTransform, EqX(53f) - half, EqY(89f) - half, 86f * eqSx, 86f * eqSx, 0f);
+            At(eqEmptyQ.rectTransform, EqX(53f), EqY(89f));
+            Box(eqEmptyPill.rectTransform, EqX(25f), EqY(140f), 56f, 18f, 0f);
+            At(eqEmptyTitle.rectTransform, EqX(170.5f), EqY(18f));
+            At(eqEmptyHint1.rectTransform, EqX(222.5f), EqY(116f));
+            At(eqEmptyHint2.rectTransform, EqX(222.5f), EqY(133f));
+        }
+        bool showG = gtx != null && gtx.gameObject.activeInHierarchy && !string.IsNullOrEmpty(gtx.text);
+        var emgr = EquipManager.Instance;
+        bool empty = emgr != null && emgr.SelectedEquip == null;   // 아무것도 안 골랐어요 (원래 코드: SelectedEquip = null + 버튼 4개 끔)
+        if(eqGradePill.gameObject.activeSelf != showG) { eqGradePill.gameObject.SetActive(showG); eqGradeTx.gameObject.SetActive(showG); }
+        bool headOn = showG || empty;
+        if(eqHead.gameObject.activeSelf != headOn) eqHead.gameObject.SetActive(headOn);
+        foreach(var g in new Graphic[] { eqEmptySlot, eqEmptyQ, eqEmptyPill, eqEmptyTitle, eqEmptyHint1, eqEmptyHint2 })
+            if(g != null && g.gameObject.activeSelf != empty) g.gameObject.SetActive(empty);
+        if(eqHeadTx.gameObject.activeSelf) eqHeadTx.gameObject.SetActive(false);   // 머리 띠 왼쪽 등급 글은 뺐어요 (2026-11-28 사용자: 아래 알약에 이미 나와요)
+        if(empty) {
+            var ec = new Color(1f, 1f, 1f, 0.19f);   // 미리보기 B 띠: 흰색 .10 → .03 → 투명 (eq_head 는 .53 → .13 → 0)
+            if(eqHead.color != ec) eqHead.color = ec;
+        }
+        if(showG) {
+            if(eqGradeTx.text != gtx.text) { eqGradeTx.text = gtx.text; eqHeadTx.text = gtx.text; }
+            var gc = gtx.color; gc.a = 1f;
+            if(gc.r + gc.g + gc.b > 2.7f) gc = Hex("#9aa6b8");   // 흰 글자 등급(일반) = 회색
+            if(eqGradePill.color != gc) eqGradePill.color = gc;
+            if(eqHead.color != gc) eqHead.color = gc;
+        }
+        bool showN = ntx != null && ntx.gameObject.activeInHierarchy && !string.IsNullOrEmpty(ntx.text);
+        if(eqNameTx.gameObject.activeSelf != showN) eqNameTx.gameObject.SetActive(showN);
+        if(showN && eqNameTx.text != ntx.text) eqNameTx.text = ntx.text;
+    }
+
+    void EqSprite(Transform t, string sprite)
+    {
+        var im = t.GetComponent<Image>(); if(im == null) return;
+        im.sprite = MapSprite(sprite); im.color = Color.white;
+        im.type = Image.Type.Sliced; im.pixelsPerUnitMultiplier = 1f;
     }
 }

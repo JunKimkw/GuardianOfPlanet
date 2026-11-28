@@ -771,7 +771,7 @@ stat_boss_mul = 1.5
 # 세트 효과 크기 (1 = 5개 세트를 다 끼면 장비 2개만큼) · 분해 (같은 장비 1개당 강화석)
 equip_set_scale = 1
 equip_dismantle_per = 1
-equip_dismantle_on = 1
+equip_dismantle_on = 0   # 2026-11-28 사용자: 한 개 분해 버튼 없앰 (위 [분해하기] 창 사용)
 # 행성 버프 = 경제만 (10레벨 최대값). 옛 총 데미지 → 오프라인 보상, 공속 → 오프라인 시간, 치명피해 → 별의 먼지, 스턴 → 광석, 치명 → 강화석, 탄속 → 탐험 시간 단축
 planet_buff_offline_max = 1
 planet_buff_offline_hours_max = 6
@@ -790,6 +790,8 @@ equip_grid_scale = 0.85
 equip_grid_cols = 6
 equip_grid_gap_x = 20
 equip_grid_gap_y = 22
+# 정렬 줄(등급·강화·잠재력·세트·최신)을 탭 줄 아래로 더 내리기 (단위, 2026-11-28 사용자 "조금만 내려 줘")
+equip_sort_down = 12
 equip_roll_min = 1
 equip_roll_max = 2
 equip_roll_mid = 1.5
@@ -885,9 +887,11 @@ merge_spark_interval = 0.12
 merge_lv_spacing = 6
 # 세트 창에서 장비 찾기: 가방 장비가 뛰는 높이
 equip_find_jump = 40
-# 장비 창: 위 장비 정보 영역 크기 (1 = 원래, 위 끝 기준), 가방 칸 위 여백 (원래 105)
+# 장비 창: 위 장비 정보 영역 크기 (1 = 원래, 위 끝 기준) / 가방 칸 위 끝 = 정렬 줄 칩 아래 끝 + 이 값 (단위, 2026-11-28 사진처럼 0. 예전 equip_bag_top_inset 은 안 써요)
 equip_top_scale = 0.85
-equip_bag_top_inset = 12
+equip_bag_under_sort = 0
+# 장비 안 골랐을 때 아이콘 자리 "?" 외곽선 굵기 (원래 재질 대비 배율, 창을 처음 열 때 읽어요)
+equip_empty_q_outline = 0.5
 # 장비 창 위 판: 1 = 창 맨 위~가방 사이 세로 가운데, 0 = 위에 붙임 / 그 뒤 더 올릴 값 (단위)
 equip_top_center = 1
 equip_top_lift = 0
@@ -907,12 +911,15 @@ gacha_sheet = 1
 gacha_stone_ticket_angle = 30
 # 뽑기 연출: 1 = 새 연출 (2026-11-27, 떨어지기 → 등급 단계 기 모으기 → 터짐 → 카드 공개 · 대박 도장), 0 = 예전 연출
 gacha_fx = 1
+# 강화석 뽑기 결과 카드: 개수 글 크기 (카드 크기 대비, 2026-11-28 사용자 "+27 같은 숫자 사이즈 줄여" 0.24 → 0.19)
+gacha_stone_num = 0.19
 # 창이 아래에서 올라오기 (2026-11-28 사용자: 모든 창): 1 켬 · 0 끔, 시간(초)
 page_slide = 1
 page_slide_time = 0.25
 # 정보 창: 1 = 새 판 A3 (2026-11-28 사용자), 0 = 원래 창
 info_sheet = 1
 dungeon_sheet = 1
+collection_sheet = 1
 planet_nav = 0
 notice_restyle = 1
 notice_bottom_pad = 16
@@ -930,7 +937,61 @@ msg_title_up = 6
 upgrade_bottom_gap = 24
 upgrade_extra_height = -120
 # 강화 창 무기 목록 칸: 판 위에서 / 판 아래에서 띄우는 거리 (플레이 다시 시작해야 바뀌어요)
-upgrade_list_top = 262
-upgrade_list_bottom = 44
-upgrade_list_pad_top = 20
-upgrade_list_pad_bottom = 50
+upgrade_list_top = 294   # 수량 줄 아래 끝 264 + 여백 30 (2026-11-28 사용자 "여백 좀 더")
+upgrade_list_bottom = 16   # 2026-11-28 맨 밑 여백 줄임
+upgrade_list_pad_top = 0
+upgrade_list_pad_bottom = 18   # 이제 흐림 폭을 더하지 않아요 (이 값 그대로)
+
+# 저장: 클라우드에 올리는 간격(초, 실제 시간). 기기 파일은 5초마다 (2026-11-28)
+save_cloud_interval=30
+
+# 메인 화면 C안 끌어올리는 서랍 (2026-11-28). 0 = 원래 버튼들
+main_drawer=1
+# 손잡이를 아래 바 위로 더 올리기(+)·내리기(-) (px)
+drawer_nav_gap=0
+
+# 위쪽 바: 노치 아래 안전 영역에서 내리는 비율 (1 = 안전 영역 끝까지, 작을수록 위로)
+top_safe_mul=0.6
+
+# 증강 상세 창: 1 = 새 창 A (탭 세 개), 0 = 예전 창
+aug_window_new=1
+
+# 증강 창 판이 화면 세로의 최대 몇 %까지 올라올지 (짧은 화면이면 판을 줄여요)
+aug_window_max=0.77
+
+# 도감 판: 1 = 화면 맨 위(노치 아래)까지 전체 화면, 0 = 예전 높이
+collection_full=1
+# 도감 판 위 여백 (px, 노치 아래부터). 0 이면 맨 위까지
+collection_top_gap=60
+
+# 게임 전체 공통: 모든 스크롤 끝 흐림 + 원래 창 닫기 버튼을 회색 ✕ 로 (0 이면 끔, 이미 바꾼 건 그대로)
+global_style=1
+# 스크롤 끝 흐림 폭 (단위)
+scroll_fade=30
+# 미원 글꼴 숫자 사이 넓히기 (em, 0 = 끔. 숫자끼리 붙은 곳만. 2026-11-28 사용자 "숫자가 너무 가까워" → 0.1 은 "63 · 84 이상해" → 0.05)
+num_cspace=0.05
+# 강화 창 무기 카드 좌우 넓히기 (단위, 창을 다시 열 때가 아니라 플레이 다시 시작할 때 적용)
+upgrade_card_widen=48   # 48 = 패시브·개조 바닥이 카드 테두리에서 10px 안쪽 (미리보기 A)
+
+# 장비 강화 창 B (1 = 새 모양, 0 = 예전. 바꾸면 플레이 다시 시작)
+equip_up_b=1
+# 장비 강화 창: 0성 → 1성 · 성공 · 실패 사이 (px, 2026-11-28 사용자 "숫자들이 너무 가깝다" 14 → 24)
+equip_up_odds_gap=24
+# 우주선 강화 창 ✕ 위치 (단위, 클수록 왼쪽 · 아래)
+upgrade_close_left=0
+upgrade_close_down=0
+
+# 장비 강화 임팩트 (1 = 켬). 길이(초): 모으기 · 터짐 · 결과 등장
+upgrade_fx=1
+upgrade_fx_charge=0.55
+upgrade_fx_burst=0.3
+upgrade_fx_reveal=0.35
+
+# Claude 의 스크린샷 요청 (에디터 플레이 중만). 숫자가 바뀌면 previews/shot_req_<번호>.png 를 찍어요 — 사용자는 손대지 않아도 돼요
+shot_request=41
+# 장비 강화 결과 창 바탕 진하기 (0 ~ 1)
+upgrade_result_dim=1
+# 우주선 강화 창 잠긴 무기 자물쇠와 글 사이 (단위, 클수록 위로)
+upgrade_lock_gap=0
+# 우주선 강화 창: 무기 이름과 바로 오른쪽 "Lv.N" 사이 (단위 = px × 3, 2026-11-28 사용자 "이름 오른쪽에 붙여 줘")
+upgrade_lv_gap=18

@@ -13,6 +13,7 @@ public class TimeAttackShopData : ShopData
     public string startTimeSpan;
 
     public bool isActivate;
+    string cachedStartSrc; DateTime cachedStart;
 
     private void OnEnable()
     {
@@ -22,7 +23,12 @@ public class TimeAttackShopData : ShopData
     void Update()
     {
         if(isActivate) {
-            DateTime startDateTime = DateTime.Parse(startTimeSpan);
+            // 2026-11-28: 매 프레임 DateTime.Parse(기기 언어 형식) → 못 읽으면 매 프레임 오류. 한 번 읽어 두고, 못 읽으면 지금부터 다시 세요
+            if(cachedStartSrc != startTimeSpan) {
+                if(!SaveTime.TryParse(startTimeSpan, DateTimeKind.Local, out cachedStart)) { cachedStart = DateTime.Now; startTimeSpan = SaveTime.Format(cachedStart); }
+                cachedStartSrc = startTimeSpan;
+            }
+            DateTime startDateTime = cachedStart.Kind == DateTimeKind.Utc ? cachedStart.ToLocalTime() : cachedStart;
 
             TimeSpan elapsedTime = DateTime.Now - startDateTime;
             int elapsedTimeInSeconds = (int)elapsedTime.TotalSeconds;
@@ -63,7 +69,7 @@ public class TimeAttackShopData : ShopData
     public void startEvent()
     {
         gameObject.SetActive(true);
-        startTimeSpan = DateTime.Now.ToString();
+        startTimeSpan = SaveTime.Format(DateTime.Now);
         isActivate = true;
     }
 }

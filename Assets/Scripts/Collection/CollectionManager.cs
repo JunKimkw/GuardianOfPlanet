@@ -120,7 +120,9 @@ public class CollectionManager : MonoBehaviour, IDataPersistence
         quitLoop = false;
         // (2026-11-27) 새 도감 창 A 는 '받기' 버튼으로 모아 받아요 → 예전처럼 0.5초마다 하나씩 저절로 주지 않아요
         //  (예전 방식은 새 창에서 메시지가 줄줄이 쌓였어요). 2026-11-27 원래 도감 창으로 돌려서 기본 1 = 예전처럼 저절로, 0 = 새 창 받기 버튼용
-        if(!DiamondReward_Tab.activeSelf && Tuning.Get("collection_auto_claim", 1f) > 0f) {
+        //  (2026-11-28) 새 도감 판(collection_sheet 1)은 '받기' 버튼으로 한 번에 받아요 → 저절로 주기는 꺼요. 저절로 주기는 보상 창이 도감 창 안에 있어서,
+        //  도감 창이 닫혀 있으면 안 보이는 보상 창이 켜진 채로 남아 그 뒤 보상이 멈췄어요 (사용자: 도감 다이아 보상이 안 받아져요)
+        if(!DiamondReward_Tab.activeSelf && Tuning.Get("collection_auto_claim", 1f) > 0f && Tuning.Get("collection_sheet", 1f) <= 0f) {
             for(int i = 0; i < CollectionDatas.Count; i++) {
                 for(int j = 0; j < CollectionDatas[i].EarnDiamond.Length; j++) {
                     if(CollectionDatas[i].EarnDiamond[j] == 1) {

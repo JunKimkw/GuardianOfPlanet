@@ -110,7 +110,8 @@ public partial class RemasterUI
             float x = 4f + k * 38f;
             st.chipRoots[k] = PxBox("Chip" + k, floor, 0f, 0f, 1f, 1f);
             // 칸 아래 = 이 칸이 열리는 무기 레벨 (2026-11-28 사용자: "개조 아이콘 밑에 레벨을 적어 둘까?") — 색은 RefreshJobStrip
-            st.chipLv[k] = GameFont(PxText(floor, $"개조 {WeaponJob.SlotLv(k)}", x + 17f, 115f, 8.5f, Hex("#dfe8ff"), 0f, null, TextAlignmentOptions.Center, 38f), false);
+            //  글꼴 = 미리보기 A 처럼 외곽선 있게 (2026-11-28 화면 비교 shot_req_21: 외곽선이 없어 얇아 보였어요)
+            st.chipLv[k] = GameFont(PxText(floor, $"개조 {WeaponJob.SlotLv(k)}", x + 17f, 115f, 8.5f, Hex("#dfe8ff"), 0f, null, TextAlignmentOptions.Center, 38f), true);
             JobHit(floor, "Slot" + k, x, 72f, 34f, 34f, () => {
                 if(!WeaponJob.SlotOpen(ww, kk)) { Toast($"개조 Lv.{WeaponJob.SlotLv(kk)} 에 열려요", new Color(1f, 0.85f, 0.5f)); return; }
                 OpenPickOld(ww, kk);
@@ -253,10 +254,10 @@ public partial class RemasterUI
     // 바닥 안 작은 제목: "패시브" (11, 외곽선) + 설명 (9.5, 연한 하늘). cy = 글자 가운데
     void JobCaption(Transform floor, float cy, string title, string sub)
     {
-        // 원래 게임 한글 글꼴: 제목 = 검은 테두리, 설명 = 테두리 없이
+        // 원래 게임 한글 글꼴: 제목·설명 모두 검은 테두리 (미리보기 A. 예전엔 설명이 테두리 없이 얇아 보였어요 — 2026-11-28 화면 비교 shot_req_21)
         var tt = GameFont(PxText(floor, title, 6f, cy, 11f, Color.white, 1f, Navy, TextAlignmentOptions.Left), true);
         float tw = tt.GetPreferredValues(title).x / K;
-        GameFont(PxText(floor, sub, 6f + tw + 5f, cy + 0.5f, 9.5f, Hex("#dfe8ff"), 0f, null, TextAlignmentOptions.Left), false);
+        GameFont(PxText(floor, sub, 6f + tw + 5f, cy + 0.5f, 9.5f, Hex("#dfe8ff"), 0f, null, TextAlignmentOptions.Left), true);
     }
 
     void RefreshJobStrip(JobStrip st, TraitsData.WeaponType w, WeaponShopBase shop = null)
@@ -271,9 +272,13 @@ public partial class RemasterUI
             if(st.pills[i] != null) st.pills[i].sprite = MapSprite(on ? "jo_pill_on" : "jo_pill_off");
             if(st.pillTexts[i] != null) {
                 st.pillTexts[i].color = on ? Color.white : Hex("#8a97b8");
-                // 열린 알약 = 베이글 흰 글씨 + 진한 초록 테두리·그림자, 잠긴 알약 = 주아 회색
-                if(on) StyleBtnText(st.pillTexts[i], 10.5f, OnGreen);
-                else { st.pillTexts[i].font = MapFont(); st.pillTexts[i].fontSize = 10.5f * K; st.pillTexts[i].fontSharedMaterial = TextMat(Navy, 0f, false, 0f); st.pillTexts[i].color = Hex("#8a97b8"); }
+                // 미리보기 A: 알약 글 9px, 원래 게임 글꼴 · 자간 0. 열린 알약 = 흰 글 + 테두리, 잠긴 알약 = 회색 글 테두리 없이
+                //  (예전: 열린 알약은 숫자 버튼 글꼴이라 자간이 넓었어요 — 2026-11-28 화면 비교 shot_req_21)
+                var pt = st.pillTexts[i];
+                pt.fontSize = 9f * K;
+                GameFont(pt, on);
+                pt.characterSpacing = 0f;
+                pt.color = on ? Color.white : Hex("#8a97b8");
             }
         }
         // 전직 칸: 그 칸 자리를 지우고 다시 그려요 (고름 = 노랑+그림, 고를 수 있음 = 보라+?, 잠김 = 어두움+자물쇠)

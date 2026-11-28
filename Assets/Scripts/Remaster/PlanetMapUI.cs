@@ -689,7 +689,7 @@ public partial class RemasterUI
         ResBar(mapTop);
         BuildDimTabs(dim);
         if(!PlanetNavOn) {   // 아래 메뉴가 없으면 위 오른쪽 X 로 닫아요 (던전 지도와 같은 자리)
-            Plate(mapTop, "btn_close", 316f, 9f, 34f, 34f, 7f);
+            Plate(mapTop, "ex_close", 316f, 9f, 34f, 34f, 34f * 4f / 30f);   // 모든 창 공통 회색 ✕ (2026-11-28, 예전 btn_close)
             var cl = PxBox("Close", mapTop, 310f, 4f, 46f, 44f);
             cl.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.001f);
             cl.gameObject.AddComponent<Button>().onClick.AddListener(CloseStagesMap);
@@ -711,9 +711,23 @@ public partial class RemasterUI
             float w = 2f + 3f + 24f + 4f + tw + 10f + 2f;   // 테두리·안쪽 여백·아이콘·사이·글자
             Plate(parent, "res", x, 10f, w, 30f, 1f);
             PxIcon(parent, r.icon, x + 2f + 3f + 12f, 25f, r.size);
-            PxText(parent, r.text, x + 2f + 3f + 24f + 4f, 25f, 15f, Color.white, 0f, null, TextAlignmentOptions.Left);
+            var rt = PxText(parent, r.text, x + 2f + 3f + 24f + 4f, 25f, 15f, Color.white, 0f, null, TextAlignmentOptions.Left);
+            var main = MainResText();   // 메인 화면 재화 줄과 같은 글꼴·재질 (2026-11-28 사용자: 메인 화면이랑 똑같이)
+            if(main != null) { rt.font = main.font; rt.fontSharedMaterial = main.fontSharedMaterial; rt.color = main.color; }
             x += w + 6f;
         }
+    }
+
+    // 메인 화면 위 재화 줄 글자 (Canvas/Lobby/Topbar/Group_ResourceBar/Coin/Amount, Cairo_Line_Black SDF)
+    TMP_Text mainResText;
+    TMP_Text MainResText()
+    {
+        if(mainResText != null) return mainResText;
+        foreach(var t in FindObjectsByType<TMP_Text>(FindObjectsInactive.Include, FindObjectsSortMode.None)) {
+            var p = t.transform.parent;
+            if(t.name == "Amount" && p != null && p.name == "Coin" && p.parent != null && p.parent.name == "Group_ResourceBar" && p.parent.parent != null && p.parent.parent.name == "Topbar") { mainResText = t; break; }
+        }
+        return mainResText;
     }
 
     void BuildDimTabs(int dim)
@@ -1301,7 +1315,7 @@ public partial class RemasterUI
         cx += Chip(s, "chip_dark", "ItemIcon_Gear_Sword", $"{WeaponOf(p)} 행성", cx, 58f) + 5f;
         Chip(s, "chip_dark", null, $"{ClearedMaps(dim, p)}/{maps.Length} 클리어", cx, 58f);
         // 닫기 (right 14, top -18, 40×40)
-        Plate(s, "btn_close", 360f - 14f - 40f, -18f, 40f, 40f, 7f);
+        Plate(s, "ex_close", 360f - 14f - 40f, -18f, 40f, 40f, 40f * 4f / 30f);   // 모든 창 공통 회색 ✕ (2026-11-28, 예전 btn_close)
         var close = PxBox("Close", s, 360f - 14f - 40f, -18f, 40f, 40f);
         close.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.001f);
         close.gameObject.AddComponent<Button>().onClick.AddListener(CloseSheet);
@@ -1471,9 +1485,12 @@ public partial class RemasterUI
         if(stoneSprites.TryGetValue(type, out var s)) return s;
         var sm = StageManager.instance;
         int i = (int)type;
-        if(sm != null && sm.stoneObjs != null && i >= 0 && i < sm.stoneObjs.Length && sm.stoneObjs[i] != null)
-            foreach(var img in sm.stoneObjs[i].GetComponentsInChildren<Image>(true))
-                if(img.name == "Stone Image") { s = img.sprite; break; }
+        if(sm != null && sm.stoneObjs != null && i >= 0 && i < sm.stoneObjs.Length && sm.stoneObjs[i] != null) {
+            var imgs = sm.stoneObjs[i].GetComponentsInChildren<Image>(true);
+            foreach(var img in imgs) if(img.name == "Stone Image") { s = img.sprite; break; }
+            // 유니크 강화석만 그림 칸 이름이 'EquipImage' 예요 (2026-11-28 뽑기 결과 화면 비교 shot_req_38: 유니크가 기본 돌 그림으로 나왔어요)
+            if(s == null) foreach(var img in imgs) if(img.name == "EquipImage") { s = img.sprite; break; }
+        }
         if(s == null) s = Skin("Ore");
         stoneSprites[type] = s;
         return s;

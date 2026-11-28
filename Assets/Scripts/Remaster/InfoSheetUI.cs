@@ -190,27 +190,28 @@ public partial class RemasterUI
     void IfBuild(List<EquipFrame> eq)
     {
         var p = Player.instance; var sm = StatsManager.instance;
-        Color W = Color.white, dimText = Hex("#cfe4ff"), frameBlue = Hex("#056dd8");
+        // 색: 원래 창의 밝은 파랑 → 다른 창(원정·증강·서랍)과 같은 남색 계열 (2026-11-28 사용자 "정보 창이 다른 창에 비해 너무 밝아")
+        //  예전 값: 판 #0796f8 · 지붕 #0e7ff2 · 칸 #056dd8 · 사진 #0e69f2 · 무기 칸 #0b4fb0 · 흐린 글 #cfe4ff
+        Color W = Color.white, dimText = Hex("#cfd8ff"), frameBlue = Hex("#323d7c");
         const float T = IfT;
         float sh = IfH - IfBot - 24f - T;
         // 판 · 지붕 · 제목 · 닫기
-        IfBox(IfS("Bg"), 0f, T, 1080f, sh, Hex("#0796f8")).raycastTarget = true;
-        IfBox(IfS("Top"), 6f, T + 4f, 1068f, 130f, Hex("#0e7ff2"));
-        IfBox(IfS("Top/LIght"), 6f, T + 4f, 1068f, 60f, new Color(1f, 1f, 1f, 0.275f));
+        IfBox(IfS("Bg"), 0f, T, 1080f, sh, Hex("#232b62")).raycastTarget = true;
+        IfBox(IfS("Top"), 6f, T + 4f, 1068f, 130f, Hex("#2c3570"));
+        IfBox(IfS("Top/LIght"), 6f, T + 4f, 1068f, 60f, new Color(1f, 1f, 1f, 0.12f));
         IfTx("함선 정보", 540f, T + 68f, 48f, W);
-        IfPic(IfS("Button_Close"), 950f, T + 20f, 94f, 96f, W);
-        IfPic(IfS("Button_Close/Icon"), 975f, T + 42f, 44f, 44f, W);
+        IfPic(MapSprite("ex_close"), 940f, T + 11f, 114f, 114f, W);   // 모든 창 공통 ✕ (2026-11-28 사용자 "X 는 1번, 하나만")
         IfHit(950f, T + 20f, 94f, 96f, IfClose);
 
         // 프로필
         float px = 60f, py = T + 160f;
-        IfBox(IfS("Middle/ProfileFrame_Round_l/Bg"), px, py, 200f, 200f, Hex("#0e69f2"));
+        IfBox(IfS("Middle/ProfileFrame_Round_l/Bg"), px, py, 200f, 200f, Hex("#4a72e0"));   // 프로필 사진 바탕은 밝게 (2026-11-28 사용자 "프로필 아이콘 부분은 좀 밝게")
         var userImg = ifPage.transform.Find(IfP + "Middle/ProfileFrame_Round_l/Bg/Image");
         IfPic(userImg != null && userImg.GetComponent<Image>() != null ? userImg.GetComponent<Image>().sprite : null, px + 28f, py + 28f, 144f, 144f, W);
         IfBox(IfS("Middle/ProfileFrame_Round_l/Border"), px - 3f, py - 3f, 206f, 206f, Hex("#1c1f30"));
         IfTx(UserNameManager.Display(p.PlayerName), px + 240f, py + 40f, 46f, W, 1);
         var idt = IfTx("ID  " + p.PlayerID, px + 240f, py + 100f, 28f, dimText, 1);
-        float idw = idt.GetPreferredValues(idt.text, 99999f, 99999f).x;
+        float idw = NsPrefW(idt, idt.text);
         float mx = px + 240f + idw + 16f;
         IfPic(IfS("Middle/Text_UserID/Area/ButtonIcon"), mx, py + 80f, 40f, 40f, Hex("#032c7c"));
         IfPic(IfS("Middle/Text_UserID/Area/ButtonIcon/Icon"), mx + 3f, py + 83f, 34f, 33f, W);
@@ -220,7 +221,10 @@ public partial class RemasterUI
         if(frac > 0f) IfBox(IfS("Middle/Slider_Level/Bg/FillArea/Fill"), px + 296f, py + 151f, Mathf.Max(20f, 548f * frac), 34f, Hex("#3386ff"));
         IfTx($"{frac * 100f:0}% · {p.exp:N0} / {req:N0}", px + 570f, py + 168f, 24f, W);
         IfPic(IfS("Middle/Slider_Level/LevelMark"), px + 236f, py + 132f, 66f, 73f, Hex("#3b67f6"));
-        IfTx(p.Lvl.ToString(), px + 269f, py + 168f, 32f, W);
+        // 레벨 숫자: 미리보기 = 32 (한 자리 "5"). 배지(66) 안쪽 50 보다 길면 (세 자리 "452" 등) 글자를 줄여 배지 밖으로 안 나가게 (2026-11-28 화면 비교 shot_req_12)
+        var lvt = IfTx(p.Lvl.ToString(), px + 269f, py + 168f, 32f, W);
+        float lvw = NsPrefW(lvt, lvt.text);
+        if(lvw > 50f) lvt.fontSize *= 50f / lvw;
 
         // 기록 6칸
         float ry = T + 390f, cw = 320f;
@@ -252,7 +256,7 @@ public partial class RemasterUI
             int size = EquipSets.SizeOf(st);
             setLine = $"{EquipSets.SetName(st)} {now}/{size} · <color=#ffe14a>{EquipSets.TierText(st, Mathf.Min(now, size))}</color>";
         }
-        IfTx(setLine, 1020f, ey + 22f, 26f, Hex("#e6f4ff"), 2);
+        IfTx(setLine, 1020f, ey + 22f, 26f, Hex("#e6efff"), 2);
         for(int i = 0; i < 5; i++) {
             float x = 40f + i * 204f, y = ey + 48f, s = 168f;
             var f = i < eq.Count ? eq[i] : null;
@@ -268,7 +272,7 @@ public partial class RemasterUI
         var ws = IfWeapons();
         for(int i = 0; i < 3 && i < ws.Count; i++) {
             float x = 40f + i * 340f;
-            IfBox(frame, x, wy + 46f, 320f, 70f, Hex("#0b4fb0"));
+            IfBox(frame, x, wy + 46f, 320f, 70f, Hex("#1b2250"));
             var nt = IfTx(ws[i].name, x + 22f, wy + 81f, 28f, W, 1);
             float nw = nt.GetPreferredValues(ws[i].name, 99999f, 99999f).x;
             if(nw > 190f) nt.fontSize *= 190f / nw;   // 긴 이름은 줄여요
@@ -294,7 +298,7 @@ public partial class RemasterUI
             IfBox(frame, x, y, tw, th, frameBlue);
             IfPic(IfS(sd.icon), x + 10f, y + 10f, 48f, 48f, W);
             var vt = IfTx(IfFinal(sd.type), x + 66f, y + 34f, 28f, Hex("#7dff9a"), 1);
-            float vw = vt.GetPreferredValues(vt.text, 99999f, 99999f).x;
+            float vw = NsPrefW(vt, vt.text);
             if(vw > 160f) vt.fontSize *= 160f / vw;
             IfTx(sd.name, x + 12f, y + 80f, 20f, dimText, 1);
             IfTx("Lv." + lv, x + 12f, y + 118f, 22f, Hex("#ffe14a"), 1);

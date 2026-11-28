@@ -292,6 +292,7 @@ public class DungeonManager : MonoBehaviour, IDataPersistence
         } else {
             LimitExtraDungeonTicket = 0;
             DungeonTicket = 3;
+            data.ResetTimeDailyDungeon = DateTime.Now.DayOfYear;   // 2026-11-28: 이게 빠져서 옛 저장은 저장할 때마다(5초) 입장권이 3장으로 돌아갔어요
         }
 
 

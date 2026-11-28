@@ -215,6 +215,20 @@ public static class DevTools
     // ---- 스크린샷 (F12)
     const string WorkFolderPreviews = @"C:\Users\kimjy\OneDrive\デスクトップ\unity_games_code\GuardianOfPlanet\previews";
 
+    // Claude 가 tuning.txt 의 shot_request 숫자를 올리면 찍어요 → previews/shot_req_<번호>.png (+ 같은 이름 .txt 에 화면 크기 · 안전 영역)
+    //  (2026-11-28 사용자 "미리보기와 게임을 100% 똑같이" → Claude 가 플레이 화면을 직접 찍어 미리보기와 비교해요)
+    public static string ScreenshotNamed(string name)
+    {
+        string dir = Directory.Exists(WorkFolderPreviews) ? WorkFolderPreviews : Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+        string path = Path.Combine(dir, name + ".png");
+        if(File.Exists(path)) File.Delete(path);
+        ScreenCapture.CaptureScreenshot(path);
+        var sa = Screen.safeArea;
+        File.WriteAllText(Path.Combine(dir, name + ".txt"), $"screen {Screen.width}x{Screen.height}\nsafeArea x{sa.x} y{sa.y} w{sa.width} h{sa.height}\ntime {System.DateTime.Now:yyyy-MM-dd HH:mm:ss}\n");
+        Debug.Log("[스크린샷 요청] " + path);
+        return Path.GetFileName(path);
+    }
+
     public static string Screenshot()
     {
         string dir = Directory.Exists(WorkFolderPreviews) ? WorkFolderPreviews : Path.GetFullPath(Path.Combine(Application.dataPath, ".."));

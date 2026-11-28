@@ -1,0 +1,131 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.UI;
+using TMPro;
+
+// 장비 강화 "강화할까요?" 확인 창 A (2026-11-28 사용자 "C" = 항상 묻기 → 모양 "A")
+// 미리보기: previews/used/equip_up_confirm_A_single.png (tools/ui_preview/equip_up_confirm_preview.js 의 A)
+// - 원래 [강화] 버튼은 장면에서 바로 UpgradeEquip 을 불러요 → 그 연결만 끄고, 이 창을 열어요. 창의 [강화] 가 UpgradeEquip 을 불러요
+// - 창 (미리보기 px, 화면 위 안전 영역 아래 200 · 가운데, 300 × 330):
+//   제목 20px (가운데 26) · 아이콘 64 (18, 50) · N성 → N+1성 17px 노랑 (96, 가운데 67) · 별 15px (96, 가운데 91.5)
+//   성공 13px 초록 · 실패 12px 빨강 (가운데 131) · 막대 (18, 149, 264 × 12) · 실패하면 11px (가운데 183)
+//   쓰는 강화석 판 (18, 200, 264 × 56) · [취소 127 × 42][강화 127 × 42] (위 272, 사이 10)
+// - 실패하면 내려가는지: 지금 성이 10 보다 크면 (원래 UpgradeFailed: Level > 10 이면 능력치를 빼고 1성 내려가요)
+public partial class RemasterUI
+{
+    RectTransform cfRoot, cfWin;
+    static readonly System.Text.RegularExpressions.Regex CfPctRe = new System.Text.RegularExpressions.Regex(@"성공\s*확률\s*:\s*([\d.]+)\s*%[\s\S]*?실패\s*확률\s*:\s*([\d.]+)\s*%");
+
+    // EuBuild 에서 한 번: [강화] 의 '바로 강화' 연결을 끄고 확인 창으로
+    void CfHook()
+    {
+        var ub = EuFind<Button>("Button_Upgrade"); if(ub == null) return;
+        for(int i = 0; i < ub.onClick.GetPersistentEventCount(); i++)
+            if(ub.onClick.GetPersistentMethodName(i) == "UpgradeEquip") ub.onClick.SetPersistentListenerState(i, UnityEventCallState.Off);
+        ub.onClick.AddListener(CfOpen);
+    }
+
+    void CfClose() { if(cfRoot != null) cfRoot.gameObject.SetActive(false); }
+
+    void CfOpen()
+    {
+        if(euPanel == null) return;
+        if(cfRoot == null) {
+            cfRoot = Stretch("Confirm (remaster)", euPanel);
+            // 어두운 막은 창과 따로 (형제) — 부모에 버튼을 달면 창 안을 눌러도 닫혀요 (증강 창에서 겪은 일)
+            var dimRt = Stretch("Dim", cfRoot);
+            var dim = dimRt.gameObject.AddComponent<Image>(); dim.sprite = MapSprite("eur_white"); dim.color = new Color(5f / 255f, 7f / 255f, 26f / 255f, 0.62f);
+            dimRt.gameObject.AddComponent<Button>().onClick.AddListener(CfClose);   // 바깥을 누르면 취소
+            cfWin = new GameObject("Win", typeof(RectTransform)).GetComponent<RectTransform>();
+            cfWin.SetParent(cfRoot, false);
+            cfWin.anchorMin = cfWin.anchorMax = new Vector2(0.5f, 1f); cfWin.pivot = new Vector2(0.5f, 1f);
+            cfWin.sizeDelta = new Vector2(300f * K, 330f * K);
+        }
+        cfRoot.SetAsLastSibling();
+        cfRoot.gameObject.SetActive(true);
+        GenSafe(euPanel.rect.height, out float st, out _);
+        cfWin.anchoredPosition = new Vector2(0f, -(st + 200f * K));
+        foreach(Transform ch in cfWin) Destroy(ch.gameObject);
+        var w = cfWin;
+
+        // 값: 지금 성 · 성공/실패 % (원래 글에서) · 고른 강화석
+        int n = 0; float ok = 0f, no = 100f;
+        var lv = EuFind<TMP_Text>("Middle/Upgrade Percent/Level");
+        if(lv != null) { var m = EuLvRe.Match(lv.text); if(m.Success) int.TryParse(m.Groups[1].Value, out n); }
+        var pc = EuFind<TMP_Text>("Middle/Upgrade Percent/Percent");
+        if(pc != null) { var m = CfPctRe.Match(pc.text); if(m.Success) { float.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out ok); float.TryParse(m.Groups[2].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out no); } }
+        bool risky = n > 10;
+
+        var bg = Plate(w, "cf_win", 0f, 0f, 300f, 330f, 8f); bg.raycastTarget = true;   // 창을 눌러도 안 닫혀요
+        PxTextG(w, "강화할까요?", 150f, 26f, 20f, Color.white, 2f);
+        // 아이콘: 강화 창의 장비 칸을 복사 (64)
+        var src = euPanel.Find("Middle/Equip Image/Equip Frame") as RectTransform;
+        if(src != null) {
+            var cp = Instantiate(src.gameObject, w, false).GetComponent<RectTransform>();
+            foreach(var mb in cp.GetComponents<MonoBehaviour>()) if(!(mb is Graphic)) Destroy(mb);
+            foreach(var g in cp.GetComponentsInChildren<Graphic>(true)) g.raycastTarget = false;
+            cp.anchorMin = cp.anchorMax = new Vector2(0f, 1f); cp.pivot = new Vector2(0.5f, 0.5f);
+            float s = 64f * K / Mathf.Max(1f, cp.rect.width); cp.localScale = new Vector3(s, s, 1f);
+            cp.anchoredPosition = new Vector2((18f + 32f) * K, -(50f + 32f) * K);
+        }
+        PxTextG(w, $"{n}성 → {n + 1}성", 96f, 67f, 17f, Hex("#ffd23f"), 1.6f, TextAlignmentOptions.Left);
+        // 별: 금색 = 지금 성 (10 까지, 11~20 은 빨강), 다음 별은 밝게
+        var sb = new System.Text.StringBuilder();
+        for(int i = 0; i < 10; i++) {
+            string col = i == n % 10 && n < 20 ? "#fff6a0" : i < n - 10 ? "#ff5a5a" : i < n ? "#ffd23f" : "#141a44";
+            sb.Append("<color=").Append(col).Append(">★</color>"); if(i < 9) sb.Append("<space=0.1em>");
+        }
+        var stx = PxText(w, sb.ToString(), 96f, 91.5f, 15f, Color.white, 1f, Navy, TextAlignmentOptions.Left, 200f); stx.richText = true;
+        // 성공 · 실패 + 막대
+        string okS = ok.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture), noS = no.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        PxTextG(w, $"성공 {okS}%", 18f, 131f, 13f, Hex("#7dff9a"), 1.4f, TextAlignmentOptions.Left);
+        PxTextG(w, $"실패 {noS}%", 282f, 131f, 12f, Hex("#ff8a8a"), 1.2f, TextAlignmentOptions.Right);
+        Plate(w, "cf_bar_bg", 18f, 149f, 264f, 12f, 0f);   // 글과 막대 사이를 띄워요 (2026-11-28 사용자: 숫자가 막대에 너무 붙어 있어요) 글 136 → 131 · 막대 147 → 149
+        float okW = 260f * Mathf.Clamp01(ok / 100f);
+        // 한쪽만 있으면 양 끝이 둥근 그림 (2026-11-28 사용자: 100% 일 때 오른쪽 끝이 이상해요 — 각진 끝이 둥근 테두리 안에 보였어요)
+        bool hasOk = okW > 1f, hasNo = 260f - okW > 1f;
+        if(hasOk) Plate(w, hasNo ? "cf_bar_ok" : "cf_bar_ok_full", 20f, 151f, Mathf.Max(8f, okW), 8f, 0f);
+        if(hasNo) Plate(w, hasOk ? "cf_bar_no" : "cf_bar_no_full", 20f + okW, 151f, Mathf.Max(8f, 260f - okW), 8f, 0f);
+        // 실패하면
+        if(risky) {
+            // ⚠ 는 게임 글꼴에 없을 수 있어서 그림(cf_warn 12 × 11)으로 글 왼쪽에 붙여요. 둘을 합쳐 가운데
+            var wt = PxTextG(w, $"실패하면 {n}성 → {n - 1}성, 능력치도 내려가요", 0f, 183f, 11f, Hex("#ff8a8a"), 1.2f, TextAlignmentOptions.Left);
+            float tw = NsPrefW(wt, wt.text) / K, total = 12f + 4f + tw, x0 = 150f - total / 2f;
+            Plate(w, "cf_warn", x0, 183f - 6f, 12f, 11f, 1f);
+            var r = wt.rectTransform; r.pivot = new Vector2(0f, 0.5f); r.anchoredPosition = new Vector2((x0 + 16f) * K, -183f * K);
+        }
+        else PxTextG(w, "실패해도 별·능력치는 그대로예요", 150f, 183f, 11f, Hex("#9fb0d8"), 0f);
+        // 쓰는 강화석 (고른 것만, 오른쪽부터)
+        Plate(w, "cf_box", 18f, 200f, 264f, 56f, 0f);
+        var used = new List<UpgradeStoneUI>();
+        var mgrU = euPage != null ? euPage.GetComponent<EquipUpgradeManager>() : null;
+        if(mgrU != null && mgrU.ListedStones != null) foreach(var su in mgrU.ListedStones) if(su != null && su.SelectedAmount > 0) used.Add(su);
+        // 4개까지: 한 줄 [쓰는 강화석 ……… 칸들(오른쪽)]. 5개 이상: 글이 칸에 가려져서 (2026-11-28 사용자) 글은 판 위 왼쪽 · 칸은 아래 줄 가운데
+        bool two = used.Count >= 5;
+        float cs = two ? 30f : used.Count <= 3 ? 40f : 36f, gap = two ? 6f : used.Count <= 3 ? 8f : 4f;
+        float cy0 = two ? 238f : 228f;
+        PxTextG(w, "쓰는 강화석", 28f, two ? 210f : 228f, 11f, Hex("#cfd8ff"), 0f, TextAlignmentOptions.Left);
+        float x = two ? 150f + (used.Count * cs + (used.Count - 1) * gap) / 2f : 272f;
+        for(int i = used.Count - 1; i >= 0; i--) {
+            var su = used[i]; x -= cs; float y = cy0 - cs / 2f;
+            var chip = Plate(w, "cf_stone", x, y, cs, cs, 3f);
+            var sbg = su.transform.Find("Bg"); var sbi = sbg != null ? sbg.GetComponent<Image>() : null; if(sbi != null) { var c = sbi.color; c.a = 1f; chip.color = c; }
+            // 그림 칸 이름: 대부분 'Stone Image', 유니크 강화석만 'EquipImage' (2026-11-28 화면 비교: 흰 네모가 나왔어요)
+            var simg = su.transform.Find("Stone Image"); if(simg == null) simg = su.transform.Find("EquipImage");
+            var sim = simg != null ? simg.GetComponent<Image>() : null;
+            var ic = PxAt("Icon", w, x + cs / 2f, y + cs / 2f, cs * 0.6f, cs * 0.6f).gameObject.AddComponent<Image>();
+            ic.sprite = sim != null ? sim.sprite : null; ic.preserveAspect = true; ic.raycastTarget = false;
+            if(ic.sprite == null) ic.color = Color.clear;   // 그림을 못 찾아도 흰 네모는 안 보이게
+            PxTextG(w, "×" + su.SelectedAmount, x + cs - 2f, y + cs - 6f, 10f, Color.white, 1.6f, TextAlignmentOptions.Right);
+            x -= gap;
+        }
+        // [취소] [강화]
+        Plate(w, "eur_btn_gray", 18f, 272f, 127f, 42f, 4f);
+        PxTextG(w, "취소", 81.5f, 293f, 15f, Color.white, 2f);
+        MdHit(w, 18f, 272f, 127f, 42f, CfClose);
+        Plate(w, "eur_btn_gold", 155f, 272f, 127f, 42f, 4f);
+        PxTextG(w, "강화", 218.5f, 293f, 17f, Color.white, 2f);
+        MdHit(w, 155f, 272f, 127f, 42f, () => { CfClose(); if(mgrU != null) mgrU.UpgradeEquip(); });
+    }
+}

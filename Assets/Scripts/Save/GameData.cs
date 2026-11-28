@@ -229,6 +229,7 @@ public class GameData
     public int expLoadoutRight;
     public bool expPendingSetup;
     public string freeRerollDate;
+    public long savedAtUtcTicks;   // 마지막 저장 시각 (UTC Ticks). 클라우드·기기 파일 중 최신 고르기 (2026-11-28)
     public int freeRerollsUsed;
     public int adRerollsUsed;
     public long stardust;
@@ -367,7 +368,7 @@ public class GameData
         StoneGachaTicket = 0;
 
         //Tower
-        towerTime = DateTime.Now.ToString();
+        towerTime = SaveTime.Format(DateTime.UtcNow);
         LeftTravelTime = 0;
         lastTravelTower = 0;
         isTraveling = false;

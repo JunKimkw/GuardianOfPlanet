@@ -1074,6 +1074,8 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         if(Input.GetKeyDown(KeyCode.U)) DebugTriggerCurrentUlt();
         // B: 가방 비우기 (2026-11-27 사용자 "가방 비워 줘") — 묻는 창에서 '비우기'를 눌러야 지워요. 낀 장비는 남겨요
         if(Input.GetKeyDown(KeyCode.B)) ui.DebugEmptyBag();
+        if(Input.GetKeyDown(KeyCode.K)) ui.DebugFillCollection();   // [개발] 도감 무작위로 채우기 (CollectionSheetUI)
+        if(Input.GetKeyDown(KeyCode.L)) ui.DebugCollectionStep();   // [개발] 도감 모두 +1 등급
         // G = 전설 · H = 고대 뽑기 연출 시험 (Shift = 1회, 아니면 10회). 실제로 뽑지 않아요 (2026-11-27 사용자 "레전더리랑 고대도 테스트하게")
         bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         if(Input.GetKeyDown(KeyCode.G)) ui.DebugGachaFx(4, shift ? 1 : 10);

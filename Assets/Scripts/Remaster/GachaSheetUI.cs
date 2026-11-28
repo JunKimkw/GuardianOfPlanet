@@ -195,13 +195,12 @@ public partial class RemasterUI
         int tk = GsTickets(gm);
         // 판 · 빛 · 지붕 · 리본 제목 · 닫기
         float sh = GsH - GsBot - 24f - T;   // 아래 메뉴 위 24 에서 끝나요 (2026-11-27 사용자: 아래 메뉴 버튼을 가려요)
-        GsBox(GsS("Background"), 0f, T, 1080f, sh, GsC("#0796f8")).raycastTarget = true;   // 판을 눌러도 닫히지 않게
-        GsBox(GsS("Glow"), 6f, T + 40f, 1068f, sh - 46f, new Color(98f / 255f, 85f / 255f, 1f, 0.9f));
-        GsBox(GsS("Top_Roof"), 6f, T + 4f, 1068f, 150f, GsC("#0e7ff2"));
+        GsBox(GsS("Background"), 0f, T, 1080f, sh, GsC("#232b62")).raycastTarget = true;   // 2026-11-28 다른 창과 같은 남색 (예전 #0796f8)   // 판을 눌러도 닫히지 않게
+        GsBox(GsS("Glow"), 6f, T + 40f, 1068f, sh - 46f, new Color(98f / 255f, 85f / 255f, 1f, 0.45f));   // 남색 판 위라 빛은 은은하게 (예전 0.9)
+        GsBox(GsS("Top_Roof"), 6f, T + 4f, 1068f, 150f, GsC("#2c3570"));   // 예전 #0e7ff2
         GsBox(GsS("Top_Roof/Title_Ribbon03"), 260f, T + 26f, 560f, 102f, W);
         GsTx("장비 뽑기", 540f, T + 70f, 50f, W);
-        GsPic(GsS("Top_Roof/Button_Close"), 950f, T + 30f, 94f, 96f, W);
-        GsPic(GsS("Top_Roof/Button_Close/Icon"), 975f, T + 52f, 44f, 44f, W);
+        GsPic(MapSprite("ex_close"), 940f, T + 21f, 114f, 114f, W);   // 모든 창 공통 ✕ (2026-11-28 사용자 "X 는 1번, 하나만")
         GsHit(950f, T + 30f, 94f, 96f, GsClose);
         // 지붕 왼쪽: 지금 탭의 뽑기권 수 (2026-11-27 사용자: 아래 '뽑기권 10장' 줄이 이상해 → 위 칩으로)
         var taper = GsS("Tabs/Normal Gacha/Gacha Button/Title_Tapered");
@@ -252,7 +251,10 @@ public partial class RemasterUI
             GsBox(GsS("Tabs/Normal Gacha/Gacha UI/Slider_Level/Bg"), 180f, by, 800f, 56f, W);
             if(bc > 0) GsBox(GsS("Tabs/Normal Gacha/Gacha UI/Slider_Level/Bg/FillMask/FillArea/Fill"), 184f, by + 5f, Mathf.Max(40f, 792f * Mathf.Clamp01(bc / (float)bs)), 46f, nearFull ? new Color(1f, 0.42f, 0.38f) : W);
             GsTx($"{bc} / {bs}", 580f, by + 29f, 34f, W);
-            GsTx(nearFull ? "가방이 거의 찼어요 · 가득 차면 뽑을 수 없어요" : "가방이 가득 차면 뽑을 수 없어요", 580f, by + 84f, 27f, nearFull ? GsC("#ffb0a8") : GsC("#e6f4ff"));
+            // 가득 찼으면 (넘친 것 포함, 결제 상품은 넘쳐도 줘요) "거의 찼어요" 가 아니라 가득 찼다고 (2026-11-28 화면 비교 shot_req_36: 151 / 100 인데 "거의 찼어요" 가 나왔어요)
+            bool full = bc >= bs;
+            string bagMsg = full ? "가방이 가득 찼어요 · 분해하거나 합성해서 자리를 만들어요" : nearFull ? "가방이 거의 찼어요 · 가득 차면 뽑을 수 없어요" : "가방이 가득 차면 뽑을 수 없어요";
+            GsTx(bagMsg, 580f, by + 84f, 27f, nearFull ? GsC("#ffb0a8") : GsC("#e6f4ff"));
         } else {
             int pmax = gsTab == 1 ? GachaManager.PityMax : 200;
             int p = Mathf.Clamp(gsTab == 1 ? gm.PitySpecial : gm.PityStone, 0, pmax);
@@ -320,17 +322,21 @@ public partial class RemasterUI
     {
         var d = GachaDataOf(GsType(ten));
         bool gold = ten;
+        // 가방이 가득 차면 장비 뽑기(일반·스페셜)는 막혀요 → 회색 판 + 흐린 글·그림 (2026-11-28 사용자 "응 회색으로 바꿔 줘". 버튼 비활성 = 회색, 모든 창 공통)
+        //  강화석 뽑기(탭 2)는 가방과 상관없어서 그대로. 눌러도 원래처럼 "가방이 가득 찼어요" 안내가 나와요 (GachaManager)
+        bool off = gsTab != 2 && EquipBag.Count >= EquipBag.Size;
+        Color dim = new Color(1f, 1f, 1f, 0.55f), offTx = GsC("#c8d0e6");
         float ib = h - 28f, rx = x + 14f + ib + (w - 14f - ib) / 2f;
         string bp = GsBtnPath(0, "");
-        GsBox(GsS(bp + "Bg"), x, y, w, h, gold ? GsC("#ffb21a") : GsC("#509be8"));
-        GsBox(GsS(bp + "InnerBg"), x + 14f, y + 14f, ib, ib, gold ? GsC("#ffe27a") : GsC("#6ed7fe"));
-        GsBox(GsS(bp + "Light"), x + 4f, y + 4f, w - 8f, h - 8f, new Color(1f, 1f, 1f, 0.47f));
-        GsPic(GsS(GsBtnPath(gsTab, "Icon_GemPack_1")), x + 14f + ib * 0.1f, y + 14f + ib * 0.12f, ib * 0.8f, ib * 0.76f, Color.white);
-        GsTx(ten ? (gsTab == 2 ? "20회" : "10회") : "1회", rx, y + h * 0.32f, 46f, Color.white);
+        GsBox(GsS(bp + "Bg"), x, y, w, h, off ? GsC("#4e5a75") : gold ? GsC("#ffb21a") : GsC("#509be8"));
+        GsBox(GsS(bp + "InnerBg"), x + 14f, y + 14f, ib, ib, off ? GsC("#6b7794") : gold ? GsC("#ffe27a") : GsC("#6ed7fe"));
+        GsBox(GsS(bp + "Light"), x + 4f, y + 4f, w - 8f, h - 8f, new Color(1f, 1f, 1f, off ? 0.25f : 0.47f));
+        GsPic(GsS(GsBtnPath(gsTab, "Icon_GemPack_1")), x + 14f + ib * 0.1f, y + 14f + ib * 0.12f, ib * 0.8f, ib * 0.76f, off ? dim : Color.white);
+        GsTx(ten ? (gsTab == 2 ? "20회" : "10회") : "1회", rx, y + h * 0.32f, 46f, off ? offTx : Color.white);
         int need = GsNeedTk(ten);
         bool useTk = tickets >= need;
         string price = useTk ? need.ToString("N0") + "장" : (d != null ? d.Price.ToString("N0") : "-");   // 뽑기권이면 "1장" (사용자)
-        GsIconText(useTk ? GsTicket() : GsS(bp + "Group_Price/Icon"), price, rx, y + h * 0.7f, 40f, 42f, Color.white, -1f, false, useTk ? GsTicketColor() : Color.white);
+        GsIconText(useTk ? GsTicket() : GsS(bp + "Group_Price/Icon"), price, rx, y + h * 0.7f, 40f, 42f, off ? offTx : Color.white, -1f, false, off ? dim : useTk ? GsTicketColor() : Color.white);
         GsHit(x, y, w, h, () => GsBuy(ten));
     }
 

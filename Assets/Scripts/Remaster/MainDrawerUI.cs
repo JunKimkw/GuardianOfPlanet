@@ -1,0 +1,341 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using TMPro;
+
+// 메인 화면 C안 '끌어올리는 서랍' (2026-11-28 사용자: "c로 하자" = previews/main_new.png, tools/ui_preview/main3_preview.js 의 C)
+// 1단계: 아래 바 위 손잡이 한 줄 + 서랍 (모험 4칸 · 기지 4칸) + 자동·속도 알약. 위쪽(레벨·자원·원정)은 2단계
+// - 원래 메인 버튼 8개(타워·도감·버프·랭킹·패키지·광산·모험·던전)는 숨기고(CanvasGroup), 누르면 원래 버튼을 그대로 눌러 줘요 (창 여는 코드는 원래 것)
+// - 자동 공격·속도도 원래 버튼을 숨기고 같은 자리 기능을 작은 알약으로 (누르면 원래 버튼 onClick)
+// - 손잡이·서랍은 Canvas/Lobby 안 맨 위 (Lobby 가 꺼지면 같이 꺼지고, 다른 창이 열리면 그 창 뒤로)
+// - 좌표는 미리보기 px (360 × 780, 1px = 3단위) 그대로. 미리보기의 아래 바 윗선(y 710)을 게임의 아래 바(Bottom Buttons) 윗선에 맞춰요
+// - 튜토리얼 중이거나 main_drawer 0 이면 원래 버튼 그대로
+public partial class RemasterUI
+{
+    GameObject mdLobby;
+    Transform mdMiddle;
+    RectTransform mdNav;
+    Button mdAutoOrig, mdSpeedOrig;
+    CanvasGroup mdAutoCg, mdSpeedCg;
+    RectTransform mdLayer, mdFrame, mdBase, mdHandleStatus, mdSheet, mdDim;
+    Image mdAutoImg;
+    TextMeshProUGUI mdSpeedTx;
+    readonly List<CanvasGroup> mdHidden = new List<CanvasGroup>();
+    string mdStatusKey, mdSheetKey;
+    float mdNext;
+    bool mdPillsShown;
+    TutorialManager mdTut;
+    bool mdTutLooked;
+    const float MdNavY = 710f;   // 미리보기 아래 바 윗선 (780 - 70)
+    static readonly string[] MdHide = { "Packages", "Tower", "Collection", "Buff", "Ranking", "Mine", "Adventure", "Dungeon" };
+
+    void UpdateMainDrawer()
+    {
+        if(mdLobby == null) {
+            mdLobby = GameObject.Find("Canvas/Lobby");
+            if(mdLobby == null) return;
+            var canvas = mdLobby.transform.parent;
+            mdMiddle = mdLobby.transform.Find("Middle");
+            mdNav = canvas.Find("Bottom Buttons") as RectTransform;
+            var a = canvas.Find("InfiniteStage/Lobby UI Button/AutoFarmActive");
+            var s = canvas.Find("InfiniteStage/Lobby UI Button/GameSpeed");
+            mdAutoOrig = a != null ? a.GetComponent<Button>() : null;
+            mdSpeedOrig = s != null ? s.GetComponent<Button>() : null;
+            if(mdAutoOrig != null) mdAutoCg = Cg(mdAutoOrig.gameObject);
+            if(mdSpeedOrig != null) mdSpeedCg = Cg(mdSpeedOrig.gameObject);
+        }
+        if(mdMiddle == null || mdNav == null) return;
+        if(!mdTutLooked) { mdTutLooked = true; mdTut = FindAnyObjectByType<TutorialManager>(FindObjectsInactive.Include); }
+        bool tutorial = mdTut != null && ((mdTut.Tutorial1 != null && mdTut.Tutorial1.activeInHierarchy) || (mdTut.Tutorial2 != null && mdTut.Tutorial2.activeInHierarchy));
+        bool on = Tuning.Get("main_drawer", 1f) > 0f && !tutorial;
+        if(!on) { MdTeardown(); return; }
+        if(mdLayer == null) MdBuild();
+
+        bool visible = mdLayer.gameObject.activeInHierarchy;
+        // 손잡이 자리: 게임 아래 바 윗선 = 미리보기 y 710
+        if(visible) MdPlace();
+        // 자동·속도: 원래 버튼이 보일 때만 알약으로 바꿔요 (행성·던전 안에선 원래 버튼 그대로)
+        bool pills = visible && mdAutoOrig != null && mdAutoOrig.gameObject.activeInHierarchy;
+        if(pills != mdPillsShown) {
+            mdPillsShown = pills;
+            SetCg(mdAutoCg, !pills); SetCg(mdSpeedCg, !pills);
+        }
+        var pillRoot = mdBase.Find("Pills");
+        if(pillRoot != null && pillRoot.gameObject.activeSelf != pills) pillRoot.gameObject.SetActive(pills);
+        if(pills) {
+            bool auto = WeaponManager.instance != null && WeaponManager.instance.shootType == WeaponManager.ShootType.AutoShoot;
+            var sp = MapSprite(auto ? "md_auto_on" : "md_auto_off");
+            if(mdAutoImg.sprite != sp) mdAutoImg.sprite = sp;
+            string st = "x" + GameManager.DisplaySpeed.ToString("0.#");
+            if(mdSpeedTx.text != st) mdSpeedTx.text = st;
+        }
+        MtUpdate(visible);   // 2단계 위쪽 (MainTopUI.cs)
+        if(!visible || Time.unscaledTime < mdNext) return;
+        mdNext = Time.unscaledTime + 0.5f;
+        MdBuildStatus();
+        if(mdSheet != null && mdSheet.gameObject.activeSelf) MdBuildSheet(false);
+        if(mnSheet != null && mnSheet.gameObject.activeSelf) MnBuild(false);
+    }
+
+    static CanvasGroup Cg(GameObject go) { var cg = go.GetComponent<CanvasGroup>(); if(cg == null) cg = go.AddComponent<CanvasGroup>(); return cg; }
+    static void SetCg(CanvasGroup cg, bool show) { if(cg == null) return; cg.alpha = show ? 1f : 0f; cg.blocksRaycasts = show; cg.interactable = show; }
+
+    void MdTeardown()
+    {
+        MtTeardown();
+        if(mdLayer != null) { Destroy(mdLayer.gameObject); mdLayer = null; }
+        foreach(var cg in mdHidden) SetCg(cg, true);
+        mdHidden.Clear();
+        if(mdPillsShown) { mdPillsShown = false; SetCg(mdAutoCg, true); SetCg(mdSpeedCg, true); }
+    }
+
+    void MdBuild()
+    {
+        // 원래 메인 버튼 숨기기
+        foreach(var n in MdHide) {
+            var t = mdMiddle.Find(n); if(t == null) continue;
+            var cg = Cg(t.gameObject); SetCg(cg, false);
+            if(!mdHidden.Contains(cg)) mdHidden.Add(cg);
+        }
+        if(softCircle == null) { softCircle = MakeHalo(128); softLine = MakeSoftLine(); dotSprite = MakeDot(32); smallRound = MakeRounded(32, 9); }
+        MapFont();
+        mdLayer = Stretch("MainDrawer", mdLobby.transform);
+        mdLayer.SetAsLastSibling();
+        var fit = mdLayer.gameObject.AddComponent<RemasterWidthFit>();
+        mdFrame = Rect("Frame", mdLayer, new Vector2(1080, 2340), Vector2.zero);
+        fit.target = mdFrame; fit.Apply();
+        // 어두운 막 (서랍이 열렸을 때만) — 누르면 닫혀요
+        mdDim = Stretch("Dim", mdFrame);
+        var dimImg = mdDim.gameObject.AddComponent<Image>(); dimImg.color = new Color(0, 0, 0, 0.5f);
+        mdDim.gameObject.AddComponent<Button>().onClick.AddListener(MdClose);
+        mdDim.gameObject.SetActive(false);
+        // 미리보기 한 장(360 × 780)과 같은 판: 아래 바 윗선을 맞춰 MdPlace 가 올려요
+        mdBase = Rect("Base", mdFrame, new Vector2(360 * K, 780 * K), Vector2.zero);
+        mdBase.anchorMin = mdBase.anchorMax = new Vector2(0.5f, 0f); mdBase.pivot = new Vector2(0.5f, 0f);
+
+        // ---- 자동 · 속도 알약 (left:10, bottom:134 → 위 616)
+        var pills = PxBox("Pills", mdBase, 0, 0, 360, 780);
+        mdAutoImg = Plate(pills, "md_auto_off", 10f, 616f, 54f, 30f, 4f);
+        PxText(pills, "자동", 37f, 631f, 12f, Color.white, 2f, Navy);
+        MdHit(pills, 10f, 616f, 54f, 30f, () => { if(mdAutoOrig != null) mdAutoOrig.onClick.Invoke(); });
+        Plate(pills, "md_speed", 70f, 616f, 38f, 30f, 4f);
+        mdSpeedTx = PxText(pills, "x1", 89f, 631f, 12f, Color.white, 2f, Navy);
+        MdHit(pills, 70f, 616f, 38f, 30f, () => { if(mdSpeedOrig != null) mdSpeedOrig.onClick.Invoke(); });
+        pills.gameObject.SetActive(false);
+        mdPillsShown = false;
+
+        // ---- 손잡이 (left 8, 아래 바 위 6, 높이 48)
+        float hy = MdNavY - 6f - 48f;   // 656
+        var handle = PxBox("Handle", mdBase, 0, 0, 360, 780);
+        Plate(handle, "md_handle", 8f, hy, 344f, 48f, 0f);
+        Plate(handle, "md_go", 20.5f, hy + 7f, 80f, 34f, 4f);
+        MdIcon(handle, "Adventure", 43.5f, hy + 24f, 22f);
+        PxText(handle, "모험", 58.5f, hy + 24f, 15f, Color.white, 2f, Navy, TextAlignmentOptions.Left);
+        Plate(handle, "md_grip", 309.5f, hy + 14.5f, 30f, 4f, 0f);
+        PxText(handle, "올리기", 324.5f, hy + 28f, 10f, Hex("#9fb0d8"));
+        mdHandleStatus = PxBox("Status", handle, 0, 0, 360, 780);
+        var hit = PxBox("Hit", handle, 8f, hy, 344f, 48f);
+        hit.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.001f);
+        hit.gameObject.AddComponent<Button>().onClick.AddListener(MdOpen);
+        hit.gameObject.AddComponent<MdSwipe>().onSwipe = up => { if(up) MdOpen(); };
+
+        // ---- 서랍 (열면 아래에서 올라와요)
+        mdSheet = PxBox("Sheet", mdBase, 0, 0, 360, 780);
+        mdSheet.gameObject.SetActive(false);
+        mdStatusKey = mdSheetKey = null;
+        MdPlace();
+        MdBuildStatus();
+        MtBuild();   // 2단계 위쪽 (MainTopUI.cs)
+        CrispTexts(mdLayer, true);
+    }
+
+    // 아래 바 윗선 → 판 위치 (화면 크기·안전 영역이 바뀌어도 따라가요)
+    static readonly Vector3[] mdCorners = new Vector3[4];
+    void MdPlace()
+    {
+        if(mdNav == null || mdFrame == null) return;
+        mdNav.GetWorldCorners(mdCorners);
+        float topLocal = mdFrame.InverseTransformPoint(mdCorners[1]).y - mdFrame.rect.yMin;   // 프레임 아래에서 아래 바 윗선까지 (단위)
+        float gap = Tuning.Get("drawer_nav_gap", 0f);   // 손잡이를 더 올리거나 내릴 때 (px)
+        float y = topLocal + gap * K - (780f - MdNavY) * K;
+        if(Mathf.Abs(mdBase.anchoredPosition.y - y) > 0.5f) mdBase.anchoredPosition = new Vector2(0f, y);
+    }
+
+    void MdHit(Transform parent, float x, float y, float w, float h, UnityEngine.Events.UnityAction act)
+    {
+        var hit = PxBox("Hit", parent, x, y, w, h);
+        hit.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.001f);
+        hit.gameObject.AddComponent<Button>().onClick.AddListener(() => { if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX(); act(); });
+    }
+
+    // 원래 버튼의 아이콘 그림 그대로
+    Transform MdBtnRoot(string btn) => btn == "@menu" ? mdLobby.transform.Find("Topbar/PopUp Button") : mdMiddle.Find(btn);
+    Sprite MdSprite(string btn) { var t = btn == "@menu" ? mdLobby.transform.Find("Topbar/PopUp Button/Icon") : mdMiddle.Find(btn + "/Icon"); var im = t != null ? t.GetComponent<Image>() : null; return im != null ? im.sprite : null; }
+    Image MdIcon(Transform parent, string btn, float cx, float cy, float size)
+    {
+        var img = PxAt("Icon", parent, cx, cy, size, size).gameObject.AddComponent<Image>();
+        img.sprite = MdSprite(btn); img.preserveAspect = true; img.raycastTarget = false;
+        if(img.sprite == null) img.color = Color.clear;
+        return img;
+    }
+    bool MdAlert(string btn) { var t = btn == "@menu" ? mdLobby.transform.Find("Topbar/PopUp Button/Alert_Dot_Red") : mdMiddle.Find(btn + "/Alert_Circle_s_Red_Icon"); return t != null && t.gameObject.activeSelf; }
+    void MdPress(string btn, bool close = true)
+    {
+        if(close) MdClose();
+        var t = MdBtnRoot(btn); if(t == null) return;
+        var b = t.GetComponent<Button>();   // ?? 는 Unity 의 '가짜 null' 에서 안 넘어가요 (2026-11-28 점검)
+        if(b == null) b = t.GetComponentInChildren<Button>(true);
+        if(b != null) b.onClick.Invoke();
+    }
+
+    // ---- 상태 (0.5초마다, 바뀔 때만 다시 만들어요)
+    int MdTickets() => DungeonManager.instance != null ? DungeonManager.instance.DungeonTicket : 0;
+    // 3장 넘게 모으면 6/3 처럼 보여서 (2026-11-28 스크린샷) → 넘으면 "6장"
+    string MdTicketText() { int t = MdTickets(); return t > 3 ? $"{t}장" : $"{t}/3"; }
+    // 탐험: 완료 / 남은 시간 / 보낼 수 있음
+    string MdTower(out Color c)
+    {
+        var tm = TowerManager.Instance;
+        c = Hex("#d6e2ff");
+        if(tm == null) return "";
+        if(tm.HasToReward || (tm.IsTraveling && tm.TimeForAdventure <= 0f)) { c = Hex("#7dffa0"); return "완료"; }
+        if(tm.IsTraveling) { var ts = System.TimeSpan.FromSeconds(Mathf.Max(0f, tm.TimeForAdventure)); return ts.TotalHours >= 1 ? $"{(int)ts.TotalHours}:{ts.Minutes:00}:{ts.Seconds:00}" : $"{ts.Minutes:00}:{ts.Seconds:00}"; }
+        return "대기";
+    }
+    int MdCollectionGems()
+    {
+        var cm = CollectionManager.Instance; if(cm == null || cm.CollectionDatas == null) return 0;
+        int sum = 0;
+        foreach(var c in cm.CollectionDatas) if(c != null && c.EarnDiamond != null) for(int j = 0; j < c.EarnDiamond.Length && j < CoReward.Length; j++) if(c.EarnDiamond[j] == 1) sum += CoReward[j];
+        return sum;
+    }
+    string MdPlanet()
+    {
+        if(StageManager.instance == null || StageManager.instance.planets == null) return "";
+        int dim = DimOpen(PlanetDimension.Parallel) ? PlanetDimension.Parallel : PlanetDimension.Normal;
+        int n = DimCount(dim), done = 0;
+        for(int k = 0; k < n; k++) if(PlanetDone(dim, PlanetOf(dim, k))) done++;
+        return $"{done} / {n} 지역";
+    }
+
+    void MdBuildStatus()
+    {
+        string tower = MdTower(out var tc);
+        int gems = MdCollectionGems();
+        string key = MdTickets() + "|" + tower + "|" + gems;
+        if(key == mdStatusKey) return;
+        mdStatusKey = key;
+        foreach(Transform ch in mdHandleStatus) Destroy(ch.gameObject);
+        // 모험 버튼 뒤 (110) 부터: [아이콘 18] 글자 사이 6
+        float x = 110.5f, cy = MdNavY - 6f - 24f;
+        void Item(string btn, string text, Color col)
+        {
+            MdIcon(mdHandleStatus, btn, x + 9f, cy, 18f); x += 18f + 3f;
+            PxText(mdHandleStatus, text, x, cy, 12f, col, 0f, null, TextAlignmentOptions.Left); x += MeasureText(text, 12f) + 6f;
+        }
+        Item("Dungeon", MdTicketText(), Hex("#d6e2ff"));
+        if(tower.Length > 0) Item("Tower", tower, tc);
+        if(gems > 0) Item("Collection", $"+{gems}", Hex("#ffd23f"));
+        CrispTexts(mdHandleStatus, true);
+    }
+
+    void MdOpen()
+    {
+        if(mdSheet == null || mdSheet.gameObject.activeSelf) return;
+        ExClose(); MnClose();   // 원정 창·메뉴 판이 열려 있으면 닫고
+        if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX();
+        mdDim.gameObject.SetActive(true);
+        mdSheet.gameObject.SetActive(true);
+        MdBuildSheet(true);
+        // 빨리 닫았다 열면 반쯤 내려간 자리를 제자리로 기억해서 서랍이 낮게 멈췄어요 (2026-11-28 점검) → 앞 움직임을 멈추고 제자리(0)에서 시작
+        if(mdSlide != null) StopCoroutine(mdSlide);
+        mdSheet.anchoredPosition = Vector2.zero;
+        mdSlide = StartCoroutine(SlideIn(mdSheet));
+    }
+    Coroutine mdSlide;
+    TextMeshProUGUI mdTowerTag;
+    void MdClose()
+    {
+        ExClose(); MnClose();   // 어두운 막을 눌러도 원정 창·메뉴 판이 닫혀요
+        if(mdSheet == null) return;
+        if(mdSlide != null) { StopCoroutine(mdSlide); mdSlide = null; }
+        mdSheet.anchoredPosition = Vector2.zero;
+        mdSheet.gameObject.SetActive(false);
+        mdDim.gameObject.SetActive(false);
+    }
+
+    void MdBuildSheet(bool force)
+    {
+        string planet = MdPlanet(), tower = MdTower(out _);
+        bool towerDot = MdAlert("Tower") || tower == "완료";
+        string towerState = tower == "완료" || tower == "대기" ? tower : "중";
+        if(!force && mdTowerTag != null && towerState == "중" && mdTowerTag.text != tower) mdTowerTag.text = tower;   // 남은 시간만 바꿔요 (다시 만들지 않게 — 2026-11-28 점검: 1초마다 버튼이 새로 만들어져 누른 게 씹혔어요)
+        string key = planet + "|" + MdTickets() + "|" + towerState + "|" + MdAlert("Collection") + MdAlert("Buff") + MdAlert("Ranking") + MdAlert("Packages") + MdAlert("@menu");
+        if(!force && key == mdSheetKey) return;
+        mdSheetKey = key;
+        foreach(Transform ch in mdSheet) Destroy(ch.gameObject);
+        var s = mdSheet;
+        // 높이 326 (2026-11-28 사용자: 올라오는 창 높이를 낮춰 줘, 버튼 크기·위치 바꿔도 돼요 → 500 에서 줄이고 칸을 가로형으로)
+        float y0 = MdNavY - 326f;   // 384
+        var bg = Plate(s, "md_sheet", 0f, y0, 360f, 326f, 0f);
+        bg.raycastTarget = true;   // 판을 눌러도 닫히지 않게
+        Plate(s, "md_grip2", 158f, y0 + 8f, 44f, 5f, 0f);
+        MdHit(s, 130f, y0, 100f, 20f, MdClose);   // 손잡이를 누르면 닫혀요
+        s.Find("md_sheet").gameObject.AddComponent<MdSwipe>().onSwipe = up => { if(!up) MdClose(); };
+        PxText(s, "모험", 18f, y0 + 28f, 16f, Hex("#ffd23f"), 1.6f, Navy, TextAlignmentOptions.Left);
+        // 모험 4칸 (2 × 2, 159 × 80 가로형: 왼쪽 아이콘 · 오른쪽 이름 + 상태, 사이 10)
+        var cards = new (string btn, string title, string tag, string col, bool dot)[] {
+            ("Adventure", "행성 모험", planet, "gold", false),
+            ("Dungeon", "던전", "입장권 " + MdTicketText(), "purple", MdTickets() > 0),
+            ("Tower", "타워", tower == "완료" ? "탐험 완료!" : tower == "대기" ? "탐험 보내기" : tower, "blue", towerDot),
+            ("Mine", "광산", "곧 행성기지", "gray", false),
+        };
+        for(int i = 0; i < 4; i++) {
+            var c = cards[i];
+            float x = 16f + (i % 2) * 169f, y = y0 + 44f + (i / 2) * 90f;
+            Plate(s, "md_card_" + c.col, x, y, 159f, 80f, 4f);
+            MdIcon(s, c.btn, x + 34f, y + 40f, 48f);
+            PxText(s, c.title, x + 64f, y + 28f, 17f, Color.white, 2f, Navy, TextAlignmentOptions.Left);
+            bool isTimer = c.btn == "Tower" && tower != "완료" && tower != "대기";
+            float tw = Mathf.Max(MeasureText(c.tag, 11f), isTimer ? MeasureText("00:00:00", 11f) : 0f) + 14f;
+            Plate(s, "md_tag", x + 64f, y + 44f, tw, 18f, 0f);
+            var tagTx = PxText(s, c.tag, x + 64f + tw / 2f, y + 53f, 11f, Color.white);
+            if(c.btn == "Tower") mdTowerTag = isTimer ? tagTx : null;
+            if(c.dot) Plate(s, "md_dot", x + 136f, y + 6f, 16f, 16f, 0f);
+            string b = c.btn;
+            MdHit(s, x, y, 159f, 80f, () => MdPress(b));
+        }
+        // 기지 4칸 (60, 양 끝 맞춤)
+        PxText(s, "기지", 18f, y0 + 236f, 16f, Hex("#ffd23f"), 1.6f, Navy, TextAlignmentOptions.Left);
+        // ≡ 메뉴(설정·업적·출석·일일 뽑기)는 다섯째 칸 '메뉴' (원래 ≡ 버튼을 그대로 눌러요). 오른쪽 위로 뺐다가 어색해서 되돌렸어요 (2026-11-27 사용자)
+        // 기지 칸을 눌러도 서랍은 그대로 열려 있어요. 메뉴만 서랍을 닫아요 (메뉴 창이 서랍 뒤에 뜨는 옛 UI 라서)
+        var bases = new (string btn, string title)[] { ("Collection", "도감"), ("Ranking", "랭킹"), ("Buff", "버프"), ("Packages", "패키지"), ("@menu", "메뉴") };
+        for(int i = 0; i < bases.Length; i++) {
+            float x = 16f + i * (328f - 60f) / (bases.Length - 1), y = y0 + 252f;
+            Plate(s, "md_ic", x, y, 60f, 60f, 3f);
+            MdIcon(s, bases[i].btn, x + 30f, y + 24f, 34f);
+            PxText(s, bases[i].title, x + 30f, y + 46f, 11f, Color.white, 1.6f, Navy);
+            if(MdAlert(bases[i].btn)) Plate(s, "md_dot", x + 48f, y - 6f, 14f, 14f, 0f);
+            string b = bases[i].btn;
+            if(b == "@menu") MdHit(s, x, y, 60f, 60f, MnOpen);   // 메뉴 → 메뉴 판 C (MainTopUI.cs, 2026-11-28 사용자)
+            else MdHit(s, x, y, 60f, 60f, () => MdPress(b, false));
+        }
+        CrispTexts(s, true);
+    }
+}
+
+// 손잡이를 위로 밀면 열고, 서랍을 아래로 밀면 닫아요
+public class MdSwipe : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+{
+    public System.Action<bool> onSwipe;
+    float dy;
+    public void OnBeginDrag(PointerEventData e) { dy = 0f; }
+    public void OnDrag(PointerEventData e) { dy += e.delta.y; }
+    public void OnEndDrag(PointerEventData e)
+    {
+        float need = Screen.height * 0.03f;
+        if(dy > need) onSwipe?.Invoke(true);
+        else if(dy < -need) onSwipe?.Invoke(false);
+    }
+}

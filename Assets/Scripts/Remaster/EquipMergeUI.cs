@@ -85,9 +85,9 @@ public partial class RemasterUI
         var tt = GameFont(PxText(box, "장비 합성", 180f, 36f, 20f, Color.white, 1.6f, MgEdge), true, MgEdge);
         float tw = tt.GetPreferredValues(tt.text).x / K;
         Plate(box, "mg_title", 180f - (tw + 56f) / 2f, 18f, tw + 56f, 36f, 0f).transform.SetSiblingIndex(tt.transform.GetSiblingIndex());
-        Plate(box, "mg_close", 326f + cdx, 42f, 24f, 24f, 0f);
-        GameFont(PxText(box, "×", 338f + cdx, 54f, 15f, Color.white, 1f, MgEdge), true, MgEdge);
-        JobHit(box, "Close", 322f + cdx, 38f, 32f, 32f, CloseMerge);
+        // 닫기 = 모든 창 공통 회색 ✕ (ex_close, 30 × 30). 예전 24 × 24 빨간 칸 + × 글자는 너무 작았어요 (2026-11-28 사용자)
+        Plate(box, "ex_close", 320f + cdx, 39f, 30f, 30f, 4f);
+        JobHit(box, "Close", 316f + cdx, 35f, 38f, 38f, CloseMerge);
 
         // 마법진: 바깥·안쪽 고리 + 빛 + 가운데 ? 카드 + 재료 3칸 (위 · 왼쪽 아래 · 오른쪽 아래)
         Plate(box, "mg_ring_l", 72f, 82f, 216f, 216f, 20f).color = glow;

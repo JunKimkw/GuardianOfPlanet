@@ -66,6 +66,8 @@ public class TowerManager : MonoBehaviour, IDataPersistence
 
     int lastTravelTower;
     bool hasToReward;
+    public bool IsTraveling => isTraveling;     // 메인 서랍(MainDrawerUI) 상태 표시용 (2026-11-28)
+    public bool HasToReward => hasToReward;
 
     [Header("Ads Related")]
     public TextMeshProUGUI adsLeftPerDay_Text;
@@ -365,7 +367,9 @@ public class TowerManager : MonoBehaviour, IDataPersistence
         }
 
         if(isTraveling) {
-            TimeSpan timePassed = DateTime.UtcNow - DateTime.Parse(data.towerTime);
+            // 2026-11-28: 기기 언어 형식이면 Parse 가 실패해 불러오기가 멈췄어요 → 못 읽으면 흐른 시간 0
+            TimeSpan timePassed = SaveTime.TryParse(data.towerTime, DateTimeKind.Utc, out var towerT) ? DateTime.UtcNow - towerT.ToUniversalTime() : TimeSpan.Zero;
+            if(timePassed < TimeSpan.Zero) timePassed = TimeSpan.Zero;
             TimeForAdventure = data.LeftTravelTime - (float)timePassed.TotalSeconds;
 
 
@@ -377,7 +381,7 @@ public class TowerManager : MonoBehaviour, IDataPersistence
 
     public void SaveData(GameData data)
     {
-        data.towerTime = DateTime.UtcNow.ToString();
+        data.towerTime = SaveTime.Format(DateTime.UtcNow);
         data.LeftTravelTime = TimeForAdventure;
         data.lastTravelTower = lastTravelTower;
         data.isTraveling = isTraveling;

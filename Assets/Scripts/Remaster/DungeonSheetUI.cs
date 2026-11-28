@@ -147,7 +147,7 @@ public partial class RemasterUI
         float ps = size * 180f / 140f;   // 그림 여백 20 포함
         var p = PxAt("Portal", parent, cx, cy, ps, ps).gameObject.AddComponent<Image>();
         p.sprite = MapSprite("dg_portal"); p.color = dim ? new Color(c.r, c.g, c.b, 0.45f) : c; p.raycastTarget = false;
-        var b = PxBox("Boss", parent, cx - size / 2f + size * 0.12f, cy - size / 2f + size * 0.04f, size * 0.76f, size * 0.84f).gameObject.AddComponent<Image>();
+        var b = PxAt("Boss", parent, cx, cy - size / 2f + size * 0.04f + size * 0.42f, size * 0.76f, size * 0.84f).gameObject.AddComponent<Image>();   // 가운데 기준 (치우치지 않게)
         b.sprite = DnBossSprite(d); b.preserveAspect = true; b.raycastTarget = false;
         b.color = b.sprite == null ? Color.clear : dim ? new Color(0.3f, 0.28f, 0.33f) : Color.white;
     }
@@ -176,7 +176,7 @@ public partial class RemasterUI
         var dm = DungeonManager.instance;
         Clear(dsTop);
         ResBar(dsTop);
-        Plate(dsTop, "btn_close", 316f, 9f, 34f, 34f, 7f);
+        Plate(dsTop, "ex_close", 316f, 9f, 34f, 34f, 34f * 4f / 30f);   // 모든 창 공통 회색 ✕ (2026-11-28, 예전 btn_close)
         DsHitBox(dsTop, 310f, 4f, 46f, 44f, DsClose);
         Plate(dsTop, "dg_ticket", 12f, 50f, 336f, 44f, 4f);
         PxIcon(dsTop, "ItemIcon_Ticket_Gold", 12f + 3f + 8f + 15f, 72f, 30f);
@@ -325,7 +325,7 @@ public partial class RemasterUI
         PxText(s, st, cx + 9f, 58f + 12f, 13f, Color.white, 0f, null, TextAlignmentOptions.Left);
         cx += sw + 5f;
         Chip(s, "chip_dark", null, $"몬스터 {d.getTotalEnemy()}", cx, 58f);
-        Plate(s, "btn_close", 360f - 14f - 40f, -18f, 40f, 40f, 7f);
+        Plate(s, "ex_close", 360f - 14f - 40f, -18f, 40f, 40f, 40f * 4f / 30f);   // 모든 창 공통 회색 ✕ (2026-11-28, 예전 btn_close)
         DsHitBox(s, 360f - 14f - 40f, -18f, 40f, 40f, DsCloseSheet);
         // 설명 두 줄 (top 96, 13px, 줄 사이 19.5)
         var desc = DnDescOf(d);

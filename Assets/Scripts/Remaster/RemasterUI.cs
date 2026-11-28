@@ -515,6 +515,7 @@ public partial class RemasterUI : MonoBehaviour
             var c = gr.GetComponent<Canvas>();
             if(c != null && c.renderMode == RenderMode.WorldSpace) continue;
             if(h.gameObject == null || h.gameObject.transform.IsChildOf(transform)) continue;   // 우리 UI 는 빼요
+            if(mdLayer != null && h.gameObject.transform.IsChildOf(mdLayer)) continue;   // 서랍·원정 창의 어두운 막도 우리 UI (2026-11-27: 이것 때문에 원정 창이 열리자마자 닫혔어요)
             var gfx = h.gameObject.GetComponent<Graphic>();
             if(gfx != null && gfx.color.a < 0.05f) continue;   // (2026-11-25) 투명한 판(터치 영역 같은 것)은 창이 아니에요. 예전엔 이것 때문에 원정 칸이 계속 숨을 수 있었어요
             return true;
@@ -603,9 +604,13 @@ public partial class RemasterUI : MonoBehaviour
     void Update()
     {
         UpdateNoticeRestyle();   // 게임 전체 안내 창 B안 (NoticeRestyleUI.cs)
-        if(mgr != null && mgr.Loaded) { UpdatePlanetMap(); UpdateWeaponJob(); UpdateEquipSetBar(); UpdateEquipSortBar(); UpdateAutoDismantle(); UpdatePageSlides();
+        UpdateGlobalStyle();     // 게임 전체 스크롤 흐림 · 회색 닫기 (GlobalStyleUI.cs, 2026-11-28)
+        UpdateShotRequest();     // Claude 의 스크린샷 요청 (GlobalStyleUI.cs, 에디터만)
+        if(mgr != null && mgr.Loaded) { UpdatePlanetMap(); UpdateWeaponJob(); UpdateEquipSetBar(); UpdateEquipSortBar(); UpdateEquipUpB(); UpdateAutoDismantle(); UpdatePageSlides();
             UpdateInfoSheet();      // 정보 창 A3 (InfoSheetUI.cs)
             UpdateGachaSheet();     // 뽑기 = 원래 그림으로 밑에서 올라오는 판 (GachaSheetUI.cs) — 2026-11-28 점검: 위 줄 주석에 묻혀 안 불리고 있었어요
+            UpdateCollectionSheet();   // 도감 A안 = 원래 칸으로 밑에서 올라오는 판 (CollectionSheetUI.cs)
+            UpdateMainDrawer();     // 메인 화면 C안 끌어올리는 서랍 (MainDrawerUI.cs)
             UpdateDungeonSheet();   // 던전 B안 = 밑에서 올라오는 판 + 목록 + 입장 창 (DungeonSheetUI.cs)
             // 새로 덮는 페이지 창(뽑기·던전·도감·버프·랭킹·설정)은 꺼 둬요 — 2026-11-27 사용자 "다른 창은 다 원래대로 돌려 두고, 원래 UI 를 이용해서".
             //  코드는 남겨 두고 ui_new_pages 1 이면 다시 켜져요 (켜고 끄면 플레이 다시 시작)
@@ -621,7 +626,10 @@ public partial class RemasterUI : MonoBehaviour
                     && (StageManager.instance == null || !StageManager.instance.isInStage)
                     && (StartScreenScript.Instance == null || !StartScreenScript.Instance.gameObject.activeInHierarchy)
                     && !planetPopup && !OtherWindowOpen();   // (2026-11-25 사용자) 행성 창 같은 다른 창이 뜨면 원정·출격 무기 칸을 숨겨요
-        if(hud.gameObject.activeSelf != show) hud.gameObject.SetActive(show);
+        // 메인 화면 C안 2단계: 서랍이 켜져 있으면 큰 원정 칸 대신 오른쪽 위 작은 원정 칸 (MainTopUI.cs)
+        bool mini = show && MtMiniOn();
+        if(hud.gameObject.activeSelf != (show && !mini)) hud.gameObject.SetActive(show && !mini);
+        MtMini(mini);
         // 행성 화면이면 계속 (2026-11-25 사용자: 일시정지·승리·패배 화면에서도 안 없애도 돼요). 옛날 UI 아래 캔버스라 그 창들의 배경 뒤로 가요
         bool planetShow = mgr.InPlanetRun && StageManager.instance != null && (StageManager.instance.isInStage || StageManager.instance.planetScreen);   // 행성 화면이 뜨는 순간부터 (예전엔 전투 시작 2초 뒤)
         if(planetHud != null) {
@@ -644,7 +652,7 @@ public partial class RemasterUI : MonoBehaviour
     {
         if(hud == null || mgr == null || !mgr.Loaded) return;
         hudStardust.text = $"{mgr.Stardust:N0}";
-        RefreshWeaponHud(hud.gameObject.activeSelf);
+        RefreshWeaponHud(hud.gameObject.activeSelf);   // 서랍 메인 화면에선 출격 무기가 원정 창 안에 있어요 (MainTopUI.cs)
         var top = TopTags(3);
         for(int i = 0; i < 3; i++) {
             if(hudTileTag[i] != top[i]) {
@@ -1573,6 +1581,11 @@ public partial class RemasterUI : MonoBehaviour
     public void ShowAugmentList()
     {
         if(!EnsureBuilt() || mgr == null || !mgr.Loaded) return;
+        if(Tuning.Get("aug_window_new", 1f) > 0f) { ShowAugmentListNew(); return; }   // 새 창 A (AugWindowUI.cs, 2026-11-27)
+        ShowAugmentListOld();
+    }
+    void ShowAugmentListOld()
+    {
         mgr.PauseForUI();
         var p = OpenModal(new Vector2(980, 1680), out Action close);
         bool planet = mgr.InPlanetRun;

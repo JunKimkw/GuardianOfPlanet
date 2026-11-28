@@ -21,7 +21,7 @@ public partial class RemasterUI
     public static bool GachaFxOn => Tuning.Get("gacha_fx", 1f) > 0f;
     bool fxSkip, fxNoSkip;   // fxNoSkip = 지금은 눌러도 안 건너뛰는 구간 (전설·고대의 금빛 강림 ~ 카드)
 
-    struct FxItem { public Sprite sp; public int g; public string name, sub; }
+    struct FxItem { public Sprite sp; public bool stone; public int g; public string name, sub; }
 
     // GachaManager.StartAnimation 에서 불러요 (장비는 이미 가방에 들어간 뒤)
     public void PlayGachaFx(bool equip, List<EquipFrame> got, int[] stoneNum, GachaData data, Sprite chest)
@@ -36,7 +36,9 @@ public partial class RemasterUI
                 items.Add(new FxItem { sp = e.Sprite_Equip, g = Mathf.Clamp((int)e.Grade, 0, 5), name = e.EquipName, sub = part });
             }
         } else if(stoneNum != null) {
-            for(int i = 0; i < stoneNum.Length && i < 6; i++) if(stoneNum[i] > 0) items.Add(new FxItem { sp = null, g = i, name = MgName[i] + " 강화석", sub = "+" + stoneNum[i].ToString("N0") });
+            // 강화석: 그 등급 강화석 그림 + 개수 (2026-11-28 사용자 "강화석 숫자만 나오는 게 이상해" — 예전엔 등급 칸에 '+개수' 글만 있었어요)
+            //  stoneNum 은 일반(0) ~ 고대(5) 순서, 강화석 종류(TypeOfStone)는 고대(0) ~ 일반(5) 순서라 뒤집어요
+            for(int i = 0; i < stoneNum.Length && i < 6; i++) if(stoneNum[i] > 0) items.Add(new FxItem { sp = StoneSprite((UpgradeStone.TypeOfStone)(5 - i)), stone = true, g = i, name = MgName[i] + " 강화석", sub = "+" + stoneNum[i].ToString("N0") });
         }
         if(items.Count == 0) { Debug.LogWarning("[뽑기 연출] 결과 없음"); return; }
         items = items.OrderBy(x => x.g).ToList();   // 좋은 것이 마지막
@@ -175,7 +177,10 @@ public partial class RemasterUI
             float s = 58f, gap = 8f, x0 = 180f - (cols * s + (cols - 1) * gap) / 2f, y0 = cy - 60f;
             for(int i = 0; i < nn; i++) {
                 var it = items[i];
-                float x = x0 + (i % cols) * (s + gap), y = y0 + (i / cols) * (s + 34f);
+                // 줄마다 그 줄 카드 수로 가운데 정렬 (2026-11-28: 강화석 3종이 5칸 기준 왼쪽에 쏠렸어요 — 화면 비교 shot_req_37)
+                int rowN = Mathf.Min(cols, nn - (i / cols) * cols);
+                float xr = 180f - (rowN * s + (rowN - 1) * gap) / 2f;
+                float x = xr + (i % cols) * (s + gap), y = y0 + (i / cols) * (s + 34f);
                 var card = PxBox("Card", box, x, y, s, s);
                 StartCoroutine(FxReveal(box, card, it, s, big, huge, new Vector2(180f * K - card.anchoredPosition.x - s * K / 2f, -(cy * K) - card.anchoredPosition.y + s * K / 2f), false));   // 뒷면으로 날아가 뒤집혀요
                 GameFont(PxText(box, MgName[it.g], x + s / 2f, y + s + 12f, 11f, FxCol(it.g), 1f, MgEdge), true, MgEdge);
@@ -784,11 +789,19 @@ public partial class RemasterUI
         if(rt != null) { rt.localScale = Vector3.one; var col = glow.color; col.a = a; glow.color = col; }
     }
 
-    // 카드: 등급 칸 + 그림 (강화석은 그림 대신 '+개수')
+    // 카드: 등급 칸 + 그림. 강화석 = 그림 + 오른쪽 아래 '+개수' (강화 창의 강화석 칸과 같은 모양, 2026-11-28)
     void FxCard(RectTransform card, FxItem it, float s)
     {
         Plate(card, "mg_cell_" + MgKey[it.g], 0f, 0f, s, s, 0f);
-        if(it.sp != null) {
+        if(it.stone && it.sp != null) {
+            // 강화석 그림 = 칸 정중앙 (2026-11-28 사용자 "강화석을 완전 중앙에") · 개수 글 = 칸의 gacha_stone_num 배 크기, 오른쪽 아래 ("+27 같은 숫자 사이즈 줄여", 0.24 → 0.19)
+            float isz = s * 0.66f;
+            var irt = PxBox("Icon", card, (s - isz) / 2f, (s - isz) / 2f, isz, isz);
+            var im = irt.gameObject.AddComponent<Image>();
+            im.sprite = it.sp; im.preserveAspect = true; im.raycastTarget = false;
+            float ns = s * Tuning.Get("gacha_stone_num", 0.19f);
+            GameFont(PxText(card, it.sub, s - s * 0.07f, s - s * 0.07f - ns * 0.5f, ns, Color.white, 1.2f, MgEdge, TextAlignmentOptions.Right), true, MgEdge);
+        } else if(it.sp != null) {
             var irt = PxBox("Icon", card, s * 0.14f, s * 0.12f, s * 0.72f, s * 0.72f);
             var im = irt.gameObject.AddComponent<Image>();
             im.sprite = it.sp; im.preserveAspect = true; im.raycastTarget = false;

@@ -144,7 +144,7 @@ public partial class RemasterUI
         Plate(wjSheet, "wjA_band", 3f, 3f, 338f, 46f, 0f);
         WText(wjSheet, "무기 강화", 21f, 26f, 22f, Color.white, 2f, Navy, TextAlignmentOptions.Left);
         WText(wjSheet, "빛나는 ? = 개조 고르기", 127f, 27f, 12f, Hex("#cfe4ff"), 0f, null, TextAlignmentOptions.Left);
-        Plate(wjSheet, "wj_close", 302f, -16f, 40f, 40f, 5f);
+        Plate(wjSheet, "ex_close", 302f, -16f, 40f, 40f, 40f * 4f / 30f);   // 모든 창 공통 회색 ✕ (2026-11-28, 예전 wj_close)
         JobHit(wjSheet, "Close", 302f, -16f, 40f, 40f, CloseWeaponWindow);
         // 무기 목록 (위아래로 넘겨요): 판 안 49 ~ 아래 테두리
         wjViewport = PxBox("List", wjSheet, 3f, 49f, 338f, Mathf.Max(60f, h - 52f));
@@ -311,7 +311,7 @@ public partial class RemasterUI
         Plate(box, "wj_btn_y206", 77f, 513f, 206f, 50f, 5f);
         BtnText(box, $"{pick}{WeaponJob.Ro(pick)} 정하기", 180f, 538.5f, 19f * TextScale, edge: OnYellow);
         // 닫기 ✕ (창 오른쪽 위, 강화 창과 같은 그림)
-        Plate(box, "wj_close", 314f, 160f, 40f, 40f, 5f);
+        Plate(box, "ex_close", 314f, 160f, 40f, 40f, 40f * 4f / 30f);   // 모든 창 공통 회색 ✕ (2026-11-28, 예전 wj_close)
         JobHit(box, "Close", 314f, 160f, 40f, 40f, () => { ClosePick(); BuildWeaponRows(); });
         JobHit(box, "Ok", 77f, 513f, 206f, 50f, () => {
             if(!WeaponJob.TryPick(w, s, wjPopSel)) { ShowOreShort(WeaponJob.SwapCost(w), "이 칸을 바꾸려면"); return; }

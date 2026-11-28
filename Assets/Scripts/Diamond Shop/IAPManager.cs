@@ -244,39 +244,70 @@ public class IAPManager : MonoBehaviour, IStoreListener
     public void buynoAdsProduct() { BuyProductID(noAdsProduct); }
 
     //Step 4 modify purchasing
+    // 2026-11-28 점검: 앱을 켜자마자 '처리 안 된 결제'가 다시 들어오면 저장을 불러오기 전에 다이아를 더했다가
+    //  불러오기(LoadData)가 그 값을 덮어써서 산 것이 사라질 수 있었어요 (스토어에는 Complete 라 다시 안 와요).
+    //  → 저장을 다 불러오기 전엔 Pending 으로 두고, 불러온 뒤 지급 + ConfirmPendingPurchase. 지급하면 바로 저장해요
+    readonly System.Collections.Generic.List<Product> pendingGrants = new System.Collections.Generic.List<Product>();
+    static bool SaveReady => DataPersistenceManager.instance != null && DataPersistenceManager.instance.IsDataLoaded;
+
     public PurchaseProcessingResult ProcessPurchase(PurchaseEventArgs purchaseEvent)
     {
+        var p = purchaseEvent.purchasedProduct;
+        if(!SaveReady) {
+            if(!pendingGrants.Exists(x => x.transactionID == p.transactionID)) pendingGrants.Add(p);
+            Debug.Log("[IAP] 저장을 불러오기 전이라 나중에 지급해요: " + p.definition.id);
+            return PurchaseProcessingResult.Pending;
+        }
+        GrantPurchase(p.definition.id);
+        DataPersistenceManager.instance.SaveGameNow();
+        return PurchaseProcessingResult.Complete;
+    }
+
+    void Update()
+    {
+        if(pendingGrants.Count == 0 || m_StoreController == null || !SaveReady) return;
+        var list = new System.Collections.Generic.List<Product>(pendingGrants);
+        pendingGrants.Clear();
+        foreach(var p in list) {
+            GrantPurchase(p.definition.id);
+            m_StoreController.ConfirmPendingPurchase(p);
+        }
+        DataPersistenceManager.instance.SaveGameNow();
+    }
+
+    void GrantPurchase(string pid)
+    {
         //Diamond Products
-        if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Diamond_300, StringComparison.Ordinal)) GameManager.SetDiamond(300);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Diamond_500, StringComparison.Ordinal)) GameManager.SetDiamond(500);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Diamond_1000, StringComparison.Ordinal)) GameManager.SetDiamond(1000);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Diamond_2000, StringComparison.Ordinal)) GameManager.SetDiamond(2000);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Diamond_3000, StringComparison.Ordinal)) GameManager.SetDiamond(3000);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Diamond_5000, StringComparison.Ordinal)) GameManager.SetDiamond(5000);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Diamond_10000, StringComparison.Ordinal)) GameManager.SetDiamond(10000);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Diamond_30000, StringComparison.Ordinal)) GameManager.SetDiamond(30000);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Diamond_50000, StringComparison.Ordinal)) GameManager.SetDiamond(50000);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Diamond_3000_50sale, StringComparison.Ordinal)) {
+        if(String.Equals(pid, Diamond_300, StringComparison.Ordinal)) GameManager.SetDiamond(300);
+        else if(String.Equals(pid, Diamond_500, StringComparison.Ordinal)) GameManager.SetDiamond(500);
+        else if(String.Equals(pid, Diamond_1000, StringComparison.Ordinal)) GameManager.SetDiamond(1000);
+        else if(String.Equals(pid, Diamond_2000, StringComparison.Ordinal)) GameManager.SetDiamond(2000);
+        else if(String.Equals(pid, Diamond_3000, StringComparison.Ordinal)) GameManager.SetDiamond(3000);
+        else if(String.Equals(pid, Diamond_5000, StringComparison.Ordinal)) GameManager.SetDiamond(5000);
+        else if(String.Equals(pid, Diamond_10000, StringComparison.Ordinal)) GameManager.SetDiamond(10000);
+        else if(String.Equals(pid, Diamond_30000, StringComparison.Ordinal)) GameManager.SetDiamond(30000);
+        else if(String.Equals(pid, Diamond_50000, StringComparison.Ordinal)) GameManager.SetDiamond(50000);
+        else if(String.Equals(pid, Diamond_3000_50sale, StringComparison.Ordinal)) {
             GameManager.SetDiamond(3000);
             ShopManager.Instance.setisBoughtBool("464a4257-6d73-4073-8195-27beb0077dab");
         }
 
         //Diamond Package
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Diamond_Package_1, StringComparison.Ordinal)) {
+        else if(String.Equals(pid, Diamond_Package_1, StringComparison.Ordinal)) {
             GameManager.SetDiamond(5000);
             GachaManager.Instance.addTicket(GachaData.GachaType.UpgradeStone, 50);
             Player.instance.addAutoAttackTime_Sec(1800);
             //IsBought
             ShopManager.Instance.setisBoughtBool("525a5159-f97b-4367-9b32-276da8d80ca8");
 
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Diamond_Package_2, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, Diamond_Package_2, StringComparison.Ordinal)) {
             GameManager.SetDiamond(7500);
             GachaManager.Instance.gachaOneMust(5, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, Equips.MaterialClass.Unique, false, 1);
             UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Epic, 500);
             //IsBought
             ShopManager.Instance.setisBoughtBool("7d8b8aa7-e1d5-4657-9ab1-0322f2a3ac27");
 
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Diamond_Package_3, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, Diamond_Package_3, StringComparison.Ordinal)) {
             GameManager.SetDiamond(10000);
             GachaManager.Instance.gachaOneMust(5, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, Equips.MaterialClass.Legendary, false, 3);
             UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Unique, 200);
@@ -284,7 +315,7 @@ public class IAPManager : MonoBehaviour, IStoreListener
             //IsBought
             ShopManager.Instance.setisBoughtBool("287e2808-620b-4882-8647-f16815cabc53");
 
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Diamond_Package_4, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, Diamond_Package_4, StringComparison.Ordinal)) {
             GameManager.SetDiamond(20000);
             GachaManager.Instance.gachaOneMust(10, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, Equips.MaterialClass.Legendary, false, 3);
             UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Legendary, 100);
@@ -295,29 +326,29 @@ public class IAPManager : MonoBehaviour, IStoreListener
         }
 
         //SpaceStone
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, SpaceStone_10, StringComparison.Ordinal)) GameManager.SetParts(10);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, SpaceStone_30, StringComparison.Ordinal)) GameManager.SetParts(30);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, SpaceStone_50, StringComparison.Ordinal)) GameManager.SetParts(50);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, SpaceStone_100, StringComparison.Ordinal)) GameManager.SetParts(100);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, SpaceStone_300, StringComparison.Ordinal)) GameManager.SetParts(300);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, SpaceStone_500, StringComparison.Ordinal)) GameManager.SetParts(500);
+        else if(String.Equals(pid, SpaceStone_10, StringComparison.Ordinal)) GameManager.SetParts(10);
+        else if(String.Equals(pid, SpaceStone_30, StringComparison.Ordinal)) GameManager.SetParts(30);
+        else if(String.Equals(pid, SpaceStone_50, StringComparison.Ordinal)) GameManager.SetParts(50);
+        else if(String.Equals(pid, SpaceStone_100, StringComparison.Ordinal)) GameManager.SetParts(100);
+        else if(String.Equals(pid, SpaceStone_300, StringComparison.Ordinal)) GameManager.SetParts(300);
+        else if(String.Equals(pid, SpaceStone_500, StringComparison.Ordinal)) GameManager.SetParts(500);
 
 
         //Auto Attack Products
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, GameSpeedx2, StringComparison.Ordinal)) { GameManager.instance.GameSpeedBought = true; ShopManager.Instance.setisBoughtBool("5ad46b67-3d28-444d-b9f6-bc67ceeac5ec");
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, AutoAttack_1hours, StringComparison.Ordinal)) Player.instance.addAutoAttackTime_Sec(3600);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, AutoAttack_2hours, StringComparison.Ordinal)) Player.instance.addAutoAttackTime_Sec(7200);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, AutoAttack_3hours, StringComparison.Ordinal)) Player.instance.addAutoAttackTime_Sec(10800);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, AutoAttack_5hours, StringComparison.Ordinal)) Player.instance.addAutoAttackTime_Sec(18000);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, AutoAttack_7hours, StringComparison.Ordinal)) Player.instance.addAutoAttackTime_Sec(25200);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, AutoAttack_10hours, StringComparison.Ordinal)) Player.instance.addAutoAttackTime_Sec(36000);
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, AutoAttack_3hours_Sale, StringComparison.Ordinal)) {
+        else if(String.Equals(pid, GameSpeedx2, StringComparison.Ordinal)) { GameManager.instance.GameSpeedBought = true; ShopManager.Instance.setisBoughtBool("5ad46b67-3d28-444d-b9f6-bc67ceeac5ec");
+        } else if(String.Equals(pid, AutoAttack_1hours, StringComparison.Ordinal)) Player.instance.addAutoAttackTime_Sec(3600);
+        else if(String.Equals(pid, AutoAttack_2hours, StringComparison.Ordinal)) Player.instance.addAutoAttackTime_Sec(7200);
+        else if(String.Equals(pid, AutoAttack_3hours, StringComparison.Ordinal)) Player.instance.addAutoAttackTime_Sec(10800);
+        else if(String.Equals(pid, AutoAttack_5hours, StringComparison.Ordinal)) Player.instance.addAutoAttackTime_Sec(18000);
+        else if(String.Equals(pid, AutoAttack_7hours, StringComparison.Ordinal)) Player.instance.addAutoAttackTime_Sec(25200);
+        else if(String.Equals(pid, AutoAttack_10hours, StringComparison.Ordinal)) Player.instance.addAutoAttackTime_Sec(36000);
+        else if(String.Equals(pid, AutoAttack_3hours_Sale, StringComparison.Ordinal)) {
             Player.instance.addAutoAttackTime_Sec(10800);
             ShopManager.Instance.setisBoughtBool("cc0b2338-5d10-4153-bdb1-623c4c94e52c");
         }
 
         //Auto Attack Package
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, AutoAttack_Package_1, StringComparison.Ordinal)) {
+        else if(String.Equals(pid, AutoAttack_Package_1, StringComparison.Ordinal)) {
             GameManager.SetDiamond(3000);
             Player.instance.addAutoAttackTime_Sec(7200);
             GachaManager.Instance.addTicket(GachaData.GachaType.UpgradeStone, 100);
@@ -325,14 +356,14 @@ public class IAPManager : MonoBehaviour, IStoreListener
             //IsBought
             ShopManager.Instance.setisBoughtBool("382c92c2-85b8-4a92-ad22-41451c42dd9b");
 
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, AutoAttack_Package_2, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, AutoAttack_Package_2, StringComparison.Ordinal)) {
             GameManager.SetDiamond(5000);
             Player.instance.addAutoAttackTime_Sec(36000);
             GachaManager.Instance.addTicket(GachaData.GachaType.UpgradeStone, 200);
             //IsBought
             ShopManager.Instance.setisBoughtBool("4d3d98dc-a704-4eca-a3d8-f4088158f1aa");
 
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, AutoAttack_Package_3, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, AutoAttack_Package_3, StringComparison.Ordinal)) {
             GameManager.SetDiamond(10000);
             Player.instance.addAutoAttackTime_Sec(180000);
             GachaManager.Instance.addTicket(GachaData.GachaType.UpgradeStone, 500);
@@ -343,53 +374,53 @@ public class IAPManager : MonoBehaviour, IStoreListener
         }
 
         //***************************************Equips Gacha Products************************************************************************
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, allEquip_Gacha, StringComparison.Ordinal)) {
+        else if(String.Equals(pid, allEquip_Gacha, StringComparison.Ordinal)) {
             GachaManager.Instance.gachaRealMoney(2, 2, 3, 2, 1, Equips.MaterialClass.Unique, Equips.MaterialClass.Legendary, false);
             //IsBought
             ShopManager.Instance.setisBoughtBool("be7bce9a-9887-4d5d-903c-90a4a0dd9ef6");
 
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Ring_Gacha, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, Ring_Gacha, StringComparison.Ordinal)) {
             GachaManager.Instance.gachaRealMoney(5, 0, 0, 0, 0, Equips.MaterialClass.Unique, Equips.MaterialClass.Legendary, false);
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Necklace_Gacha, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, Necklace_Gacha, StringComparison.Ordinal)) {
             GachaManager.Instance.gachaRealMoney(0, 5, 0, 0, 0, Equips.MaterialClass.Unique, Equips.MaterialClass.Legendary, false);
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Relics_Gacha, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, Relics_Gacha, StringComparison.Ordinal)) {
             GachaManager.Instance.gachaRealMoney(0, 0, 5, 0, 0, Equips.MaterialClass.Unique, Equips.MaterialClass.Legendary, false);
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Accessory_Gacha, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, Accessory_Gacha, StringComparison.Ordinal)) {
             GachaManager.Instance.gachaRealMoney(0, 0, 0, 5, 0, Equips.MaterialClass.Unique, Equips.MaterialClass.Legendary, false);
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Book_Gacha, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, Book_Gacha, StringComparison.Ordinal)) {
             GachaManager.Instance.gachaRealMoney(0, 0, 0, 0, 3, Equips.MaterialClass.Unique, Equips.MaterialClass.Legendary, false);
         }
 
         //***************************************Equips Gacha Package************************************************************************
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Ring_Gacha_Package, StringComparison.Ordinal)) {
+        else if(String.Equals(pid, Ring_Gacha_Package, StringComparison.Ordinal)) {
             GachaManager.Instance.gachaRealMoney(10, 0, 0, 0, 0, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, true);
             UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Unique, 100);
 
             //IsBought
             ShopManager.Instance.setisBoughtBool("84a7bfca-bc41-4d03-a4e5-5b04ca8af00c");
 
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Necklace_Gacha_Package, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, Necklace_Gacha_Package, StringComparison.Ordinal)) {
             GachaManager.Instance.gachaRealMoney(0, 10, 0, 0, 0, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, true);
             UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Unique, 100);
 
             //IsBought
             ShopManager.Instance.setisBoughtBool("de788cd2-d775-4589-90ee-f3dc8d73a2bf");
 
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Relics_Gacha_Package, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, Relics_Gacha_Package, StringComparison.Ordinal)) {
             GachaManager.Instance.gachaRealMoney(0, 0, 10, 0, 0, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, true);
             UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Unique, 100);
 
             //IsBought
             ShopManager.Instance.setisBoughtBool("606a0a4d-f13d-4164-a545-a95e76a239a7");
 
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Accessory_Gacha_Package, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, Accessory_Gacha_Package, StringComparison.Ordinal)) {
             GachaManager.Instance.gachaRealMoney(0, 0, 0, 10, 0, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, true);
             UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Unique, 100);
 
             //IsBought
             ShopManager.Instance.setisBoughtBool("1fdf8051-9689-4585-918b-eb82464ed71f");
 
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, Book_Gacha_Package, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, Book_Gacha_Package, StringComparison.Ordinal)) {
             GachaManager.Instance.gachaRealMoney(0, 0, 0, 0, 5, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, true);
             UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Unique, 100);
 
@@ -399,7 +430,7 @@ public class IAPManager : MonoBehaviour, IStoreListener
         }
 
         //***************************************Starter Package************************************************************************
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, StarterPackage_1, StringComparison.Ordinal)) {
+        else if(String.Equals(pid, StarterPackage_1, StringComparison.Ordinal)) {
             GameManager.SetDiamond(1000);
             GachaManager.Instance.gachaOneMust(3, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, Equips.MaterialClass.Legendary, false, 3);
             UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Rare, 300);
@@ -408,7 +439,7 @@ public class IAPManager : MonoBehaviour, IStoreListener
             //IsBought
             ShopManager.Instance.setisBoughtBool("48e37d28-80ee-4417-b208-ad48e0d3fc46");
 
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, StarterPackage_2, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, StarterPackage_2, StringComparison.Ordinal)) {
             GameManager.SetDiamond(3000);
             GachaManager.Instance.gachaOneMust(5, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, Equips.MaterialClass.Legendary, false, 3);
             UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Epic, 400);
@@ -417,7 +448,7 @@ public class IAPManager : MonoBehaviour, IStoreListener
             //IsBought
             ShopManager.Instance.setisBoughtBool("496a1c13-9e02-437c-9775-062da625d559");
 
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, StarterPackage_3, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, StarterPackage_3, StringComparison.Ordinal)) {
             GameManager.SetDiamond(10000);
             GachaManager.Instance.gachaOneMust(10, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, Equips.MaterialClass.Legendary, false, 3);
             UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Unique, 500);
@@ -429,7 +460,7 @@ public class IAPManager : MonoBehaviour, IStoreListener
         }
 
         //***************************************Notification************************************************************************
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, releaseEventPackage, StringComparison.Ordinal)) {
+        else if(String.Equals(pid, releaseEventPackage, StringComparison.Ordinal)) {
             GameManager.SetDiamond(5000);
             GachaManager.Instance.gachaOneMust(10, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, Equips.MaterialClass.Legendary, false, 3);
             Player.instance.addAutoAttackTime_Sec(1800);
@@ -438,7 +469,7 @@ public class IAPManager : MonoBehaviour, IStoreListener
             //IsBought
             ShopManager.Instance.setisBoughtBoolPackage("83698cb4-88bb-40bd-bc2e-0019240dadcd");
 
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, earthSupplyPackage, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, earthSupplyPackage, StringComparison.Ordinal)) {
             GameManager.SetMoney(10000000000);
             Player.instance.addAutoAttackTime_Sec(3600);
             GameManager.SetDiamond(5000);
@@ -446,13 +477,13 @@ public class IAPManager : MonoBehaviour, IStoreListener
             //IsBought
             ShopManager.Instance.setisBoughtBoolPackage("a0f9a995-6715-44c7-9de9-bfb7f3352f27");
 
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, bestQualityEquipPackage, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, bestQualityEquipPackage, StringComparison.Ordinal)) {
             GachaManager.Instance.gachaRealMoney(1, 1, 1, 1, 0, Equips.MaterialClass.Unique, Equips.MaterialClass.Legendary, false);
 
             //IsBought
             ShopManager.Instance.setisBoughtBoolPackage("77b4b625-6fb1-4d07-83aa-c97cfba85bec");
 
-        } else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, planetClearPackage, StringComparison.Ordinal)) {
+        } else if(String.Equals(pid, planetClearPackage, StringComparison.Ordinal)) {
             GameManager.SetDiamond(3000);
             GachaManager.Instance.gachaOneMust(10, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, Equips.MaterialClass.Legendary, false, 3);
             Player.instance.addAutoAttackTime_Sec(900);
@@ -469,14 +500,14 @@ public class IAPManager : MonoBehaviour, IStoreListener
 
         } 
         //***********************auto exchange Tab******************************
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, autoExchangeProduct, StringComparison.Ordinal)){
+        else if(String.Equals(pid, autoExchangeProduct, StringComparison.Ordinal)){
             Railmanager.Instance.autoExchangeBought();
 
             ShopManager.Instance.setisBoughtBool("b79f06b6-b9c9-4e52-afbb-ff19bed0d002");
         }
 
         //***********************auto exchange Tab******************************
-        else if(String.Equals(purchaseEvent.purchasedProduct.definition.id, noAdsProduct, StringComparison.Ordinal)) {
+        else if(String.Equals(pid, noAdsProduct, StringComparison.Ordinal)) {
             GameManager.instance.noAdsBought = true;
 
             ShopManager.Instance.setisBoughtBool("337b3f8d-25b8-4206-b3f0-04c77aa098cb");
@@ -484,8 +515,6 @@ public class IAPManager : MonoBehaviour, IStoreListener
         
         
         else Debug.Log("Purchase Failed");
-
-        return PurchaseProcessingResult.Complete;
     }
 
     //**************************** Dont worry about these methods ***********************************

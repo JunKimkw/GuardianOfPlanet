@@ -31,7 +31,7 @@ public partial class RemasterUI
 
     // ---- 원래 창들: 켜지는 순간 아래에서
     static readonly (string name, string parent)[] SlidePages = {
-        ("Equipment", "Tabs Above Buttons"), ("Achievement", "Tabs Above Buttons"), ("Collection", "Tabs Above Buttons"),
+        ("Equipment", "Tabs Above Buttons"), ("Achievement", "Tabs Above Buttons"),   // 도감은 새 판(CollectionSheetUI)이 스스로 올라와요
         ("Attendance Tab", "Tabs Above Buttons"), ("Daily Gacha", "Tabs Above Buttons"), ("Settings", "Tabs Above Buttons"),
         ("Tower", "Tabs Above Buttons"), ("Shop", "Tabs Above Buttons"), ("Package", "Tabs Above Buttons"),
         ("Buffs", "Tabs Above Buttons"), ("LeaderBoards", "Tabs Above Buttons"), ("Upgrade Ship", "Tabs"),   // 정보 창(InfoSheetUI)·던전(DungeonSheetUI)은 새 판이 스스로 올라와요
@@ -42,13 +42,14 @@ public partial class RemasterUI
     readonly Dictionary<GameObject, Coroutine> slideRun = new Dictionary<GameObject, Coroutine>();
 
     // 강화 창을 장비 창과 같은 색으로 (2026-11-28 사용자: "강화 창도 장비랑 똑같은 창으로") — 판 남보라(69,78,156) → 장비 창 파랑 #123a8c, 지붕 → 조금 밝은 파랑
-    static void RecolorUpgrade(GameObject page)
+    void RecolorUpgrade(GameObject page)
     {
         if(Tuning.Get("upgrade_recolor", 1f) <= 0f) return;
         var bg = page.transform.Find("Upgrade"); var top = page.transform.Find("Upgrade/Top");
         var bi = bg != null ? bg.GetComponent<UnityEngine.UI.Image>() : null; var ti = top != null ? top.GetComponent<UnityEngine.UI.Image>() : null;
-        if(bi != null) bi.color = Hex("#123a8c");
-        if(ti != null) ti.color = Hex("#1c4bb0");
+        // 색: 다른 창(원정·증강·정보)과 같은 남색 (2026-11-28 사용자 "얘도 UI 색감이나 스타일 바꿔 줘"). 예전: 판 #123a8c · 지붕 #1c4bb0
+        if(bi != null) bi.color = Hex("#232b62");
+        if(ti != null) ti.color = Hex("#2c3570");
         // 아래 메뉴와 붙어 있지 않게: 판 위 끝은 그대로, 아래 끝을 아래 메뉴(180) 위 24 로 (장비·정보·뽑기 창처럼 자기 아래 테두리가 보여요)
         var rt = bg as RectTransform;
         // 판을 줄이지 않고 통째로 올려요 (아래쪽에 붙은 무기 목록이 +1·+10·+100 을 덮지 않게, 2026-11-28 사용자) + 위로 upgrade_extra_height 만큼 더 크게
@@ -61,8 +62,8 @@ public partial class RemasterUI
         var sr = page.transform.Find("Upgrade/ScrollRect") as RectTransform;
         if(sr != null) {
             sr.anchorMin = new Vector2(0f, 0f); sr.anchorMax = new Vector2(1f, 1f);
-            sr.offsetMin = new Vector2(0f, Tuning.Get("upgrade_list_bottom", 44f));
-            sr.offsetMax = new Vector2(0f, -Tuning.Get("upgrade_list_top", 262f));
+            sr.offsetMin = new Vector2(0f, Tuning.Get("upgrade_list_bottom", 16f));   // 44 → 16: 판 아래 테두리 바로 위까지 (2026-11-28 사용자: 맨 밑 여백을 사진 정도로)
+            sr.offsetMax = new Vector2(0f, -Tuning.Get("upgrade_list_top", 294f));   // 264 → 294: 수량 줄과 목록 사이 여백 8px (2026-11-28 사용자 "여백 좀 더")   // 264 = 수량 줄 아래 끝 (2026-11-28 사용자: 스크롤이 x1 x10 x100 을 가려요 — 252 면 12 단위 겹쳤어요)   // 262 → 200 → 230 (2026-11-28 사용자: 줄였다가 "밑에 여백 좀 늘려 줘")
             // 스크롤 기준 칸: 장면에선 판 전체(Upgrade)로 잡혀 있어 맨 위로 올리면 목록 위쪽이 +1·+10·+100 뒤로 숨었어요
             //  (원래는 위 여백 278 로 가렸어요) → 목록 칸(viewport)으로 (2026-11-28 사용자: 맨 위까지 스크롤이 안 돼요)
             var scroll = sr.GetComponent<ScrollRect>();
@@ -81,14 +82,214 @@ public partial class RemasterUI
         var content = page.transform.Find("Upgrade/ScrollRect/viewport/Contents");
         var vl = content != null ? content.GetComponent<VerticalLayoutGroup>() : null;
         if(vl != null) {
-            vl.padding.top = Mathf.RoundToInt(Tuning.Get("upgrade_list_pad_top", 20f));
-            vl.padding.bottom = Mathf.RoundToInt(Tuning.Get("upgrade_list_pad_bottom", 50f));
+            // + 스크롤 끝 흐림 폭 (GlobalStyleUI 가 더한 여백을 여기서 덮어써서 같이 더해요)
+            int fade = Tuning.Get("global_style", 1f) > 0f ? Mathf.RoundToInt(Tuning.Get("scroll_fade", 30f)) : 0;
+            vl.padding.top = Mathf.RoundToInt(Tuning.Get("upgrade_list_pad_top", 0f)) + fade;
+            // 맨 밑까지 내렸을 때 마지막 카드 아래 = 목록 칸 아래 16 + 이 여백 18 + 카드 그림자 여백 12 ≈ 15px (흐림 30 과 겹치지 않는 만큼) — 2026-11-28 사용자 사진 기준
+            vl.padding.bottom = Mathf.RoundToInt(Tuning.Get("upgrade_list_pad_bottom", 18f));
+            // 무기 줄 판: 회색 → 남색 카드 (eq_info_n, 장비 창과 같은 그림)
+            var card = Resources.Load<Sprite>("PlanetMap/eq_info_n");
+            if(card != null) foreach(Transform row in content) {
+                var ri = row.GetComponent<Image>();
+                if(ri != null && ri.sprite != null && ri.sprite.name == "ItemFrame03_Single_Gray") { ri.sprite = card; ri.color = Color.white; ri.type = Image.Type.Sliced; ri.pixelsPerUnitMultiplier = 1f; }
+                if(ri == null || row.Find("Strip (remaster)") != null) continue;
+                // 강화 창 A (2026-11-28 사용자 "A 스타일로, 창 크기는 유지"): 왼쪽 무기 색 띠 (우주선 금색 · 다른 무기 파랑)
+                var strip = new GameObject("Strip (remaster)", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+                strip.SetParent(row, false);
+                // 미리보기 A 그대로: 카드 왼쪽 테두리 바로 안 (그림자 여백 12 + 테두리 9 = 21), 폭 5px(15), 카드 높이 전체에서 위아래 10px(30)씩 뺀 길이
+                //  세로로 늘어나게 붙여요 — 개조 줄(WeaponJobOldUI)이 카드 높이를 늘리면서 안 늘어나는 물건은 위로 올려서, 예전엔 띠가 카드 위로 튀어나갔어요
+                //  패시브·개조 바닥과 아이콘은 UpdateUpgradeTabs 에서 넓힌 만큼 안쪽으로 옮겨 띠와 안 겹쳐요
+                strip.anchorMin = new Vector2(0f, 0f); strip.anchorMax = new Vector2(0f, 1f); strip.pivot = new Vector2(0f, 0.5f);
+                strip.offsetMin = new Vector2(21f, 51f); strip.offsetMax = new Vector2(36f, -51f);
+                var si = strip.GetComponent<Image>(); si.sprite = Resources.Load<Sprite>("PlanetMap/up_strip"); si.type = Image.Type.Sliced; si.pixelsPerUnitMultiplier = 1f;
+                si.color = row.name == "MainWeapon" ? Hex("#ffd23f") : Hex("#3aa0ff"); si.raycastTarget = false;
+                var le = strip.gameObject.AddComponent<LayoutElement>(); le.ignoreLayout = true;
+                // 카드 좌우를 넓혀요 (2026-11-28 사용자: "우주선 전체 UI 크기를 오른쪽 왼쪽을 좀 넓혀 봐"). 안 내용은 가운데 기준이라 그대로 가운데
+                var rrt = (RectTransform)row;
+                rrt.sizeDelta += new Vector2(Tuning.Get("upgrade_card_widen", 48f), 0f);
+                // 설명 글 밝게 · 레벨 노랑
+                var stx = row.Find("GUI - TraitName/Stats"); var stt = stx != null ? stx.GetComponent<TMPro.TMP_Text>() : null; if(stt != null) stt.color = Hex("#cfd8ff");
+                var line = row.Find("GUI - TraitName/Line"); if(line != null) line.gameObject.SetActive(false);   // 이름 밑 검은 선 (미리보기 A 에 없어요)
+                var lvx = row.Find("GUI - TraitName/Level"); var lvt = lvx != null ? lvx.GetComponent<TMPro.TMP_Text>() : null; if(lvt != null) lvt.color = Hex("#ffe14a");
+                // 글꼴 = 미리보기 A (원래 게임 글꼴 + 외곽선, 자간 0) — 예전: "Lv.1020" 자간이 넓고, 설명 글에 외곽선이 없었어요 (2026-11-28 화면 비교 shot_req_21, 사용자 "맞춰 줘")
+                if(stt != null) { GameFont(stt, true); stt.characterSpacing = 0f; stt.color = Hex("#cfd8ff"); }
+                if(lvt != null) { GameFont(lvt, true); lvt.characterSpacing = 0f; lvt.color = Hex("#ffe14a"); }
+            }
             LayoutRebuilder.MarkLayoutForRebuild((RectTransform)content);
         }
     }
 
+    // 강화 창 +1 · +10 · +100 = 노란 탭 바 (증강 창 탭과 같은 그림). 고른 칸 = WeaponManager 의 구매 단위
+    GameObject upPage;
+    void UpdateUpgradeTabs()
+    {
+        if(Tuning.Get("upgrade_recolor", 1f) <= 0f) return;
+        if(upPage == null) { upPage = GenFindPage("Upgrade Ship", "Tabs"); if(upPage == null) return; }
+        if(!upPage.activeInHierarchy) return;
+        // 닫기 ✕ = 미리보기 그대로: 제목 띠(위 6 ~ 102) 안 세로 가운데, 오른쪽에서 8px. 공통 회색 ✕ 를 1.2배로 키우면서 기준점(오른쪽 위) 때문에 왼쪽 아래로 밀렸어요 (2026-11-28 사용자)
+        var cl = upPage.transform.Find("Upgrade/Button_Close") as RectTransform;
+        if(cl != null) {
+            var a1 = new Vector2(1f, 1f); if(cl.anchorMin != a1 || cl.anchorMax != a1) { cl.anchorMin = cl.anchorMax = a1; }
+            if(cl.pivot != new Vector2(0.5f, 0.5f)) cl.pivot = new Vector2(0.5f, 0.5f);
+            var cs = new Vector2(114f, 114f); if(cl.sizeDelta != cs) cl.sizeDelta = cs;
+            if(cl.localScale != Vector3.one) cl.localScale = Vector3.one;
+            // 미리보기 A 자리: 제목 띠(위 6 ~ 138) 안 세로 가운데, 오른쪽에서 25px (2026-11-28 화면 비교로 찾음: 예전엔 이 줄이 주석에 묻혀 ✕ 가 창 모서리에 붙어 있었어요)
+            //  upgrade_close_left · upgrade_close_down 은 미리보기 자리에서 더 옮길 때 (단위, 기본 0)
+            var cp = new Vector2(-(6f + 24f + 45f) - Tuning.Get("upgrade_close_left", 0f), -(6f + 66f) - Tuning.Get("upgrade_close_down", 0f));
+            if(cl.anchoredPosition != cp) cl.anchoredPosition = cp;
+        }
+        // 제목 띠 높이 96 → 132 (2026-11-28 사용자: X 가 들어가게 우주선 강화 띠를 키워 줘). 위 끝(6)은 그대로
+        var topBand = upPage.transform.Find("Upgrade/Top") as RectTransform;
+        if(topBand != null) {
+            if(topBand.pivot.y != 1f) { topBand.pivot = new Vector2(topBand.pivot.x, 1f); topBand.anchoredPosition = new Vector2(topBand.anchoredPosition.x, -6f); }
+            if(topBand.sizeDelta.y != 132f) topBand.sizeDelta = new Vector2(topBand.sizeDelta.x, 132f);
+        }
+        var num = upPage.transform.Find("Upgrade/UpgradeNumber") as RectTransform;
+        var wm = WeaponManager.instance;
+        if(num == null || wm == null || wm.Shops == null || wm.Shops.Count == 0 || wm.Shops[0] == null) return;
+        // 2026-11-28 사용자 "여기 UI 아예 다르게, 네 스타일대로": 탭 바 대신 따로 떨어진 게임 버튼 세 개 (고른 칸 금색 · 안 고른 칸 남색, 흰 글자 + 남색 외곽선)
+        var oldBar = num.Find("TabBar (remaster)"); if(oldBar != null && oldBar.gameObject.activeSelf) oldBar.gameObject.SetActive(false);
+        // 카드를 넓힌 만큼 왼쪽에 붙은 물건(아이콘 · 패시브/개조 바닥)을 반만큼 안쪽으로 → 미리보기처럼 내용이 가운데, 띠와 안 겹쳐요
+        //  (아이콘 원래 x 111, 바닥 원래 x 18 = 6px. 바닥은 개조 줄이 나중에 만들 수 있어서 매번 맞춰요)
+        float half = Tuning.Get("upgrade_card_widen", 48f) / 2f;
+        var contents = upPage.transform.Find("Upgrade/ScrollRect/viewport/Contents");
+        if(contents != null) foreach(Transform row in contents) {
+            if(row.Find("Strip (remaster)") == null) continue;   // 넓힌 카드만
+            var gi = row.Find("GUI - Image") as RectTransform;
+            if(gi != null && Mathf.Abs(gi.anchoredPosition.x - (111f + half)) > 0.5f) gi.anchoredPosition = new Vector2(111f + half, gi.anchoredPosition.y);
+            // 잠긴 무기 덮개(Cover): 카드의 보이는 테두리에 딱 (카드 그림의 그림자 여백 4px = 12 단위 안쪽) · 카드와 같은 둥글기 (2026-11-28 사용자: 가리는 게 UI 보다 커요)
+            var cov = row.Find("Cover") as RectTransform;
+            if(cov != null) {
+                var cvi = cov.GetComponent<Image>(); var cvs = MapSprite("up_cover");
+                if(cvi != null && cvi.sprite != cvs) { cvi.sprite = cvs; cvi.type = Image.Type.Sliced; cvi.pixelsPerUnitMultiplier = 1f; }
+                var inset = new Vector2(12f, 12f);
+                if(cov.offsetMin != inset || cov.offsetMax != -inset) { cov.anchorMin = Vector2.zero; cov.anchorMax = Vector2.one; cov.offsetMin = inset; cov.offsetMax = -inset; }
+                // 자물쇠: 덮개 맨 위 고정이라 카드가 길어지며 혼자 떠 보였어요 (2026-11-28 사용자) → '잠금 해제 조건' 글(가운데 -10, 높이 94.5) 바로 위에 붙여요
+                var lk = cov.Find("LockIcon") as RectTransform;
+                if(lk != null) {
+                    var c5 = new Vector2(0.5f, 0.5f);
+                    if(lk.anchorMin != c5 || lk.anchorMax != c5) { lk.anchorMin = c5; lk.anchorMax = c5; }
+                    if(lk.pivot != new Vector2(0.5f, 0f)) lk.pivot = new Vector2(0.5f, 0f);
+                    var lp = new Vector2(0f, -10f + 94.5f / 2f + Tuning.Get("upgrade_lock_gap", 0f)); if(lk.anchoredPosition != lp) lk.anchoredPosition = lp;
+                }
+            }
+            var fl = row.Find("JobFloor (remaster)") as RectTransform;
+            if(fl != null && Mathf.Abs(fl.anchoredPosition.x - (18f + half)) > 0.5f) fl.anchoredPosition = new Vector2(18f + half, fl.anchoredPosition.y);
+            // 레벨 "Lv.1020" 을 무기 이름 바로 오른쪽에 (2026-11-28 사용자 "Lv.1020 저걸 우주선 이름 오른쪽에 붙여 줘". 예전: 칸 오른쪽 끝에 맞춤)
+            //  사이 = upgrade_lv_gap 단위, 글자 밑줄(baseline)을 이름과 맞춰요. 이름 길이가 무기마다 달라서 매번 실제 글자 끝을 재요
+            var tnT = row.Find("GUI - TraitName/TraitName"); var lvT = row.Find("GUI - TraitName/Level");
+            var tnt = tnT != null ? tnT.GetComponent<TMPro.TMP_Text>() : null; var lvt = lvT != null ? lvT.GetComponent<TMPro.TMP_Text>() : null;
+            if(tnt != null && lvt != null) {
+                if(lvt.horizontalAlignment != TMPro.HorizontalAlignmentOptions.Left) lvt.horizontalAlignment = TMPro.HorizontalAlignmentOptions.Left;
+                var ni = tnt.textInfo; var li = lvt.textInfo;
+                if(ni != null && li != null && ni.characterCount > 0 && li.characterCount > 0) {
+                    var nrt = tnt.rectTransform; var lrt = lvt.rectTransform;
+                    float nameRight = nrt.localPosition.x + tnt.textBounds.max.x * nrt.localScale.x;
+                    float nameBase = nrt.localPosition.y + ni.characterInfo[0].baseLine * nrt.localScale.y;
+                    float lx = nameRight + Tuning.Get("upgrade_lv_gap", 18f) - lvt.textBounds.min.x * lrt.localScale.x;
+                    float ly = nameBase - li.characterInfo[0].baseLine * lrt.localScale.y;
+                    var lp = new Vector3(lx, ly, lrt.localPosition.z);
+                    if((lrt.localPosition - lp).sqrMagnitude > 0.25f) lrt.localPosition = lp;
+                }
+            }
+        }
+        // 목록 위·아래 끝 흐림 (2026-11-28 사용자: 스크롤이니까 흐리게 하는 효과): 목록 칸(viewport)에 RectMask2D + softness.
+        //  장면에선 판 전체(Upgrade)에 RectMask2D 가 있어서 공통 흐림이 판 가장자리에 붙었을 수 있어요 → 판 쪽은 흐림 없이
+        {
+            int fadeU = Mathf.RoundToInt(Tuning.Get("scroll_fade", 30f));
+            var upRm = upPage.transform.Find("Upgrade") != null ? upPage.transform.Find("Upgrade").GetComponent<RectMask2D>() : null;
+            if(upRm != null && upRm.softness != Vector2Int.zero) upRm.softness = Vector2Int.zero;
+            var vpT = upPage.transform.Find("Upgrade/ScrollRect/viewport");
+            if(vpT != null) {
+                var vrm = vpT.GetComponent<RectMask2D>(); if(vrm == null) vrm = vpT.gameObject.AddComponent<RectMask2D>();
+                var sf = new Vector2Int(0, fadeU); if(vrm.softness != sf) vrm.softness = sf;
+            }
+        }
+        int size = wm.Shops[0].purchaseSize;
+        // ---- 한 번에 올리기 수량 = 미리보기 A (2026-11-28 사용자 "A 좋다", previews/used/buyamt_abc_A선택.png · buyamt_preview.js)
+        //  UpgradeNumber 칸(높이 그대로) 안: 왼쪽 글 "한 번에 올리기" (12px · #cfd8ff · 외곽선 1.2) / 오른쪽 어두운 판 168 × 32px 안에 칸 52 × 26px 세 개 (안쪽 3 · 사이 3)
+        //  고른 칸 = 금색 판 + 흰 글 13px 외곽선 1.4, 안 고른 칸 = 투명 + #cfd8ff 글 (외곽선 없음). 글은 ×1 · ×10 · ×100
+        //  누르기는 원래 버튼(X1·X10·X100) 그대로 — 정렬 묶음을 끄고 자리·크기만 옮겨요
+        var hlg = num.GetComponent<HorizontalOrVerticalLayoutGroup>(); if(hlg != null && hlg.enabled) hlg.enabled = false;
+        // 줄 폭: 원래는 자동 폭 맞춤(ContentSizeFitter)이라 정렬을 끄니 폭이 0 이 돼서 글·칸이 뒤바뀌었어요 (2026-11-28 스크린샷)
+        //  → 자동 맞춤을 끄고 창 폭에 맞춰 양옆 24 단위 (카드 테두리와 같은 줄) · 높이 96 · 세로 자리는 원래 그대로
+        var csf = num.GetComponent<ContentSizeFitter>(); if(csf != null && csf.enabled) csf.enabled = false;
+        {
+            var aMin = new Vector2(0f, 1f); var aMax = new Vector2(1f, 1f);
+            if(num.anchorMin != aMin || num.anchorMax != aMax) { num.anchorMin = aMin; num.anchorMax = aMax; num.pivot = new Vector2(0.5f, 0.5f); }
+            var ns = new Vector2(-48f, 96f); if(num.sizeDelta != ns) num.sizeDelta = ns;
+            // 세로 = 제목 띠 아래(138)와 첫 카드 위(294) 사이 가운데 (위아래 틈 30 = 10px 씩, 2026-11-28 사용자: 좀 내리고 가운데에)
+            // 세로 = 제목 띠 아래(138)와 첫 카드 위(264 + 흐림 30 + 그림자 여백 12 = 306) 사이 가운데 222
+            var np = new Vector2(0f, -222f); if(num.anchoredPosition != np) num.anchoredPosition = np;
+            // 수량 줄을 목록보다 위에 그려요 (스크롤한 카드가 아래 끝을 덮지 않게)
+            var srT = num.parent != null ? num.parent.Find("ScrollRect") : null;
+            if(srT != null && num.GetSiblingIndex() < srT.GetSiblingIndex()) num.SetSiblingIndex(srT.GetSiblingIndex());
+        }
+        float W = num.rect.width, Hh = num.rect.height;
+        float gw = 168f * K, gh = 32f * K, gx = W - gw, gy = (Hh - gh) / 2f;
+        if(num.Find("BuyGroup (remaster)") == null) {
+            var gr = new GameObject("BuyGroup (remaster)", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+            gr.SetParent(num, false); gr.SetAsFirstSibling();
+            var gi2 = gr.GetComponent<Image>(); gi2.sprite = MapSprite("bq_group"); gi2.type = Image.Type.Sliced; gi2.pixelsPerUnitMultiplier = 1f; gi2.raycastTarget = false;
+            var lb = PxText(num, "한 번에 올리기", 0f, 0f, 12f, Hex("#cfd8ff"), 1.2f, Navy, TMPro.TextAlignmentOptions.Left);
+            lb.gameObject.name = "BuyLabel (remaster)";
+            GameFont(lb, true); lb.color = Hex("#cfd8ff");   // 미리보기와 같은 원래 게임 글꼴 (주아가 아니라)
+        }
+        {
+            var gr = num.Find("BuyGroup (remaster)") as RectTransform;
+            gr.anchorMin = gr.anchorMax = new Vector2(0f, 1f); gr.pivot = new Vector2(0f, 1f);
+            gr.sizeDelta = new Vector2(gw, gh); gr.anchoredPosition = new Vector2(gx, -gy);
+            var lb = num.Find("BuyLabel (remaster)") as RectTransform;
+            if(lb != null) {
+                lb.anchorMin = lb.anchorMax = new Vector2(0f, 1f); lb.pivot = new Vector2(0f, 0.5f);
+                // 왼쪽 끝 = 첫 무기 카드의 노란 띠 왼쪽 끝 (2026-11-28 사용자). 실제 화면 자리를 읽어서 맞춰요
+                float lx = 0f;
+                var cts = upPage.transform.Find("Upgrade/ScrollRect/viewport/Contents");
+                RectTransform firstStrip = null;
+                if(cts != null) foreach(Transform r in cts) { if(!r.gameObject.activeInHierarchy) continue; firstStrip = r.Find("Strip (remaster)") as RectTransform; if(firstStrip != null) break; }
+                if(firstStrip != null) {
+                    firstStrip.GetWorldCorners(upCorners);
+                    lx = num.InverseTransformPoint(upCorners[0]).x + num.rect.width * num.pivot.x;   // 줄 왼쪽 끝 기준
+                }
+                var lp = new Vector2(lx, -Hh / 2f); if((lb.anchoredPosition - lp).sqrMagnitude > 0.25f) lb.anchoredPosition = lp;
+            }
+        }
+        Sprite on = MapSprite("bq_on");
+        int k = 0;
+        foreach(var (n, v) in new[] { ("X1", 1), ("X10", 10), ("X100", 100) }) {
+            var b = num.Find(n) as RectTransform; if(b == null) { k++; continue; }
+            bool sel = size == v;
+            b.anchorMin = b.anchorMax = new Vector2(0f, 1f); b.pivot = new Vector2(0f, 1f);
+            var bs = new Vector2(52f * K, 26f * K); if(b.sizeDelta != bs) b.sizeDelta = bs;
+            var bp = new Vector2(gx + (3f + k * 55f) * K, -(gy + 3f * K)); if(b.anchoredPosition != bp) b.anchoredPosition = bp;
+            var im = b.GetComponent<Image>();
+            if(im != null) {
+                if(im.sprite != on) { im.sprite = on; im.type = Image.Type.Sliced; im.pixelsPerUnitMultiplier = 1f; }
+                var c = sel ? Color.white : new Color(1f, 1f, 1f, 0f);   // 안 고른 칸은 투명 (누르기는 그대로)
+                if(im.color != c) im.color = c;
+            }
+            var tx = b.GetComponentInChildren<TMPro.TMP_Text>(true);
+            if(tx != null) {
+                string label = "x" + v;   // 원래 게임 글꼴에 있는 글자로 (× 는 없을 수 있어요)
+                bool restyle = tx.text != label || upLastSize != size || tx.fontSize != 13f * K;
+                if(tx.text != label) tx.text = label;
+                var trt = tx.rectTransform; if(trt.anchorMin != Vector2.zero || trt.anchorMax != Vector2.one) { trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = trt.offsetMax = Vector2.zero; }
+                if(restyle) {
+                    tx.enableAutoSizing = false; tx.fontSize = 13f * K; tx.alignment = TMPro.TextAlignmentOptions.Center;
+                    GameFont(tx, sel);   // 원래 게임 글꼴: 고른 칸 = 원래 테두리, 안 고른 칸 = 테두리 없음
+                }
+                var tc = sel ? Color.white : Hex("#cfd8ff"); if(tx.color != tc) tx.color = tc;
+            }
+            k++;
+        }
+        upLastSize = size;
+    }
+    int upLastSize = -1;
+    static readonly Vector3[] upCorners = new Vector3[4];
+
     void UpdatePageSlides()
     {
+        UpdateUpgradeTabs();
         if(Tuning.Get("page_slide", 1f) <= 0f) return;
         foreach(var (name, parent) in SlidePages) {
             string key = parent + "/" + name;

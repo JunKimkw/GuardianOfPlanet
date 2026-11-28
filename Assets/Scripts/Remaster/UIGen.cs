@@ -267,21 +267,11 @@ public partial class RemasterUI
     void GenUseOrigClose(GenView v)
     {
         if(v == null || !v.rects.TryGetValue("close", out var r)) return;
-        if(genOrigClose == null)
-            foreach(var tr in FindObjectsByType<Transform>(FindObjectsInactive.Include))
-                if(tr.name == "Button_Close" && tr.parent != null && tr.parent.name == "Popup08_Topbar_Divided") { genOrigClose = tr.gameObject; break; }
-        if(genOrigClose == null) return;
+        // 2026-11-28 사용자 "X 는 1번, 모든 창에 하나만": 원래 버튼 복사 대신 공통 ✕ 그림 (ex_close, 그림자 여백 4 포함) 을 X 자리 가운데에
         GenShow(v, "close", false);
-        var c = Instantiate(genOrigClose, v.box, false);
-        c.name = "OrigClose";
-        c.SetActive(true);
-        foreach(var b in c.GetComponentsInChildren<Selectable>(true)) Destroy(b);   // 원래 버튼의 연결(설정 닫기)은 지워요
-        foreach(var g in c.GetComponentsInChildren<Graphic>(true)) g.raycastTarget = false;
-        var rt = (RectTransform)c.transform;
-        rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.localScale = Vector3.one * Tuning.Get("gen_close_scale", 0.9f);
-        rt.anchoredPosition = new Vector2((r.x + r.width / 2f) * K, -(r.y + r.height / 2f) * K);
+        float s = Mathf.Min(r.width, r.height);
+        var img = PxAt("OrigClose", v.box, r.x + r.width / 2f, r.y + r.height / 2f, s + 8f * s / 30f, s + 8f * s / 30f).gameObject.AddComponent<Image>();
+        img.sprite = MapSprite("ex_close"); img.raycastTarget = false;
     }
 
     void GenClose(GenView v)

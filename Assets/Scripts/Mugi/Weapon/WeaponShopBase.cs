@@ -61,7 +61,7 @@ public abstract class WeaponShopBase : MonoBehaviour
         if(w == null) return;
 
         WeaponStat.text = (w.UpgradeLevel > 0
-            ? $"{StatLabel} {w.DamageMultiplier * 100:F0}%로 공격\n{DamageLabel}: {BigNumber.Format(w.HitDamage * CurrentNumberScale)}"
+            ? $"{StatLabel} <color=#FFFFFF>{w.DamageMultiplier * 100:F0}%</color>로 공격\n{DamageLabel}: <color=#7DFF9A>{BigNumber.Format(w.HitDamage * CurrentNumberScale)}</color>"   // 숫자 강조 (2026-11-28 강화 창 A: 배율 흰색 · 현재 데미지 초록)
             : Intro);
         LevelText.text = "Lv." + w.UpgradeLevel;
         TotalPrice = getTotalMoney(w.UpgradeLevel, purchaseSize);
