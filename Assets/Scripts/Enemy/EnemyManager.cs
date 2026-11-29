@@ -295,6 +295,8 @@ public class EnemyManager : MonoBehaviour, IDataPersistence
             AugmentManager.Instance.OnEnemyKilled(enemy);
 
         var type = enemy._typeofEnemy;
+        //리마스터: 처치 타격감 — 화면이 아주 작게 '툭' (KillShake.cs, 많이 죽어도 쌓이지 않아요)
+        KillShake.Kick(type == Enemy.typeofEnemy.boss || type == Enemy.typeofEnemy.InfiniteStageBoss || type == Enemy.typeofEnemy.DungeonBoss);
         bool rewards = type == Enemy.typeofEnemy.normal || type == Enemy.typeofEnemy.boss
                     || type == Enemy.typeofEnemy.InfiniteStage || type == Enemy.typeofEnemy.InfiniteStageBoss;
         long gold = rewards ? GameManager.GetTotalGoldOfEnemy(enemy) : 0;

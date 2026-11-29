@@ -10,6 +10,7 @@ public class PixelMob : MonoBehaviour
     const int Frames = 8, Cell = 88, Dirs = 16;   // 16방향 (반시계 22.5°씩, 0번 = 아래를 봄) × 8장 — 2026-11-30 "밑에서 올라오는 적이 뒤로 걷는 것 같아"
     const float ArtPpu = 780f / 19f;
     static Sprite[] walk, die;
+    static int dieN = Frames;   // 죽는 모션 장수 (그림 폭 ÷ 88)
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() { walk = null; die = null; }
 
@@ -25,23 +26,27 @@ public class PixelMob : MonoBehaviour
         if(tex == null) return false;
         tex.filterMode = FilterMode.Point;
         walk = Cut(tex);
-        // 죽는 모션 8장 (2026-11-30 사용자 "몬스터 죽는 모션도"): 하얗게 번쩍 → 빨갛게 납작 → 픽셀 조각 흩어짐 + 흙먼지 고리
+        // 죽는 모션 Y = 사용자 타임라인 + 다듬기 (tools/art/mob_death_v5.py 의 frames_Y, 11장 · 25장/초 = 0.44초)
+        //  0~40ms 온몸 하양 (+ 밀림) → 40~120ms 납작 → 튕겨 늘어나며 몸 색 돌아옴
+        //  → 120~250ms 몸 색 픽셀 72개 (대부분 1칸) 가 몸 둘레로 튀었다 떨어짐 + 가운데 작은 회색 연기 → 250~440ms 반투명 잔상이 줄며 사라짐
+        //  2026-11-30 사용자: 회색 연기 → 타임라인 (ChatGPT 표) → "네 방식대로" → "더 작게 더 많이, 범위 줄여". 장수는 그림 폭에서 읽어요. 화면 흔들림은 끔 (KillShake)
         var dt = Resources.Load<Texture2D>("PixelMob/mob_behemoth_die");
         if(dt != null) {
             dt.filterMode = FilterMode.Point;
-            die = Cut(dt);
+            dieN = Mathf.Max(1, dt.width / Cell);
+            die = Cut(dt, dieN);
         }
         return true;
     }
 
     // 줄 k(위에서부터) = 방향, 칸 i = 장 → [k * 8 + i]
-    static Sprite[] Cut(Texture2D t)
+    static Sprite[] Cut(Texture2D t, int n = Frames)
     {
         int rows = Mathf.Max(1, t.height / Cell);
-        var a = new Sprite[rows * Frames];
+        var a = new Sprite[rows * n];
         for(int k = 0; k < rows; k++)
-            for(int i = 0; i < Frames; i++)
-                a[k * Frames + i] = Sprite.Create(t, new Rect(i * Cell, t.height - (k + 1) * Cell, Cell, Cell), new Vector2(0.5f, 0.5f), ArtPpu, 0, SpriteMeshType.FullRect);
+            for(int i = 0; i < n; i++)
+                a[k * n + i] = Sprite.Create(t, new Rect(i * Cell, t.height - (k + 1) * Cell, Cell, Cell), new Vector2(0.5f, 0.5f), ArtPpu, 0, SpriteMeshType.FullRect);
         return a;
     }
 
@@ -83,7 +88,16 @@ public class PixelMob : MonoBehaviour
         // 죽으면 그 자리에 죽는 모션을 따로 띄우고 (적이 바로 회수돼도 끝까지), 이 그림은 숨겨요. 다시 나오면(풀) 원래대로
         bool dead = enemy != null && enemy._state == Enemy.EnemyState.dead;
         if(!dead) dir = DirRow();
-        if(dead && !dying && art.enabled && die != null) PixelMobDeath.Play(Row(die, dir), art.transform.position, art.transform.lossyScale.x, art.sortingLayerID, art.sortingOrder);
+        if(dead && !dying && art.enabled && die != null) {
+            // 밀려나기 (pixel_mob_die_push 3 그림 칸, 0~50ms 강한 피격 동안 — 거의 제자리)
+            var wm = WeaponManager.instance;
+            Vector3 away = wm != null && wm.mainWeapon != null ? art.transform.position - wm.mainWeapon.transform.position : Vector3.up;
+            away.z = 0f;
+            away = away.sqrMagnitude > 1e-4f ? away.normalized : Vector3.up;
+            float wpa = art.transform.lossyScale.x / ArtPpu;   // 그림 한 칸 = 게임 몇 단위
+            PixelMobDeath.Play(Row(die, dir, dieN), art.transform.position, art.transform.lossyScale.x, art.sortingLayerID, art.sortingOrder,
+                away * Tuning.Get("pixel_mob_die_push", 3f) * wpa);
+        }
         dying = dead;
         bool show = body.gameObject.activeInHierarchy && !(dead && die != null);
         art.enabled = shadow.enabled = show;
@@ -108,11 +122,11 @@ public class PixelMob : MonoBehaviour
         art.transform.localScale = shadow.transform.localScale = new Vector3(sc, sc, 1f);
     }
 
-    static Sprite[] Row(Sprite[] a, int k)
+    static Sprite[] Row(Sprite[] a, int k, int n = Frames)
     {
-        var r = new Sprite[Frames];
-        int b = a.Length >= (k + 1) * Frames ? k * Frames : 0;
-        for(int i = 0; i < Frames; i++) r[i] = a[b + i];
+        var r = new Sprite[n];
+        int b = a.Length >= (k + 1) * n ? k * n : 0;
+        for(int i = 0; i < n; i++) r[i] = a[b + i];
         return r;
     }
 
@@ -129,7 +143,8 @@ public class PixelMob : MonoBehaviour
 public class PixelMobDeath : MonoBehaviour
 {
     Sprite[] frames; SpriteRenderer sr; float t;
-    public static void Play(Sprite[] frames, Vector3 pos, float scale, int layer, int order)
+    Vector3 from, push;
+    public static void Play(Sprite[] frames, Vector3 pos, float scale, int layer, int order, Vector3 push = default)
     {
         var go = new GameObject("PixelMobDeath");
         go.transform.position = pos;
@@ -139,13 +154,18 @@ public class PixelMobDeath : MonoBehaviour
         d.sr = go.AddComponent<SpriteRenderer>();
         d.sr.sortingLayerID = layer; d.sr.sortingOrder = order;
         d.sr.sprite = frames[0];
+        d.from = pos; d.push = push;
     }
     void Update()
     {
         t += Time.deltaTime;
-        int f = (int)(t * Tuning.Get("pixel_mob_die_fps", 14f));
+        float fps = Tuning.Get("pixel_mob_die_fps", 25f);
+        int f = (int)(t * fps);
         if(f >= frames.Length) { Destroy(gameObject); return; }
         sr.sprite = frames[f];
+        // 밀려나기: 하얀 두 장 동안 빠르게 → 멈춤 (그림 칸에 맞춰 반올림하지 않아도 2단위라 또렷해요)
+        float k = Mathf.Clamp01(t / 0.05f);   // 50ms 안에 다 밀려나요 (타임라인 1단계)
+        transform.position = from + push * (1f - (1f - k) * (1f - k));
     }
 }
 
