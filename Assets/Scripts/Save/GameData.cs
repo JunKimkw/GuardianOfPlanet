@@ -4,6 +4,18 @@ using UnityEngine;
 using System;
 
 
+// 결제 기록 한 건 (2026-11-29 사용자: 지금부터 유저가 얼마나 결제했는지 알 수 있게)
+//  스토어 '데이터 보안'·'앱 개인정보 보호'에 구매 내역 수집을 표시해야 해요 (사용자가 콘솔에서)
+[Serializable]
+public class PurchaseRecord
+{
+    public string id;        // 상품 id
+    public double price;     // 스토어 현지 가격 (예: 6900)
+    public string currency;  // KRW · USD …
+    public string tx;        // 거래 번호
+    public string time;      // 받은 시각 (UTC, ISO)
+}
+
 // 행성 한 판 상태 (행성마다 따로 기억, 2026-11-25 사용자: 마을에 다녀와도 이어 가게)
 [Serializable]
 public class PlanetRunSave
@@ -236,6 +248,8 @@ public class GameData
     public List<int> rebirthTree;
     public int bestExpeditionStage;
     public int rebirthCount;
+    public List<int> rankRewardClaimed;
+    public List<PurchaseRecord> purchaseLog;   // 결제 기록 (IAPManager, 2026-11-29~)   // 랭킹 등급 첫 도달 보상을 받은 등급 (0 은하 ~ 3 행성, 2026-11-29)
     public long pendingMigrationStardust;
     public int expPendingStartStage;   // 환생 후 출발 대기 중이면 출발 스테이지 (0 = 없음)
     public List<PlanetRunSave> planetRuns;

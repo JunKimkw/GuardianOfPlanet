@@ -240,6 +240,8 @@ public partial class AugmentManager
     // ---- 차원 (2026-11-25 사용자: 평행은 난이도 있게, 심연은 진짜 어렵게, 대신 보상은 확실하게. PlanetDimension.cs)
     // 테스트: 평행·심연의 모든 행성·맵을 열어요 (tuning planet_test_open = 1, 빌드는 0). 깬 기록은 그대로
     public static bool TestOpenAll => Tuning.Get("planet_test_open", 0f) > 0f;
+    // 테스트: 일반 탭의 모든 행성·맵도 열어 보기 (2026-11-30 사용자 "행성 일반도 다 열리게 해 줘 확인하게"). planet_test_open 도 1 이어야 해요. 빌드는 0
+    public static bool TestOpenNormal => Tuning.Get("planet_test_open_normal", 0f) > 0f;
     readonly HashSet<int> abyssCleared = new HashSet<int>();                  // 깬 심연 맵 (RunKey)
     readonly Dictionary<int, int> abyssClearCount = new Dictionary<int, int>(); // 심연 맵마다 깬 횟수
     readonly HashSet<int> abyssConquered = new HashSet<int>();                // 심연 정복한 행성

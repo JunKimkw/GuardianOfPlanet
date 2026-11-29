@@ -16,6 +16,13 @@ public partial class RemasterUI
     void UpdateRankingPage()
     {
         if(rkPage == null) { rkPage = GenFindPage("LeaderBoards", "Tabs Above Buttons"); if(rkPage == null) return; }
+        // 랭킹 B + 등급 (2026-11-29, RankingTierUI.cs). ranking_b_tier 0 이면 아래 예전 A
+        if(Tuning.Get("ranking_b_tier", 1f) > 0f) {
+            if(rkView != null) { GenClose(rkView); rkView = null; }
+            UpdateRankingTier();
+            return;
+        }
+        if(rtLayer != null) RtClose();
         if(!rkPage.activeInHierarchy) { if(rkView != null) { GenClose(rkView); rkView = null; } return; }
         if(rkView == null || rkView.layer == null) BuildRanking();
     }

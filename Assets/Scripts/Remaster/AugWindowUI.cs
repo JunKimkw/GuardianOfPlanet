@@ -20,10 +20,45 @@ public partial class RemasterUI
     // 판 높이: 폰 비율이면 600. 화면이 짧으면 가로는 꽉 채운 채로 높이만 줄여요 (가운데 스크롤 칸이 짧아져요) — 2026-11-28 사용자 "가로는 꽉 채워도 돼, A안이랑 똑같이"
     float awH = 600f;
     static readonly Vector3[] awCorners = new Vector3[4];
-    float AwY0 => 780f - awH;   // 판 윗선
-    const float AwB = 780f;     // 판 아랫선 (설명 판 · 닫기는 아래 기준)
+    float AwY0 => AwB - awH;    // 판 윗선
+    float AwB => awCenter ? 390f + awH / 2f : 780f;   // 판 아랫선 (설명 판 · 닫기는 아래 기준). 가운데 창이면 화면 가운데 기준
+
+    // 행성에 기억된 증강 보기 (2026-11-30 사용자: "행성 증강 창 옛날 거야" → "지금 쓰는 자세히 보기 증강 창이랑 똑같이" + "창이 가운데에")
+    //  같은 칸 · 같은 설명 판. 데이터만 저장된 행성 런 (레벨 = run.augLevels). 탭은 '가진 증강' 하나, 아래 [닫기] [증강 초기화]
+    //  판 = aw_panel (360 × 높이, x 0, 네 모서리 둥글게) · 높이 planet_aug_h 540 · 커지며 나타나기
+    bool awCenter;
+    Dictionary<string, int> awSaved;      // null = 지금 원정/행성 (mgr)
+    List<string> awSavedIds;
+    string awSavedTitle, awSavedSub;
+    Action awSavedReset, awSavedAfter;
+    RectTransform awAsk;   // [증강 초기화] 확인 창
+    int AwLv(string id) => awSaved != null ? (awSaved.TryGetValue(id, out int v) ? v : 0) : mgr.Level(id);
+    int AwTagCnt(AugTag t)
+    {
+        if(awSaved == null) return mgr.TagCount(t);
+        int n = 0;
+        foreach(var id in awSavedIds) { var d = AugmentDefs.Get(id); if(d != null && d.tag == t) n++; }
+        return n;
+    }
+    public void ShowSavedAugs(string title, string sub, List<string> ids, List<int> lvs, Action reset, Action after)
+    {
+        awSaved = new Dictionary<string, int>(); awSavedIds = new List<string>();
+        for(int i = 0; ids != null && i < ids.Count; i++) {
+            if(AugmentDefs.Get(ids[i]) == null || awSaved.ContainsKey(ids[i])) continue;
+            awSaved[ids[i]] = lvs != null && i < lvs.Count ? lvs[i] : 1; awSavedIds.Add(ids[i]);
+        }
+        awSavedTitle = title; awSavedSub = sub; awSavedReset = reset; awSavedAfter = after;
+        awCenter = true;
+        AwOpen();
+    }
 
     void ShowAugmentListNew()
+    {
+        awSaved = null; awSavedIds = null; awSavedReset = null; awSavedAfter = null; awCenter = false;
+        AwOpen();
+    }
+
+    void AwOpen()
     {
         mgr.PauseForUI();
         AwCloseNow();
@@ -45,7 +80,12 @@ public partial class RemasterUI
         awH = Mathf.Clamp((Tuning.Get("aug_window_max", 0.77f) * visU - sb) / K, 420f, 600f);
         // 원정 창에서 열면 원정 창과 윗선을 똑같이 (2026-11-28 사용자 "원정 창이랑 높이 똑같이")
         var exBg = exSheet != null && exSheet.gameObject.activeInHierarchy ? exSheet.Find("ex_sheet") as RectTransform : null;
-        if(exBg != null) {
+        if(awCenter) {
+            // 가운데 창: 기준 판을 화면 가운데에 (프레임 780 의 가운데 = 화면 가운데)
+            awBase.anchorMin = awBase.anchorMax = awBase.pivot = new Vector2(0.5f, 0.5f);
+            awBase.anchoredPosition = Vector2.zero;
+            awH = Mathf.Clamp(Mathf.Min(Tuning.Get("planet_aug_h", 540f), visU / K - 60f), 380f, 600f);
+        } else if(exBg != null) {
             exBg.GetWorldCorners(awCorners);
             float topU = awBase.InverseTransformPoint(awCorners[1]).y;   // 판 바닥(기준점)에서 원정 창 윗선까지 (단위)
             awH = Mathf.Clamp(topU / K, 300f, 700f);
@@ -53,14 +93,50 @@ public partial class RemasterUI
         awSheet = PxBox("Sheet", awBase, 0, 0, 360, 780);
         awTab = 0; awSelId = null;
         AwBuild();
-        awSlide = StartCoroutine(SlideIn(awSheet));
+        awSlide = StartCoroutine(awCenter ? PopIn(awBase, 1f) : SlideIn(awSheet));
     }
+
+    // [증강 초기화] 확인 창 (화면 가운데 300 × 190, 판 aw_panel · 버튼 127 × 42 사이 10 · 장비 강화 확인 창과 같은 틀)
+    //  제목 '증강을 초기화할까요?' 19 (+30) · '{행성}에 기억된 증강 N개가 모두 사라져요' 13 #cfd8ff (+68) · '되돌릴 수 없어요' 12 #ff8a8a (+92)
+    //  [취소] 회색 (18, +124) · [초기화] 빨강 (155, +124). 바깥을 누르면 취소
+    void AwResetAsk()
+    {
+        if(awBase == null || awSavedReset == null) return;
+        AwAskClose();
+        awAsk = PxBox("ResetAsk", awBase, 0f, 0f, 360f, 780f);
+        var dim = PxBox("Dim", awAsk, 0f, -200f, 360f, 1180f);
+        dim.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.45f);
+        dim.gameObject.AddComponent<Button>().onClick.AddListener(AwAskClose);
+        const float W = 300f, H = 190f;
+        var w = PxAt("Win", awAsk, 180f, 390f, W, H);
+        Plate(w, "aw_panel", 0f, 0f, W, H, 6f).raycastTarget = true;   // 창을 눌러도 안 닫혀요
+        string pn = awSavedTitle != null && awSavedTitle.EndsWith("의 증강") ? awSavedTitle.Substring(0, awSavedTitle.Length - 4) : "이 행성";
+        PxText(w, "증강을 초기화할까요?", W / 2f, 30f, 19f, Color.white, 2f, Navy);
+        PxText(w, $"{pn}에 기억된 증강 {awSavedIds.Count}개가 모두 사라져요", W / 2f, 68f, 13f, Hex("#cfd8ff"), 1.2f, Navy);
+        PxText(w, "되돌릴 수 없어요", W / 2f, 92f, 12f, Hex("#ff8a8a"), 1.2f, Navy);
+        Plate(w, "aw_btn_gray", 18f, 124f, 127f, 42f, 4f);
+        PxText(w, "취소", 18f + 63.5f, 145f, 15f, Color.white, 2f, Navy);
+        MdHit(w, 18f, 124f, 127f, 42f, AwAskClose);
+        Plate(w, "aw_btn_red", 155f, 124f, 127f, 42f, 4f);
+        PxText(w, "초기화", 155f + 63.5f, 145f, 15f, Color.white, 2f, Navy);
+        MdHit(w, 155f, 124f, 127f, 42f, () => {
+            var r = awSavedReset; awSavedReset = null;
+            AwAskClose();
+            r?.Invoke();   // 먼저 지우고 닫아요 (닫을 때 부르는 after 가 행성 창을 새로 그려요)
+            AwClose();
+        });
+        GameFontAll(awAsk);
+        StartCoroutine(PopIn(w, 1f));
+    }
+    void AwAskClose() { if(awAsk != null) Destroy(awAsk.gameObject); awAsk = null; }
 
     void AwClose()
     {
         if(awLayer == null) return;
         AwCloseNow();
         if(mgr != null) mgr.ResumeFromUI();
+        var after = awSavedAfter; awSavedAfter = null;
+        after?.Invoke();
     }
     void AwCloseNow()
     {
@@ -75,20 +151,26 @@ public partial class RemasterUI
         var s = awSheet;
         float y0 = AwY0;
         // 판 (+ 아래 홈 바 자리까지 같은 색)
-        MtSolid(s, 0f, 780f, 360f, 160f, Hex("#1a1f44")).raycastTarget = true;
-        var bg = Plate(s, "aw_sheet", 0f, y0, 360f, awH, 0f);
+        Image bg;
+        // 폭 360 (자세히 보기 창과 같은 안쪽 여백 16 · ✕ 오른쪽 12). 344 로 했더니 ✕·설명 판이 테두리에 붙었어요 (shot_req_126)
+        if(awCenter) bg = Plate(s, "aw_panel", 0f, y0, 360f, awH, 6f);
+        else {
+            MtSolid(s, 0f, 780f, 360f, 160f, Hex("#1a1f44")).raycastTarget = true;
+            bg = Plate(s, "aw_sheet", 0f, y0, 360f, awH, 0f);
+        }
         bg.raycastTarget = true;   // 판을 눌러도 닫히지 않게
         bg.gameObject.AddComponent<MdSwipe>().onSwipe = up => { if(!up) AwClose(); };
         // 제목 위 손잡이 막대는 뺐어요 (2026-11-28 사용자: 서랍 말고는 다 없애). 아래로 밀면 닫히는 건 그대로
         bool planet = mgr.InPlanetRun;
-        PxText(s, planet ? "이 행성의 증강" : "이번 원정의 증강", 180f, y0 + 28f, 19f, Color.white, 2f, Navy);
+        bool saved = awSaved != null;
+        PxText(s, saved ? awSavedTitle : planet ? "이 행성의 증강" : "이번 원정의 증강", 180f, y0 + 28f, 19f, Color.white, 2f, Navy);
         Plate(s, "ex_close", 318f, y0 + 12f, 30f, 30f, 4f);
         MdHit(s, 314f, y0 + 8f, 38f, 38f, AwClose);
-        string bless = planet ? $"행성 Lv.{mgr.PlanetLevel}" : "축복: " + (mgr.Blessing >= 0 ? AugmentDefs.GodName((AugTag)mgr.Blessing) : "없음");
+        string bless = saved ? awSavedSub : planet ? $"행성 Lv.{mgr.PlanetLevel}" : "축복: " + (mgr.Blessing >= 0 ? AugmentDefs.GodName((AugTag)mgr.Blessing) : "없음");
         PxText(s, bless, 16f, y0 + 55f, 11f, Hex("#cfd8ff"), 1.2f, Navy, TextAlignmentOptions.Left);
 
         // 데이터
-        var ids = mgr.OwnedOrder;
+        IReadOnlyList<string> ids = saved ? awSavedIds : mgr.OwnedOrder;
         var tags = new List<AugTag>();
         foreach(var t in AugmentDefs.MainTags) if(mgr.TagCount(t) > 0) tags.Add(t);
         tags.Sort((a, b) => mgr.TagCount(b).CompareTo(mgr.TagCount(a)));
@@ -102,8 +184,10 @@ public partial class RemasterUI
         // 탭 (16, 70, 328 × 32 · 안쪽 3 · 사이 3)
         Plate(s, "aw_tabs", 16f, y0 + 70f, 328f, 32f, 0f);
         string[] names = { $"가진 증강 {ids.Count}", $"계열 세트 {tags.Count}", $"조합 {combos.Count}" };
-        float tw = (328f - 6f - 6f) / 3f;
-        for(int k = 0; k < 3; k++) {
+        int tabN = saved ? 1 : 3;   // 기억된 증강은 '가진 증강' 탭 하나
+        if(saved) awTab = 0;
+        float tw = (328f - 6f - 3f * (tabN - 1)) / tabN;
+        for(int k = 0; k < tabN; k++) {
             float x = 16f + 3f + k * (tw + 3f);
             if(k == awTab) Plate(s, "aw_tab_on", x, y0 + 73f, tw, 26f, 0f);
             PxText(s, names[k], x + tw / 2f, y0 + 86f, 12f, k == awTab ? Hex("#3a2400") : Hex("#cfd8ff"));
@@ -117,9 +201,19 @@ public partial class RemasterUI
 
         // 닫기 (120, 546, 120 × 34)
         // 닫기·설명 판을 아래로 (2026-11-28 사용자): 닫기 아래 여백 12
-        Plate(s, "aw_btn_gray", 120f, AwB - 46f, 120f, 34f, 4f);
-        PxText(s, "닫기", 180f, AwB - 29f, 15f, Color.white, 2f, Navy);
-        MdHit(s, 120f, AwB - 46f, 120f, 34f, AwClose);
+        if(saved && awSavedReset != null && ids.Count > 0) {
+            // 기억된 증강: [닫기] 회색 (52) · [증강 초기화] 빨강 (188) → 확인 창 (2026-11-30 사용자 "정말 초기화? 말고 창 뜨게")
+            Plate(s, "aw_btn_gray", 52f, AwB - 46f, 120f, 34f, 4f);
+            PxText(s, "닫기", 112f, AwB - 29f, 15f, Color.white, 2f, Navy);
+            MdHit(s, 52f, AwB - 46f, 120f, 34f, AwClose);
+            Plate(s, "aw_btn_red", 188f, AwB - 46f, 120f, 34f, 4f);
+            PxText(s, "증강 초기화", 248f, AwB - 29f, 14f, Color.white, 2f, Navy);
+            MdHit(s, 188f, AwB - 46f, 120f, 34f, AwResetAsk);
+        } else {
+            Plate(s, "aw_btn_gray", 120f, AwB - 46f, 120f, 34f, 4f);
+            PxText(s, "닫기", 180f, AwB - 29f, 15f, Color.white, 2f, Navy);
+            MdHit(s, 120f, AwB - 46f, 120f, 34f, AwClose);
+        }
         GameFontAll(s);   // 미리보기 크기·미원 글꼴 그대로 (예전 CrispTexts 는 0.82 배로 줄이고 글꼴이 섞였어요 — 2026-11-28 화면 비교 shot_req_40)
     }
 
@@ -169,7 +263,7 @@ public partial class RemasterUI
             var order = new List<string>(ids);
             list.Sort((a, b) => {
                 var da = AugmentDefs.Get(a); var db = AugmentDefs.Get(b); if(da == null || db == null) return 0;
-                int c0 = mgr.TagCount(db.tag).CompareTo(mgr.TagCount(da.tag)); if(c0 != 0) return c0;
+                int c0 = AwTagCnt(db.tag).CompareTo(AwTagCnt(da.tag)); if(c0 != 0) return c0;
                 int c1 = ((int)da.tag).CompareTo((int)db.tag); if(c1 != 0) return c1;
                 int c2 = ((int)db.grade).CompareTo((int)da.grade); if(c2 != 0) return c2;
                 return order.IndexOf(b).CompareTo(order.IndexOf(a));
@@ -179,7 +273,7 @@ public partial class RemasterUI
             list.Sort((a, b) => {
                 var da = AugmentDefs.Get(a); var db = AugmentDefs.Get(b); if(da == null || db == null) return 0;
                 int c0 = ((int)db.grade).CompareTo((int)da.grade); if(c0 != 0) return c0;
-                int c1 = mgr.Level(b).CompareTo(mgr.Level(a)); if(c1 != 0) return c1;
+                int c1 = AwLv(b).CompareTo(AwLv(a)); if(c1 != 0) return c1;
                 return order.IndexOf(b).CompareTo(order.IndexOf(a));
             });
         }
@@ -200,10 +294,10 @@ public partial class RemasterUI
         // 보는 칸: 정렬 줄 아래 ~ 설명 판 위 (선택 테두리 3px 가 안 잘리게 4px 넓혀요)
         float vTop = y0 + 132f;
         var c = AwScroll(s, 12f, vTop, 336f, (AwB - 154f) - vTop, rows * 80f + 20f);
-        if(ids.Count == 0) PxText(s, "아직 증강이 없어요\n스테이지를 넘으면 하나씩 얻어요", 180f, (vTop + AwB - 154f) / 2f, 13f, Hex("#9fb0d8"));
+        if(ids.Count == 0) PxText(s, awSaved != null ? "아직 기억된 증강이 없어요\n맵을 클리어하면 그때까지 고른 증강이 남아요" : "아직 증강이 없어요\n스테이지를 넘으면 하나씩 얻어요", 180f, (vTop + AwB - 154f) / 2f, 13f, Hex("#9fb0d8"));
         for(int i = 0; i < ids.Count; i++) {
             var d = AugmentDefs.Get(ids[i]); if(d == null) continue;
-            int lv = mgr.Level(d.id);
+            int lv = AwLv(d.id);
             float x = 4f + (i % 5) * 66.5f, y = 10f + (i / 5) * 80f;
             bool sel = ids[i] == awSelId;
             Plate(c, AwCellBg(d.grade), x, y, 62f, 74f, 4f);   // 등급별 바탕 (2026-11-28 사용자 "실버 골드 프리즘 구분이 잘 안 가")
@@ -221,7 +315,7 @@ public partial class RemasterUI
         Plate(s, "aw_desc", 16f, py, 328f, 96f, 4f);
         var sd = awSelId != null ? AugmentDefs.Get(awSelId) : null;
         if(sd == null) { PxText(s, "증강을 누르면 설명이 보여요", 180f, py + 48f, 12f, Hex("#9fb0d8")); return; }
-        int slv = mgr.Level(sd.id);
+        int slv = AwLv(sd.id);
         AwIconOrBadge(s, sd, 50.5f, py + 48f, 44f);   // 설명 판(높이 96) 세로 가운데 (2026-11-28 사용자 "증강 아이콘이 중간이 아니야")
         float x0 = 80.5f;
         PxText(s, sd.name, x0, py + 21.5f, 15f, Color.white, 1.6f, Navy, TextAlignmentOptions.Left); x0 += MeasureG(sd.name, 15f) + 5f;

@@ -62,7 +62,11 @@ public class LeaderBoardManager : MonoBehaviour
     public async void AddInfiniteStageScore()
     {
         try {
-            var scoreResponse = await ServiceHub.Leaderboards.AddPlayerScoreAsync(LeaderboardInfiniteStage, InfiniteStage.Instance.CurrentStage);
+            // 최고 스테이지를 올려요 (2026-11-29 사용자 "추천대로"): 환생하면 지금 스테이지가 1로 돌아가서,
+            //  지금 값을 올리면 순위 판 설정(마지막 값 저장)에 따라 환생할 때마다 순위가 떨어질 수 있었어요
+            int stage = InfiniteStage.Instance.CurrentStage;
+            if(AugmentManager.Instance != null) stage = Mathf.Max(stage, AugmentManager.Instance.BestStage);
+            var scoreResponse = await ServiceHub.Leaderboards.AddPlayerScoreAsync(LeaderboardInfiniteStage, stage);
             setLeaderBoard();
             snapToMyScoreInfiniteStage();
         } catch(System.Exception e) {
@@ -238,7 +242,10 @@ public class LeaderBoardManager : MonoBehaviour
         Canvas.ForceUpdateCanvases();
 
         RectTransform data = null;
-        var myScore = await ServiceHub.Leaderboards.GetPlayerScoreAsync(LeaderboardInfiniteStage);
+        // 내 기록이 아직 없으면 서버가 404(없음)를 줘요 → 잡지 않아 콘솔에 오류가 계속 찍혔어요 (2026-11-29)
+        Unity.Services.Leaderboards.Models.LeaderboardEntry myScore;
+        try { myScore = await ServiceHub.Leaderboards.GetPlayerScoreAsync(LeaderboardInfiniteStage); } catch(System.Exception) { return; }
+        if(myScore == null) return;
 
         string myName = UserNameManager.Display(myScore.PlayerName);
 
@@ -268,7 +275,10 @@ public class LeaderBoardManager : MonoBehaviour
         Canvas.ForceUpdateCanvases();
 
         RectTransform data = null;
-        var myScore = await ServiceHub.Leaderboards.GetPlayerScoreAsync(LeaderboardTotalDamage);
+        // 내 기록이 아직 없으면 서버가 404(없음)를 줘요 → 잡지 않아 콘솔에 오류가 계속 찍혔어요 (2026-11-29)
+        Unity.Services.Leaderboards.Models.LeaderboardEntry myScore;
+        try { myScore = await ServiceHub.Leaderboards.GetPlayerScoreAsync(LeaderboardTotalDamage); } catch(System.Exception) { return; }
+        if(myScore == null) return;
 
         string myName = UserNameManager.Display(myScore.PlayerName);
 
@@ -362,9 +372,11 @@ public class LeaderBoardManager : MonoBehaviour
 
     public async void GetPlayerScore()
     {
-        var scoreResponse =
-            await ServiceHub.Leaderboards.GetPlayerScoreAsync(LeaderboardInfiniteStage);
-        Debug.Log(JsonConvert.SerializeObject(scoreResponse));
+        try {
+            var scoreResponse =
+                await ServiceHub.Leaderboards.GetPlayerScoreAsync(LeaderboardInfiniteStage);
+            Debug.Log(JsonConvert.SerializeObject(scoreResponse));
+        } catch(System.Exception e) { Debug.Log("[LeaderBoard] my score: " + e.Message); }
     }
 
 }

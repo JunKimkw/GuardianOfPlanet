@@ -565,6 +565,11 @@ public partial class RemasterUI : MonoBehaviour
         var cp = sm != null && pi >= 0 && pi < sm.planets.Count ? sm.planets[pi] : null;
         if(cp == null) return;
         var run = mgr.PlanetRunOf(pi, abyss);
+        // 지금 쓰는 '증강 자세히 보기' 창과 같은 모양 · 화면 가운데 (2026-11-30 사용자) — planet_aug_new 0 이면 예전 창
+        if(Tuning.Get("planet_aug_new", 1f) > 0f) {
+            AwSavedOpen(pi, abyss, cp, run, after);
+            return;
+        }
         mgr.PauseForUI();
         var p = OpenModal(new Vector2(900, 1300), out Action close);
         Title(p, $"{PlanetDimension.Prefix(abyss ? PlanetDimension.Abyss : PlanetDimension.Of(pi, false))}{cp.PlanetName}의 증강", 580, 52, 860);
@@ -601,6 +606,32 @@ public partial class RemasterUI : MonoBehaviour
             }, 36);
         }
     }
+    // 새 창 (AugWindowUI 가운데 모드): 제목 '{행성}의 증강' · 작은 글 '행성 Lv.N · 기본총 / 왼쪽 / 오른쪽'
+    void AwSavedOpen(int pi, bool abyss, Planet cp, PlanetRunSave run, Action after)
+    {
+        string title = $"{PlanetDimension.Prefix(abyss ? PlanetDimension.Abyss : PlanetDimension.Of(pi, false))}{cp.PlanetName}의 증강";
+        string sub = run == null ? "기억된 증강 없음"
+            : $"행성 Lv.{run.level} · 기본총 / " + AugmentDefs.WeaponName((SideWeapon)run.left) + (run.right >= 0 ? " / " + AugmentDefs.WeaponName((SideWeapon)run.right) : "");
+        Action reset = null;
+        if(run != null) reset = () => {
+            mgr.ForgetPlanetRun(pi, abyss);
+            Toast($"{cp.PlanetName} 행성의 증강을 초기화했어요", Color.white, true, 2);
+        };
+        // 에디터 시험: 저장이 없으면 예시 증강 12개 (Tuning planet_aug_demo 1). 초기화는 안내만
+        if(run == null && Application.isEditor && Tuning.Get("planet_aug_demo", 0f) > 0f) {
+            var ids = new List<string>(); var lvs = new List<int>();
+            var all = AugmentDefs.All;
+            for(int i = 0; i < all.Count && ids.Count < 12; i += Mathf.Max(1, all.Count / 12)) {
+                if(all[i].tag == AugTag.Weapon) continue;
+                ids.Add(all[i].id); lvs.Add(ids.Count % 3 + 1);
+            }
+            sub = "행성 Lv.12 · 기본총 / 쌍발총 (예시)";
+            reset = () => Toast("예시 데이터라 지우지 않았어요", Color.white, true, 2);
+            ShowSavedAugs(title, sub, ids, lvs, reset, after);
+            return;
+        }
+        ShowSavedAugs(title, sub, run?.augIds, run?.augLevels, reset, after);
+    }
     void Update()
     {
         UpdateNoticeRestyle();   // 게임 전체 안내 창 B안 (NoticeRestyleUI.cs)
@@ -618,6 +649,14 @@ public partial class RemasterUI : MonoBehaviour
             UpdateShopRestyle();    // 상점 A = 원래 상점 색만 남색으로 (ShopRestyleUI.cs, 2026-11-28)
             UpdateShopSheet();      // 상점 A = 새로 그린 전체 화면 (ShopSheetUI.cs, 2026-11-28)
             UpdateShopDone();       // 상점 구매 완료 B (ShopDoneUI.cs, 2026-11-29)
+            UpdateRewardCard();     // 옛 보상 창 5곳 → 광고 카드 모양 (RewardCardUI.cs, 2026-11-29)
+            if(Tuning.Get("ranking_b_tier", 1f) > 0f && Tuning.Get("ui_new_pages", 0f) <= 0f) UpdateRankingPage();   // 랭킹 B + 등급은 따로 켜요 (2026-11-29 사용자 "랭킹 B + 등급") — 다른 덮는 페이지는 그대로 꺼 둬요
+            if(Tuning.Get("settings_c", 1f) > 0f && Tuning.Get("ui_new_pages", 0f) <= 0f) UpdateSettingsC();   // 설정 C + 구매 내역 A (SettingsCUI.cs, 2026-11-29)
+            UpdateArtTest();        // 새 그림 시험: AI 로 그린 적을 일반 적에 씌워 봐요 (ArtTestUI.cs, 2026-11-29)
+            UpdatePixelShip();      // 새 픽셀 우주선 A '가디언' (PixelShip.cs, 2026-11-30) — pixel_ship 0 이면 원래 그림
+            mgr.DebugArenaPatrolTick();   // 테스트실 '적 왕복' (WeaponAugments.cs)
+            UpdatePixelMob();       // 1 베헤모스 일반 적 = 새 픽셀 짐승 (PixelMob.cs, 2026-11-30) — pixel_mob 0 이면 원래
+            UpdatePixelGround();    // 행성 픽셀 바닥 (PixelGround.cs, 2026-11-30) — pixel_ground 0 이면 원래 배경
             // 새로 덮는 페이지 창(뽑기·던전·도감·버프·랭킹·설정)은 꺼 둬요 — 2026-11-27 사용자 "다른 창은 다 원래대로 돌려 두고, 원래 UI 를 이용해서".
             //  코드는 남겨 두고 ui_new_pages 1 이면 다시 켜져요 (켜고 끄면 플레이 다시 시작)
             if(Tuning.Get("ui_new_pages", 0f) > 0f) { UpdateGachaPage(); UpdateDungeonPage(); UpdateCollectionPage(); UpdateBuffPage(); UpdateRankingPage(); UpdateSettingsPage(); }

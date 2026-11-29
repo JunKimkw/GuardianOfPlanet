@@ -68,7 +68,7 @@ public partial class RemasterUI
             new AdCtx("Canvas2/Dungeon/DungeonTab/AddDungeonTicket/Popup04_TopBar/Popup_Ads", "던전 입장권", "ItemIcon_Dungeon", "+1", "광고를 보면 던전 입장권을 1장 받아요", "광고 보고 받기",
                 () => { var d = DungeonManager.instance; return d != null ? $"오늘 {Mathf.Max(0, 3 - d.ExtraTicketsToday)} / 3" : null; }),
             new AdCtx("Canvas2/Adventure/PopupDim_Play_Result_Victory/Popup_Ads", "승리 보상 2배", "ItemIcon_Chest_Gold", "×2", "광고를 보면 이번 승리 보상을 2배로 받아요", "광고 보고 2배", null),
-            new AdCtx("Canvas/Tabs Above Buttons/Achievement/Reward Tab/Popup02_Basic_Divided/Popup_Ads", "업적 보상", "ItemIcon_Chest_Gold", "", "광고를 보면 보상을 받아요", "광고 보기", null),
+            new AdCtx("Canvas/Tabs Above Buttons/Achievement/Reward Tab/Popup02_Basic_Divided/Popup_Ads", "업적 보상 2배", "ItemIcon_Chest_Gold", "×2", "광고를 보면 이 업적 보상을 2배로 받아요", "광고 보고 2배", null).Done(() => "업적 보상을 2배로 받았어요"),
             new AdCtx("Canvas/Tabs Above Buttons/Tower/Tower/Reward/Frame/Popup_Ads", "탐험 보상 2배", "ItemIcon_Chest_Gold", "×2", "광고를 보면 탐험 보상을 2배로 받아요", "광고 보고 2배", null),
             new AdCtx("Canvas/Tabs Above Buttons/Tower/Tower/Adventuring/DiamondTab/AddDungeonTicket/Popup_Ads", "탐험 시간 줄이기", "ItemIcon_Video", "", "광고를 보면 탐험 시간이 줄어요", "광고 보고 줄이기", null),
         };

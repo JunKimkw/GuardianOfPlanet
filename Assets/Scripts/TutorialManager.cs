@@ -141,7 +141,7 @@ public class TutorialManager : MonoBehaviour
                 tutorialBubbles[1].gameObject.SetActive(true);
                 tutorialButtons[4].gameObject.SetActive(true);
                 tutorialHands[7].SetActive(true);
-                return "행성은 주인의 이름을 가져왔습니다. 첫번째 행성은 베헤모스에요. 클릭해보세요";
+                return "행성은 주인의 이름을 가져왔습니다. 첫번째 행성은 대지의 여신 가이아의 행성이에요. 클릭해보세요";
             case 14:
                 setTutorialHandPosition(8);
                 tutorialBubbles[1].gameObject.SetActive(true);

@@ -558,8 +558,21 @@ public class AchievementManager : MonoBehaviour, IDataPersistence
 
 
 
+    // 업적 광고 2배 (2026-11-29: 예전엔 광고만 보여 주고 보상이 없었어요) — 마지막으로 받은 업적 보상을 한 번 더, 받기 한 번에 한 번만
+    AchievementData.rewardType lastRewardType;
+    long lastRewardAmount;
+    bool hasLastReward;
+    public void RewardAgainByAd()
+    {
+        if(!hasLastReward) return;
+        hasLastReward = false;
+        RewardPlayer(lastRewardType, lastRewardAmount);
+        hasLastReward = false;   // 위에서 다시 켜져요
+    }
+
     public static void RewardPlayer(AchievementData.rewardType type, long Amount)
     {
+        instance.lastRewardType = type; instance.lastRewardAmount = Amount; instance.hasLastReward = true;
         instance.setSliderValue();
 
         switch(type) {

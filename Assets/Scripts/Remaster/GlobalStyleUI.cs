@@ -84,7 +84,7 @@ public partial class RemasterUI
         }
     }
 
-    // ---- Claude 의 스크린샷 요청 (에디터만): Tuning/tuning.txt 의 shot_request 가 바뀌면 previews/shot_req_<번호>.png
+    // ---- Claude 의 스크린샷 요청 (에디터만): Tuning/tuning.txt 의 shot_request 가 바뀌면 previews/shots/shot_req_<번호>.png
     //  (에디터는 tuning.txt 를 1초마다 다시 읽어요. 플레이를 시작할 때의 값은 기준으로만 쓰고 찍지 않아요)
     float shotReqSeen = float.NaN;
     void UpdateShotRequest()

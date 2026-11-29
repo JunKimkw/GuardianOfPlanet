@@ -20,7 +20,9 @@ public partial class RemasterUI
     // (2026-11-25 사용자: 첫 행성이 지금 행성이면 아래 진행 칸·무기·규칙이 '이어서 하기' 줄에 가려요) 첫 행성 가운데를 줄 위로 충분히 올려요
     //  지금 행성 아래 정보 약 156px (이름판·진행 칸·무기 띠·규칙 띠) + 줄 60px + 여유
     //  (2026-11-25 사용자: 맨 아래가 허전해요) 첫 행성 아래에 출발점 '지구'를 둬요 → 첫 행성은 300, 지구는 160
-    const float MapBottomPad = 300f, MapTopPad = 160f;
+    const float MapBottomPad = 300f;
+    // 맨 위 행성 위 여백 (2026-11-30 사용자: "마지막 행성이 가려져, 위로 스크롤 좀 더") — 160 가려짐 · 260 너무 많음 → 200
+    static float MapTopPad => Tuning.Get("planet_map_top_pad", 200f);
 
     GameObject stagesMap;
     RectTransform mapRoot, mapFrame, mapContent, mapTop, mapQuick, sheetLayer, mapNav;
@@ -535,7 +537,7 @@ public partial class RemasterUI
         if(lookCache.TryGetValue(key, out var s)) return s;
         s = src;
         try {
-            var r = src.textureRect;
+            var r = src.rect;   // 그림 전체 (2026-11-30: textureRect 는 보이는 부분만이라 위성 달린 행성이 한쪽으로 밀렸어요)
             int w = Mathf.RoundToInt(r.width), h = Mathf.RoundToInt(r.height);
             var rtex = RenderTexture.GetTemporary(src.texture.width, src.texture.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             Graphics.Blit(src.texture, rtex);
@@ -858,7 +860,7 @@ public partial class RemasterUI
         var sm = StageManager.instance;
         int p = PlanetOf(dim, k);
         if(p < 0 || p >= sm.planets.Count) return false;
-        if(AugmentManager.TestOpenAll && dim != PlanetDimension.Normal) return true;
+        if(AugmentManager.TestOpenAll && (dim != PlanetDimension.Normal || AugmentManager.TestOpenNormal)) return true;   // 일반도 (planet_test_open_normal, 2026-11-30)
         if(dim == PlanetDimension.Abyss) return AugmentManager.AbyssOpen(p);
         if(k == 0) return DimOpen(dim);
         return StageManager.AllCleared(sm.planets[p - 1]);
@@ -882,8 +884,16 @@ public partial class RemasterUI
         for(int m = 0; m < len; m++) if(!MapCleared(dim, p, m)) return m;
         return Mathf.Max(0, len - 1);
     }
-    bool MapOpen(int dim, int p, int m) => m == 0 || MapCleared(dim, p, m - 1) || (AugmentManager.TestOpenAll && dim != PlanetDimension.Normal);
+    bool MapOpen(int dim, int p, int m) => m == 0 || MapCleared(dim, p, m - 1) || (AugmentManager.TestOpenAll && (dim != PlanetDimension.Normal || AugmentManager.TestOpenNormal));
     // 이 차원의 '지금 행성' = 열렸고 아직 다 못 깬 가장 앞 행성 (다 깼으면 마지막 열린 행성)
+    // 고른 현재 위치 (2026-11-30 사용자: "아르테미스를 누르면 현재 위치 바뀌게") — 화면(일반·평행·심연)마다 기억해요
+    readonly System.Collections.Generic.Dictionary<int, int> pickedK = new System.Collections.Generic.Dictionary<int, int>();
+    int PickedK(int dim)
+    {
+        if(pickedK.TryGetValue(dim, out int k) && k >= 0 && k < DimCount(dim) && PlanetOpen(dim, k)) return k;
+        return CurrentK(dim);
+    }
+
     int CurrentK(int dim)
     {
         int n = DimCount(dim), lastOpen = 0;
@@ -965,8 +975,9 @@ public partial class RemasterUI
             }
         }
         BuildHome(route, dim, ch, travelled);
-        for(int k = 0; k < n; k++) BuildNode(dim, k, cur, NodePx(k, ch));
-        BuildQuick(dim, cur);
+        int pick = PickedK(dim);   // 지나온 길은 진행(cur) 그대로, 우주선·현재 위치·이어서 하기는 고른 행성
+        for(int k = 0; k < n; k++) BuildNode(dim, k, pick, NodePx(k, ch));
+        BuildQuick(dim, pick);
 
         // 지금 행성이 화면 가운데쯤 오게
         Canvas.ForceUpdateCanvases();
@@ -1148,6 +1159,13 @@ public partial class RemasterUI
         btn.onClick.AddListener(() => {
             if(!open) return;   // 잠긴 이유는 행성 아래에 써 있어요 (문구는 최소한으로, 2026-11-25 사용자)
             if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX();
+            // 누른 행성으로 현재 위치를 옮겨요 (우주선 표시 · 아래 이어서 하기). 지도 스크롤 자리는 그대로
+            if(PickedK(dim) != k) {
+                pickedK[dim] = k;
+                float keep = mapContent != null ? mapContent.anchoredPosition.y : 0f;
+                BuildRoute(dim);
+                if(mapContent != null) mapContent.anchoredPosition = new Vector2(mapContent.anchoredPosition.x, keep);
+            }
             OpenSheet(dim, p);
         });
         if(!open && !far) {
@@ -1163,8 +1181,8 @@ public partial class RemasterUI
             float side = c.x < 180f ? -1f : 1f;   // 1 = 왼쪽에 (미리보기), -1 = 오른쪽에
             var ship = PxAt("Ship", node, side * (-56f - 48f + 23f), -56f + 2f + 23f, 46f, 46f);
             var si = ship.gameObject.AddComponent<Image>();
-            si.sprite = Skin("Ship_LVL_1"); si.preserveAspect = true; si.raycastTarget = false;
-            ship.localRotation = Quaternion.Euler(0, 0, 28f * side);
+            // 새 픽셀 우주선 (2026-11-30 사용자 "새 우주선으로 바꿔 줘"): 지금 진화 단계 · 돌리지 않고 미리 찍은 방향 그림 (픽셀이 안 깨지게)
+            si.sprite = Skin($"ship_icon_{PixelShip.LiveStage}_{(side > 0 ? "l" : "r")}"); si.preserveAspect = true; si.raycastTarget = false;
             var glow = ship.gameObject.AddComponent<Outline>();
             glow.effectColor = new Color(79 / 255f, 195 / 255f, 1f, 0.35f);
             glow.effectDistance = new Vector2(6, 6);
@@ -1327,8 +1345,12 @@ public partial class RemasterUI
         float titleSize = 30f * Mathf.Min(1f, titleRoom / Mathf.Max(1f, MeasureG(title, 30f)));
         PxText(s, title, 160f, 16f + 18f, titleSize, Color.white, 3f * titleSize / 30f, Navy, TextAlignmentOptions.Left);
         float cx = 160f;
-        cx += Chip(s, "chip_dark", "ItemIcon_Gear_Sword", $"{WeaponOf(p)} 행성", cx, 58f) + 5f;
-        Chip(s, "chip_dark", null, $"{ClearedMaps(dim, p)}/{maps.Length} 클리어", cx, 58f);
+        // 두 칩을 한 줄에 (2026-11-30 사용자: "0/8 클리어가 밖으로 튀어나왔다" → 다음 줄로 내렸더니 '맵 선택'과 겹쳤어요)
+        //  무기를 고르는 행성은 '자유 선택 행성' 대신 '자유 선택' 으로 짧게. 그래도 넘치면 두 칩 글자를 줄여요
+        string wText = WeaponOf(p) == "자유 선택" ? "자유 선택" : $"{WeaponOf(p)} 행성";
+        string clearText = $"{ClearedMaps(dim, p)}/{maps.Length} 클리어";
+        cx += Chip(s, "chip_dark", "ItemIcon_Gear_Sword", wText, cx, 58f) + 5f;
+        Chip(s, "chip_dark", null, clearText, cx, 58f);
         // 닫기 (right 14, top -18, 40×40)
         Plate(s, "ex_close", 360f - 14f - 40f, -18f, 40f, 40f, 40f * 4f / 30f);   // 모든 창 공통 회색 ✕ (2026-11-28, 예전 btn_close)
         var close = PxBox("Close", s, 360f - 14f - 40f, -18f, 40f, 40f);
@@ -1376,25 +1398,22 @@ public partial class RemasterUI
         ei.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.001f);
         ei.gameObject.AddComponent<Button>().onClick.AddListener(() => { if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX(); ShowPlanetEnemies(dim, p, m); });
         int enemies = StageManager.EnemyTargetOf(planet, st, dim);
-        Kv(s, "ItemIcon_Battle", 20f, "출현 적 ", enemies.ToString(), lx0 + 12f, py + 44f);
-        Kv(s, "PictoIcon_Fire", 18f, "대군 ", $"{StageManager.HordeCountOf(m, dim)}번", lx0 + 12f, py + 70f);
-        Kv(s, "PictoIcon_Boss", 20f, "보스 ", st.bossPrefab.Length > 0 ? $"{st.bossPrefab.Length}마리" : "없음", lx0 + 12f, py + 96f);
+        // 줄 내리기 (2026-11-30 사용자: "적 정보가 출현 적과 너무 가까워, 출현 적부터 다 내려 줘, 보상도 줄에 맞게") — 보상 칸도 같은 rd
+        float rd = Tuning.Get("planet_info_row_dy", 10f);
+        Kv(s, "ItemIcon_Battle", 20f, "출현 적 ", enemies.ToString(), lx0 + 12f, py + 44f + rd);
+        Kv(s, "PictoIcon_Fire", 18f, "대군 ", $"{StageManager.HordeCountOf(m, dim)}번", lx0 + 12f, py + 70f + rd);
+        Kv(s, "PictoIcon_Boss", 20f, "보스 ", st.bossPrefab.Length > 0 ? $"{st.bossPrefab.Length}마리" : "없음", lx0 + 12f, py + 96f + rd);
         var rules = PlanetDimension.Rules(p, m, dim);
-        if(rules.Count > 0) Kv(s, "PictoIcon_Fire", 18f, "규칙 ", PlanetDimension.RulesShort(rules) + (dim == PlanetDimension.Abyss ? " · 정예" : ""), lx0 + 12f, py + 122f);
-        else Kv(s, "ItemIcon_Damage", 20f, "시간 ", $"약 {Mathf.RoundToInt(StageManager.MapSecondsOf(m, dim))}초", lx0 + 12f, py + 122f);
-        var bossSprite = st.bossPrefab.Length > 0 ? BossSprite(st.bossPrefab[0]) : null;
-        if(bossSprite != null) {   // 보스 얼굴 (C안처럼 오른쪽 아래, 그림자 동그라미는 빼요)
-            Halo(s, lx0 + 160f - 8f - 24f, py + 164f - 8f - 24f, 80f, new Color(1f, 0.24f, 0.24f, 0.55f));
-            var bi = PxBox("Boss", s, lx0 + 160f - 8f - 48f, py + 164f - 8f - 48f, 48f, 48f).gameObject.AddComponent<Image>();
-            bi.sprite = bossSprite; bi.preserveAspect = true; bi.raycastTarget = false;
-        }
+        if(rules.Count > 0) Kv(s, "PictoIcon_Fire", 18f, "규칙 ", PlanetDimension.RulesShort(rules) + (dim == PlanetDimension.Abyss ? " · 정예" : ""), lx0 + 12f, py + 122f + rd);
+        // '시간 약 N초' 줄은 뺐어요 (2026-11-30 사용자: "너무 정확하지 않으니까")
+        // 보스 얼굴은 뺐어요 (2026-11-30 사용자: "몬스터는 그냥 없애 줘, 적 정보에 다 나오니까")
         Plate(s, "info", rx0, py, 160f, 164f, 0f);
         PxText(s, "보상", rx0 + 14f, py + 18f, 13f, Hex("#ffd23f"), 0f, null, TextAlignmentOptions.Left);
         sm.RewardOf(p, m, dim, out long gold, out int stone, out int dia, out bool first);
-        Reward(s, "ItemIcon_Money_Coin", 22f, GameManager.instance != null ? GameManager.instance.MoneyStringForInfiniteStage(gold) : gold.ToString(), rx0 + 12f, py + 44f, null);
-        Reward(s, null, 20f, stone.ToString(), rx0 + 12f, py + 70f, StoneSprite(st.stonePrice));
-        float drx = Reward(s, "ItemIcon_Gem_Diamond_Purple", 22f, first ? dia.ToString() : "받음", rx0 + 12f, py + 96f, null);
-        if(first) PxText(s, "첫 클리어", drx + 4f, py + 97f, 11f, Hex("#c9a6ff"), 0f, null, TextAlignmentOptions.Left);
+        Reward(s, "ItemIcon_Money_Coin", 22f, GameManager.instance != null ? GameManager.instance.MoneyStringForInfiniteStage(gold) : gold.ToString(), rx0 + 12f, py + 44f + rd, null);
+        Reward(s, null, 20f, stone.ToString(), rx0 + 12f, py + 70f + rd, StoneSprite(st.stonePrice));
+        float drx = Reward(s, "ItemIcon_Gem_Diamond_Purple", 22f, first ? dia.ToString() : "받음", rx0 + 12f, py + 96f + rd, null);
+        if(first) PxText(s, "첫 클리어", drx + 4f, py + 97f + rd, 11f, Hex("#c9a6ff"), 0f, null, TextAlignmentOptions.Left);
 
         // 저장된 증강 (left 16, top 434): 책 26 + 글자 14 + '보기' 64×32
         var run = mgr.PlanetRunOf(p, abyss);

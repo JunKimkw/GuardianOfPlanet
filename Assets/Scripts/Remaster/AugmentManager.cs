@@ -112,6 +112,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     public long Stardust => stardust;
     public int BestStage => bestStage;
     public int RebirthCount => rebirthCount;
+    public readonly HashSet<int> RankRewardClaimed = new HashSet<int>();   // 랭킹 등급 첫 도달 보상 (RankingTierUI.cs, 저장됨)
     public int Blessing => blessing;
     public SideWeapon LoadoutLeft => loadoutLeft;
     public SideWeapon LoadoutRight => loadoutRight;
@@ -985,6 +986,8 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             bestStage = Mathf.Max(1, data.bestExpeditionStage);
             rebirthCount = data.rebirthCount;
         }
+        RankRewardClaimed.Clear();   // 랭킹 등급 보상 받은 것 (RankingTierUI.cs)
+        if(data.rankRewardClaimed != null) foreach(var k in data.rankRewardClaimed) RankRewardClaimed.Add(k);
         LoadPlanetRuns(data);   // 행성마다 모은 증강 (PlanetRun.cs)
         LoadDimensionData(data);   // 심연 클리어·정복, 평행 첫 완주 (PlanetRun.cs)
         clearedGates.Clear();
@@ -1009,6 +1012,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         data.rebirthTree = new List<int>(tree);
         data.bestExpeditionStage = bestStage;
         data.rebirthCount = rebirthCount;
+        data.rankRewardClaimed = new List<int>(RankRewardClaimed);
         SavePlanetRuns(data);   // 행성마다 모은 증강 (PlanetRun.cs)
     }
 
@@ -1117,12 +1121,16 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         if(Input.GetKeyDown(KeyCode.F6)) ui.ShowRebirth();
         // F7: 게임 속도 x1 → x2 → x4 → x5 → x10 → x20 → x1 (표시 배속, 실제는 × 1.5)
         if(Input.GetKeyDown(KeyCode.F7)) ui.Toast($"[개발] 게임 속도 x{DevTools.CycleSpeed()}", Color.white);
-        // F12: 스크린샷 → 작업 폴더 previews/ (Claude 가 직접 볼 수 있어요)
+        // F12: 스크린샷 → 작업 폴더 previews/shots/ (Claude 가 직접 볼 수 있어요)
         if(Input.GetKeyDown(KeyCode.F12)) ui.Toast($"[개발] 스크린샷 저장: {DevTools.Screenshot()}", Color.white);
         // P: 연습장 (멈춘 적 + 무기 하나씩 바꾸기). F11 은 에디터에서 안 먹어서 바꿨어요
         if(Input.GetKeyDown(KeyCode.P)) ui.ShowDebugArena();
+        // O: 테스트실 (배경 14개 · 우주선 단계 · 행성 적 · 무기는 연습장으로) — 2026-11-30 사용자 "테스트실 만들어줘"
+        if(Input.GetKeyDown(KeyCode.O)) ui.ShowTestRoom();
         // U: 지금 합체 무기의 종결 바로 발동
         if(Input.GetKeyDown(KeyCode.U)) DebugTriggerCurrentUlt();
+        // E: 우주선 진화 시험 — 1 → 2 → 3 → 4 → 1 단계 (오를 때 진화 연출, PixelShip.cs). 2026-11-30 사용자 "진화 테스트키"
+        if(Input.GetKeyDown(KeyCode.E)) ui.Toast("[개발] " + PixelShip.DevNextStage(), Color.white);
         // B: 가방 비우기 (2026-11-27 사용자 "가방 비워 줘") — 묻는 창에서 '비우기'를 눌러야 지워요. 낀 장비는 남겨요
         if(Input.GetKeyDown(KeyCode.B)) ui.DebugEmptyBag();
         if(Input.GetKeyDown(KeyCode.K)) ui.DebugFillCollection();   // [개발] 도감 무작위로 채우기 (CollectionSheetUI)

@@ -227,52 +227,80 @@ public partial class RemasterUI
             CoHit(root, 196f, 34f, 150f, 70f, DebugCollectionStep);
         }
 
-        // 머리: 수집 막대 · 등급 수 · 받을 다이아
+        // 머리: 수집 판 B (2026-11-29 사용자 "도감은 B" — 예전: 등급 글이 막대 밖까지 길고 다이아 수와 [받기]가 따로 놀았어요)
+        //  미리보기: tools/ui_preview/collection_bar_preview.js 의 B → previews/used/collection_bar_B_single.png
+        //  미리보기 값 (px, 도감 판 왼쪽 위 기준 · 판 안쪽 = 테두리 2 안 (L 15.3, Tp 55.3)):
+        //   판 md_glass (13.3, 53.3) 333.3 × 84
+        //   위 줄 (+7): '수집' 11 #cfd8ff 외곽선 1 · '75 / 84' 16 흰 1.6 · '89%' 11 #ffd23f 1.2 (사이 6, 글자 아래선 맞춤)
+        //   받기 알약 ad_btn_gold (+208, +5) 116 × 26: 다이아 16 · 사이 3 · '21,810' 11.5 · 사이 6 · '받기' 12 (가운데) — 받을 게 없으면 회색 판 '다 받음'
+        //   막대 co_bar_bg (+10, +35) 310 × 12 · 채움 co_bar_fill (+12, +37) 306 × 비율 × 8
+        //   등급 칸 co_gr_S~E (+10 + k × 52.3, +53) 48.3 × 24: 글자 12 등급 색 1.2 · 사이 4 · 수 12 흰 1.2 (아래 테두리 2.5 빼고 가운데)
+        //  탭은 판 아래 7 (y 144 = 432 단위), 칸 목록은 그 아래 (예전보다 132 단위 아래)
         var all = cm.CollectionDatas.Where(c => c != null).ToList();
         int found = all.Count(c => c.grade != CollectionData.Grade.Unknown);
-        CoImg(root, MapSprite("md_glass"), 40f, 160f, 1000f, 120f, Color.white);   // 어두운 판 (원정 창 칸과 같은 색)
-        CoTx(root, "수집", 80f, 200f, 30f, Hex("#cfd8ff"), 1);
-        CoTx(root, $"{found} / {all.Count}", 80f, 245f, 44f, Color.white, 1);
-        CoImg(root, CoS("Slider_Level02_Bg_Single"), 290f, 196f, 520f, 50f, Color.white);
-        float ratio = all.Count > 0 ? found / (float)all.Count : 0f;
-        if(ratio > 0f) CoImg(root, CoS("Slider_Level02_Fill02_Yellow"), 296f, 201f, Mathf.Max(30f, 508f * ratio), 40f, Color.white);
+        const float L = 15.33f, Tp = 55.33f;
+        Plate(root, "md_glass", 13.33f, 53.33f, 333.33f, 84f, 0f);   // 어두운 판 (원정 창 칸과 같은 색)
+        {
+            float ratio = all.Count > 0 ? found / (float)all.Count : 0f;
+            string cnt = $"{found} / {all.Count}", pct = Mathf.FloorToInt(ratio * 100f) + "%";
+            float x = L + 12f, yBig = Tp + 7f + Tuning.Get("co_b_row_dy", 10.5f), ySmall = yBig + Tuning.Get("co_b_small_dy", 1.6f);
+            PxTextG(root, "수집", x, ySmall, 11f, Hex("#cfd8ff"), 1f, TextAlignmentOptions.Left);
+            x += MeasureG("수집", 11f) + 6f;
+            PxTextG(root, cnt, x, yBig, 16f, Color.white, 1.6f, TextAlignmentOptions.Left);
+            x += MeasureG(cnt, 16f) + 6f;
+            PxTextG(root, pct, x, ySmall, 11f, Hex("#ffd23f"), 1.2f, TextAlignmentOptions.Left);
+            // 막대
+            Plate(root, "co_bar_bg", L + 10f, Tp + 35f, 310f, 12f, 0f);
+            if(ratio > 0f) Plate(root, "co_bar_fill", L + 12f, Tp + 37f, Mathf.Max(8f, 306f * ratio), 8f, 0f);
+        }
+        // 등급 칸 6개 (S → E) — 등급 칸 A (2026-11-29 사용자 "도감은 A 로, 이쁘다", 미리보기 collection_grade_preview.js 의 A)
+        //  칸 co_gr_bg 48.3 × 24 · 왼쪽 +3 에 보석 co_gem_* 19 × 19 (세로 가운데) 안 흰 글자 11 (외곽선 1.2) · 사이 5 · 수 12 흰 (1.2)
         var gradeNames = new[] { "S", "A", "B", "C", "D", "E" };
-        var counts = new List<string>();
-        for(int g = 6; g >= 1; g--) { int n = all.Count(c => (int)c.grade == g); if(n > 0) counts.Add($"{gradeNames[6 - g]}등급 {n}"); }
-        CoTx(root, counts.Count > 0 ? string.Join(" · ", counts) : "아직 없어요", 550f, 262f, 22f, Hex("#cfd8ff"));   // 막대(290~810) 가운데   // (2026-11-28 사용자: C4·D3·E7 이 뭐예요) → "C등급 4 · D등급 3 · E등급 7"
+        for(int k = 0; k < 6; k++) {
+            int g = 6 - k, n = all.Count(c => (int)c.grade == g);
+            float grX = L + 10f + k * (48.33f + 4f), gy = Tp + 53f, cy = gy + 12f;
+            Plate(root, "co_gr_bg", grX, gy, 48.33f, 24f, 0f);
+            Plate(root, "co_gem_" + gradeNames[k], grX + 3f, gy + 2.5f, 19f, 19f, 0f);
+            PxTextG(root, gradeNames[k], grX + 3f + 9.5f, cy, 11f, Color.white, 1.2f);
+            PxTextG(root, n.ToString(), grX + 3f + 19f + 5f, cy, 12f, Color.white, 1.2f, TextAlignmentOptions.Left);
+        }
+        // 받기 알약 (2026-11-28 사용자: 도감 다이아 보상이 안 받아져요 → 쌓인 보상을 한 번에)
         int pending = 0;
         foreach(var c in all) if(c.EarnDiamond != null) for(int j = 0; j < c.EarnDiamond.Length && j < CoReward.Length; j++) if(c.EarnDiamond[j] == 1) pending += CoReward[j];
-        // 다이아 · 글이 겹치지 않게 (2026-11-28 사용자) — 다이아 오른쪽 끝(908) 뒤에 왼쪽 맞춤으로
-        CoImg(root, CoS("ItemIcon_Gem_Diamond_Purple"), 838f, 186f, 62f, 62f, Color.white, true);
-        if(pending > 0) {   // 받기 버튼 (2026-11-28 사용자: 도감 다이아 보상이 안 받아져요) — 쌓인 보상을 한 번에
-            CoTx(root, $"+{pending}", 912f, 200f, 30f, Hex("#ffe14a"), 1);
-            CoImg(root, MapSprite("mn_pill_gold"), 892f, 210f, 148f, 74f, Color.white);   // 금색 알약 (그림자 여백 12 포함)
-            CoTx(root, "받기", 966f, 247f, 26f, Color.white);
-            CoHit(root, 900f, 170f, 136f, 106f, CoClaimAll);
-        } else {
-            CoTx(root, "받을 보상", 912f, 200f, 22f, Hex("#cfd8ff"), 1);
-            CoTx(root, "다 받음", 912f, 242f, 26f, Hex("#ffe14a"), 1);
+        {
+            float px = L + 208f, py = Tp + 5f, cx = px + 58f, cy = py + 13f;
+            Plate(root, pending > 0 ? "ad_btn_gold" : "ad_btn_gray", px, py, 116f, 26f, 4f);
+            if(pending > 0) {
+                string amt = pending.ToString("N0");
+                float wa = MeasureG(amt, 11.5f), wb = MeasureG("받기", 12f), tot = 16f + 3f + wa + 6f + wb, hx0 = cx - tot / 2f;
+                var gi = PxAt("Gem", root, hx0 + 8f, cy, 16f, 16f).gameObject.AddComponent<Image>();
+                gi.sprite = CoS("ItemIcon_Gem_Diamond_Purple"); gi.preserveAspect = true; gi.raycastTarget = false;
+                PxTextG(root, amt, hx0 + 19f, cy, 11.5f, Color.white, 1.4f, TextAlignmentOptions.Left);
+                PxTextG(root, "받기", hx0 + 19f + wa + 6f, cy, 12f, Color.white, 1.6f, TextAlignmentOptions.Left);
+                CoHit(root, px * K, py * K, 116f * K, 26f * K, CoClaimAll);
+            } else PxTextG(root, "다 받음", cx, cy, 12f, Hex("#cfd8ff"), 1.4f);
         }
 
-        // 탭
+        // 탭 (판 아래로 132 단위 내려왔어요)
         int nAll = all.Count, nNormal = all.Count(c => c._typeofEnemy == CollectionData.typeofEnemy.normal), nBoss = nAll - nNormal;
         string[] tabs = { $"전체 {nAll}", $"일반 {nNormal}", $"보스 {nBoss}" };
+        const float TabY = 432f;
         for(int i = 0; i < 3; i++) {
             int ii = i; bool sel = i == coTab;
             // 증강 창과 같은 탭 바: 어두운 바 + 고른 칸만 노란 알약 (2026-11-28)
-            if(i == 0) CoImg(root, MapSprite("aw_tabs"), 40f, 300f, 1000f, 96f, Color.white);
+            if(i == 0) CoImg(root, MapSprite("aw_tabs"), 40f, TabY, 1000f, 96f, Color.white);
             float tw = (1000f - 18f - 18f) / 3f, tx = 40f + 9f + i * (tw + 9f);
-            if(sel) CoImg(root, MapSprite("aw_tab_on"), tx, 309f, tw, 78f, Color.white);
-            CoTx(root, tabs[i], tx + tw / 2f, 348f, 36f, sel ? Hex("#3a2400") : Hex("#cfd8ff"), 0, false);
-            CoHit(root, tx, 309f, tw, 78f, () => { coTab = ii; coKey = null; coNext = 0f; });
+            if(sel) CoImg(root, MapSprite("aw_tab_on"), tx, TabY + 9f, tw, 78f, Color.white);
+            CoTx(root, tabs[i], tx + tw / 2f, TabY + 48f, 36f, sel ? Hex("#3a2400") : Hex("#cfd8ff"), 0, false);
+            CoHit(root, tx, TabY + 9f, tw, 78f, () => { coTab = ii; coKey = null; coNext = 0f; });
         }
 
         // 칸 목록 (스크롤): 4열, 칸 폭 228 (원래 316 × 0.72), 줄 높이 360
         var list = all.Where(c => coTab == 0 || (coTab == 1 ? c._typeofEnemy == CollectionData.typeofEnemy.normal : c._typeofEnemy == CollectionData.typeofEnemy.boss)).ToList();
         // 끝이 딱 잘려 보여서 (2026-11-28 사용자) 위아래 30 을 부드럽게 흐려요.
-        //  보는 칸은 탭 바(300~396) 바로 아래 402 부터 (위로 넓혔더니 스크롤할 때 카드가 탭 바를 덮었어요) → 첫 줄은 흐림 폭만큼 내려 놓아요
+        //  보는 칸은 탭 바(432~528) 바로 아래부터 (위로 넓혔더니 스크롤할 때 카드가 탭 바를 덮었어요) → 첫 줄은 흐림 폭만큼 내려 놓아요
         const float fade = 30f;
-        float viewTop = 420f, viewBottom = CoH - CoBot - 24f - T - 20f;   // 402 → 420 (2026-11-28 사용자: 탭 버튼에 닿을락말락 → 조금 더 내려요)
+        float viewTop = 552f, viewBottom = CoH - CoBot - 24f - T - 20f;   // 탭 아래 +24 (2026-11-28 사용자: 탭 버튼에 닿을락말락 → 조금 더 내려요) · 수집 판 B 로 132 내려옴 (2026-11-29)
         var view = CoRect(root, 0f, viewTop, 1080f, viewBottom - viewTop);
         view.gameObject.AddComponent<RectMask2D>().softness = new Vector2Int(0, Mathf.RoundToInt(fade));
         view.gameObject.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.001f);

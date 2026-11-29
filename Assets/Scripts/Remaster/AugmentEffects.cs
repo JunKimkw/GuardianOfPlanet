@@ -747,7 +747,7 @@ public partial class AugmentManager
             }
         }
 
-        // 네메시스의 역병
+        // 아레스의 역병 (예전 네메시스)
         if(L("nemesis") > 0) TickNemesis(dt);
     }
 
@@ -768,7 +768,7 @@ public partial class AugmentManager
                     }
                 } finally { effectDepth = prev; }
                 RemasterFx.Shockwave(ShipPos);
-                ui.Toast("네메시스의 역병!", AugmentDefs.TagColor(AugTag.Plague), true);
+                ui.Toast("아레스의 역병!", AugmentDefs.TagColor(AugTag.Plague), true);
             }
             return;
         }

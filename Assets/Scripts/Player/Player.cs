@@ -117,7 +117,9 @@ public class Player : MonoBehaviour, IDataPersistence
 
 
         // 전투력은 영구 성장 기준 (원정 증강의 일시 보너스는 제외)
-        TotalDamagePower = (long)((BaseAttack_Damage * 5 * EquipBalance.DamageMul) + (FinalAttack_SpeedPercent * 20) + (FinalAttack_Bullet_SpeedPercent * 10) + (FinalStunPower * 15) + (FinalCriticalChance * 15) + (FinalCriticalDamage * 50) + (WeaponManager.instance.getTotalWeaponLevel() * 10));
+        //  power_formula 1 = 새 식 (2026-11-29, ComputePower) · 0 = 예전 식 (사실상 공격력 × 5)
+        if(Tuning.Get("power_formula", 1f) > 0f) TotalDamagePower = ComputePower();
+        else TotalDamagePower = (long)((BaseAttack_Damage * 5 * EquipBalance.DamageMul) + (FinalAttack_SpeedPercent * 20) + (FinalAttack_Bullet_SpeedPercent * 10) + (FinalStunPower * 15) + (FinalCriticalChance * 15) + (FinalCriticalDamage * 50) + (WeaponManager.instance.getTotalWeaponLevel() * 10));
 
         // 리더보드 전송은 값이 바뀌었을 때만, 최소 30초 간격으로 (요청 폭주 방지)
         if(TotalDamagePower != lastSentDamagePower && Time.unscaledTime >= nextLeaderboardSendTime) {
@@ -232,6 +234,35 @@ public class Player : MonoBehaviour, IDataPersistence
                 return instance.FinalExtraGold;
         }
         return 0;
+    }
+
+    // 전투력 = 영구 성장만으로 낼 수 있는 1초 피해 추정 (2026-11-29 사용자 "전투력 계산방식을 바꿔 줘")
+    //  예전 식은 사실상 공격력 × 5 라 별의 가호 · 무기 강화 · 개조 · 치명 · 공속이 거의 안 들어갔어요
+    //  - 공격 A = 증강 없는 공격력 × 별의 가호 (환생 나무, 영구)
+    //  - 무기마다 1발 = (A + 기본 × 패시브 배율) × 무기 비율 × 장비 공격력% × 심연 정복 × 개조 피해 (WeaponBase.HitDamage 에서 원정 증강만 뺀 것)
+    //    → 1초에 1발로 봐요 (무기 비율이 무기 사이 1초 피해를 맞춰 놨어요. 기본총은 장전 1초)
+    //  - 기본총 + 가진 보조 무기 중 센 2개 (원정 보조 칸 2개) · 공속 ÷ (1 − 공속) · 치명 × (1 + 확률 × (1 + 치명 피해))
+    //  - 던전 필요 값(RequiredDPS)도 1초 피해 기준이라 그대로 비교해요. 전체 크기는 power_scale
+    long ComputePower()
+    {
+        var wm = WeaponManager.instance;
+        if(wm == null) return 0;
+        double star = AugmentManager.Instance != null ? AugmentManager.Instance.StarPowerMultiplier : 1.0;
+        double a = BaseAttack_Damage * star, eq = EquipBalance.DamageMul;
+        double main = 0, s1 = 0, s2 = 0;
+        foreach(var w in wm.Weapons) {
+            if(w == null) continue;
+            bool isMain = w is MainWeapon;
+            if(!isMain && w.UpgradeLevel <= 0) continue;   // 안 가진 무기
+            double hit = (a + (double)w.BaseDamage * w.DamageMultiplier) * WeaponBase.Ratio(w.Side) * eq
+                       * AugmentManager.AbyssWeaponMul(w.Side) * (1.0 + WeaponJob.Level(w.JobType) * WeaponJob.DamagePer);
+            if(isMain) main = hit;
+            else if(hit > s1) { s2 = s1; s1 = hit; }
+            else if(hit > s2) s2 = hit;
+        }
+        double asp = 1.0 / (1.0 - Mathf.Clamp(FinalAttack_SpeedPercent, 0f, 0.75f));
+        double crit = 1.0 + Mathf.Clamp01(FinalCriticalChance / 100f) * (1.0 + FinalCriticalDamage);
+        return WeaponBase.ClampDamage((main + s1 + s2) * asp * crit * Tuning.Get("power_scale", 1f));
     }
 
     void calculateValues()

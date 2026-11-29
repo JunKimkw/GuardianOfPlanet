@@ -619,6 +619,64 @@ public partial class AugmentManager
 #endif
     }
 
+    // 테스트실 (2026-11-30 사용자 "몬스터 없이 배경·몬스터·우주선·총알 확인할 수 있는 테스트실"): 그 행성의 적 4종을 실제 크기로 멈춰 세워요 (안 죽어요)
+    public void DebugArenaPlanetMobs(int planet)
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        DebugArenaStart(0);
+        if(!DebugArena) return;
+        DebugArenaInvincible = true;
+        var stage = InfiniteStage.Instance;
+        var em = EnemyManager.Instance;
+        var cam = GameManager.instance.mainCamera;
+        Vector3 c = cam.transform.position; c.z = 0f;
+        float h = cam.orthographicSize;
+        for(int i = 0; i < ExpeditionZones.EnemiesPerZone; i++) {
+            int idx = Mathf.Clamp(planet * ExpeditionZones.EnemiesPerZone + i, 0, stage.enemyPrefab.Length - 1);
+            em.createInfiniteEnemy(stage.enemyPrefab[idx], stage.EnemyScale);
+            var e = em.enemyData[em.enemyData.Count - 1];
+            e.transform.position = c + new Vector3((i - 1.5f) * 1.7f, h * 0.45f, 0f);
+            e.Armor = 0;
+            e.EnemyHealth = e.CurrentHealth = 1e12;
+            e.DebugFrozen = true;
+            arenaHome[e] = e.transform.position;
+        }
+        ui.Toast($"[개발] 테스트실: {ExpeditionZones.PlanetName(planet)} 적 4종 (멈춤 · 무적)", Color.white);
+#endif
+    }
+
+    // 테스트실 '적 왕복' (2026-11-30 사용자 "적 앞뒤로 움직이는 기능"): 멈춘 연습장 적이 우주선 쪽으로 다가왔다 물러나요 (걷기 모션 보기)
+    public static bool DebugPatrol;
+    public void DebugArenaPatrolTick()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if(!DebugPatrol || !DebugArena) return;
+        var wm = WeaponManager.instance;
+        Vector3 ship = wm != null && wm.mainWeapon != null ? wm.mainWeapon.transform.position : Vector3.zero;
+        foreach(var kv in arenaHome) {
+            var e = kv.Key;
+            if(e == null || !e.gameObject.activeInHierarchy || e._state == Enemy.EnemyState.dead) continue;
+            Vector3 home = kv.Value, dir = ship - home; dir.z = 0f;
+            if(dir.sqrMagnitude < 0.01f) continue;
+            dir.Normalize();
+            float s = Mathf.Sin(Time.time * Tuning.Get("test_patrol_speed", 1.2f) + home.x * 1.7f + home.y);
+            e.transform.position = home + dir * s * Tuning.Get("test_patrol_dist", 1.2f);
+        }
+#endif
+    }
+
+    // 테스트실 '적 처치' (2026-11-30 사용자 "죽는 것도"): 무적을 끄고 남은 적 체력을 1로 → 다음 탄에 죽어요 (죽는 모션 보기)
+    public void DebugArenaKillAll()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        DebugArenaInvincible = false;
+        var em = EnemyManager.Instance;
+        if(em == null) return;
+        foreach(var e in em.enemyData) if(e != null && e._state != Enemy.EnemyState.dead) e.CurrentHealth = 1;
+        ui.Toast("[개발] 적 체력 1 — 다음 탄에 죽어요", Color.white);
+#endif
+    }
+
     // 연습장 보스만 (2026-11-25): 작은 적 없이 멈춘 보스 1마리 (보스가 죽으면 다시 안 나와요, 또 누르면 새 보스)
     public void DebugArenaBossOnly()
     {

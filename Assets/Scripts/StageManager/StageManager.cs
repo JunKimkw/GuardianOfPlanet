@@ -230,6 +230,7 @@ public class StageManager : MonoBehaviour
                 planets[i].StagesOfThisPlanet[j].stonePriceAmount *= 2;
             }
         }
+        PlanetNames.Apply(planets);   // 그리스·로마 신화 행성 이름 (PlanetNames.cs, 2026-11-30)
     }
 
     void Start()

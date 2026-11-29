@@ -421,7 +421,7 @@ public static class AugmentDefs
         A("deathmark", "죽음의 표식", AugTag.Curse, G, L => $"처치 {DeathmarkEvery(L)}마리마다 적 하나 즉사\n(보스는 최대 체력의 10%)"),
         A("tartarus", "타르타로스의 문", AugTag.Curse, R, L => $"실드가 1칸만 남으면\n모든 누적 효과 ×{TartarusMult(L):0.##}"),
 
-        // ---- 증식 (아스테리아)
+        // ---- 증식 (닉스)
         A("multishot", "다중 사격", AugTag.Split, S, L => $"모든 총이 {P(MultiShotChance(L))} 확률로 1발 추가 발사"),
         A("bigshot", "큰 탄", AugTag.Split, S, L => $"탄 크기 +{P(BigShotSize(L))}"),
         A("twin", "쌍둥이탄", AugTag.Split, S, L => $"{P(TwinChance(L))} 확률로 탄 1발 추가 발사\n(다중 사격과 별도 판정)"),
@@ -429,7 +429,7 @@ public static class AugmentDefs
         A("stardustshot", "별의 먼지탄", AugTag.Split, G, L => $"누적: 처치 100마다 탄 크기 +{P(StardustShotPer100(L))}"),
         A("split", "분열", AugTag.Split, G, L => $"적중 시 {P(SplitChance(L))} 확률로\n주변 적 2마리에게 파편"),
         A("refract", "굴절", AugTag.Split, G, L => $"레이저가 적을 맞히면 {P(RefractChance(L))} 확률로\n옆 적 2마리에게 굴절 (피해 50%)"),
-        A("starswarm", "아스테리아의 별무리", AugTag.Split, R, L => $"파편이 다시 분열\n(최대 {StarswarmGenerations(L)}세대)"),
+        A("starswarm", "닉스의 별무리", AugTag.Split, R, L => $"파편이 다시 분열\n(최대 {StarswarmGenerations(L)}세대)"),
 
         // ---- 치명 (아르테미스)
         A("aim", "정조준", AugTag.Crit, S, L => $"치명타 확률 +{AimChance(L):0.#}%p"),
@@ -441,7 +441,7 @@ public static class AugmentDefs
         A("revenge", "복수", AugTag.Crit, G, L => $"실드를 잃으면 {RevengeSeconds(L):0.#}초 동안\n치명타 확률 100%"),
         A("moonhunt", "달의 사냥", AugTag.Crit, R, L => $"누적: 치명타 {MoonhuntEvery(L):N0}번마다\n화면 전체에 치명타 3배 피해"),
 
-        // ---- 전염 (네메시스)
+        // ---- 전염 (아레스)
         A("infect", "감염탄", AugTag.Plague, S, L => $"모든 탄에 {InfectSeconds(L):0.#}초 독 부여\n(0.5초마다 중첩 1당 공격력의 {P(PoisonTickBase(L))})"),
         A("venom", "맹독", AugTag.Plague, S, L => $"독 피해 +{P(VenomBonus(L))}\n(독 비행기 독 지대 포함)"),
         A("cloud", "독구름 확장", AugTag.Plague, S, L => $"독 지대 크기 +{P(CloudSize(L))}"),
@@ -449,7 +449,7 @@ public static class AugmentDefs
         A("contagion", "전염", AugTag.Plague, G, L => $"독에 걸린 적이 죽으면\n주변 {ContagionTargets(L)}마리에게 독 전염", 3),
         A("mutate", "변이", AugTag.Plague, G, L => $"누적: 독이 옮을 때마다 독 피해 +{MutatePer(L) * 100:0.##}%\n(최대 +{P(MutateCap)})"),
         A("toxburst", "독 폭발", AugTag.Plague, G, L => $"독이 {ToxburstStacks(L)}중첩 쌓이면 터지며\n주변 적에게 피해와 독"),
-        A("nemesis", "네메시스의 역병", AugTag.Plague, R, L => $"화면의 일반 적(5마리 이상)이 모두 독에 걸리면\n3초 뒤 한꺼번에 소멸 · 15초에 한 번\n(보스는 최대 체력의 {P(NemesisBoss(L))})"),
+        A("nemesis", "아레스의 역병", AugTag.Plague, R, L => $"화면의 일반 적(5마리 이상)이 모두 독에 걸리면\n3초 뒤 한꺼번에 소멸 · 15초에 한 번\n(보스는 최대 체력의 {P(NemesisBoss(L))})"),
 
         // ---- 번개 (제우스)
         A("static", "정전기탄", AugTag.Thunder, S, L => $"적중 시 {P(StaticChance(L))} 확률로\n번개가 옆 적에게 2번 튐 (공격력의 50%)"),
@@ -491,7 +491,7 @@ public static class AugmentDefs
         A("oath", "수호의 맹세", AugTag.Guard, G, L => $"누적: 실드를 잃지 않고 넘긴 스테이지마다\n피해 +{OathPer(L) * 100:0.##}% (최대 +{P(OathCap)})"),
         A("barrier", "아테나의 방벽", AugTag.Guard, R, L => $"실드가 0이 되면 1칸으로 버티고\n화면의 일반 적을 정리 (원정마다 {L}번)"),
 
-        // ---- 보물 (픽시)
+        // ---- 보물 (아프로디테)
         A("extraarms", "추가 무장", AugTag.Treasure, G, L => "이번 원정에 무기 칸 +1\n(가진 무기 중 하나를 골라 장착)", 1),
         A("collector", "별의 먼지 수집가", AugTag.Treasure, G, L => $"이번 원정 환생 보상 +{P(CollectorBonus(L))}"),
         A("rerollbag", "리롤 주머니", AugTag.Treasure, S, L => "이번 원정 리롤 +3회"),
@@ -769,15 +769,15 @@ public static class AugmentDefs
         switch(t) {
             case AugTag.Chain: return "헤파이스토스";
             case AugTag.Curse: return "타르타로스";
-            case AugTag.Split: return "아스테리아";
+            case AugTag.Split: return "닉스";   // 2026-11-30 행성 이름을 신화 신으로 바꾸며 (예전 아스테리아)
             case AugTag.Crit: return "아르테미스";
-            case AugTag.Plague: return "네메시스";
+            case AugTag.Plague: return "아레스";   // (예전 네메시스)
             case AugTag.Thunder: return "제우스";
             case AugTag.Frost: return "보레아스";
             case AugTag.Gravity: return "크로노스";
             case AugTag.Guard: return "아테나";
             case AugTag.Weapon: return "무기";
-            default: return "픽시";
+            default: return "아프로디테";   // 보물 (예전 픽시)
         }
     }
 

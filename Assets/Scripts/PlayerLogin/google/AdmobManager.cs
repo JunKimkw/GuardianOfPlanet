@@ -221,9 +221,10 @@ public class AdmobManager : MonoBehaviour
         ShowRewarded(() => AttendanceCheck.Instance.playerRewardAds(), true);
     }
 
+    // 업적 보상 2배 (2026-11-29: 예전엔 null 이라 광고만 보고 아무것도 안 받았어요)
     public void showRewardedAdAchievement()
     {
-        ShowRewarded(null, true);
+        ShowRewarded(() => { if(AchievementManager.instance != null) AchievementManager.instance.RewardAgainByAd(); }, true);
     }
 
     public void RewardedAdEvents(RewardedAd ad)

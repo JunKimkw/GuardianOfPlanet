@@ -254,7 +254,7 @@ public partial class RemasterUI
                 // 우주선은 뺐어요 (2026-11-28 사용자 "우주선은 없애 줘"). dungeon_ship 1 이면 다시
                 if(Tuning.Get("dungeon_ship", 0f) > 0f) {
                     var ship = PxAt("Ship", node, side * (-size / 2f - 50f + 22f), -size / 2f + 6f + 22f, 44f, 44f);
-                    var si = ship.gameObject.AddComponent<Image>(); si.sprite = Skin("Ship_LVL_1"); si.preserveAspect = true; si.raycastTarget = false;
+                    var si = ship.gameObject.AddComponent<Image>(); si.sprite = Skin($"ship_icon_{PixelShip.LiveStage}");   /* 새 픽셀 우주선 (2026-11-30) */ si.preserveAspect = true; si.raycastTarget = false;
                     ship.localRotation = Quaternion.Euler(0, 0, 28f * side);
                 }
                 float chipW = 1.5f + 9f + MeasureG("추천", 13f) + 9f + 1.5f;

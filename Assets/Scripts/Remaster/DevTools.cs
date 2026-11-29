@@ -5,7 +5,7 @@ using UnityEngine;
 
 // 개발용 도구 (에디터 / 개발 빌드 전용, 2026-11-19)
 // - 무기별 실제 DPS 기록 (테스트 창 "DPS 기록" 버튼): 정해진 간격마다 콘솔과 Tuning/dps_log.txt 에 표를 남겨요
-// - 스크린샷 (F12): 작업 폴더 previews/ 에 저장해요 (Claude 가 그림을 직접 볼 수 있게)
+// - 스크린샷 (F12): 작업 폴더 previews/shots/ 에 저장해요 (Claude 가 그림을 직접 볼 수 있게)
 public static class DevTools
 {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -215,11 +215,20 @@ public static class DevTools
     // ---- 스크린샷 (F12)
     const string WorkFolderPreviews = @"C:\Users\kimjy\OneDrive\デスクトップ\unity_games_code\GuardianOfPlanet\previews";
 
-    // Claude 가 tuning.txt 의 shot_request 숫자를 올리면 찍어요 → previews/shot_req_<번호>.png (+ 같은 이름 .txt 에 화면 크기 · 안전 영역)
+    // 찍은 화면은 previews/shots/ 에 모아요 (2026-11-29 사용자: previews 파일 정리 — 비교 그림은 compare/, 원래 창 그림은 orig/)
+    static string ShotDir()
+    {
+        if(!Directory.Exists(WorkFolderPreviews)) return Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+        string dir = Path.Combine(WorkFolderPreviews, "shots");
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    // Claude 가 tuning.txt 의 shot_request 숫자를 올리면 찍어요 → previews/shots/shot_req_<번호>.png (+ 같은 이름 .txt 에 화면 크기 · 안전 영역)
     //  (2026-11-28 사용자 "미리보기와 게임을 100% 똑같이" → Claude 가 플레이 화면을 직접 찍어 미리보기와 비교해요)
     public static string ScreenshotNamed(string name)
     {
-        string dir = Directory.Exists(WorkFolderPreviews) ? WorkFolderPreviews : Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+        string dir = ShotDir();
         string path = Path.Combine(dir, name + ".png");
         if(File.Exists(path)) File.Delete(path);
         ScreenCapture.CaptureScreenshot(path);
@@ -231,7 +240,7 @@ public static class DevTools
 
     public static string Screenshot()
     {
-        string dir = Directory.Exists(WorkFolderPreviews) ? WorkFolderPreviews : Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+        string dir = ShotDir();
         string path = Path.Combine(dir, $"shot_{System.DateTime.Now:MMdd_HHmmss}.png");
         ScreenCapture.CaptureScreenshot(path);
         Debug.Log("[스크린샷] " + path);
