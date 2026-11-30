@@ -131,7 +131,7 @@ public partial class RemasterUI
         if(sp.StartsWith("shield")) return "장신구 뽑기";
         if(sp.StartsWith("book")) return "고서 뽑기";
         if(n.Contains("Diamond")) return "다이아";
-        if(n.Contains("AutoAttack")) return "자동 사냥";
+        if(n.Contains("AutoAttack")) return "2.5배 가속";   // 2026-11-30 현금 상품 자동 사냥 → 2.5배 가속 (IAPManager)
         if(n.Contains("Stone") && !n.Contains("Gacha")) return "강화석";
         if(n.Contains("Gold")) return "골드";
         if(n.Contains("Gacha")) {
@@ -167,7 +167,8 @@ public partial class RemasterUI
             var tagT = t.Find("Image");
             string tag = tagT != null && tagT.gameObject.activeSelf ? SpClean(tagT.GetComponentInChildren<TMP_Text>(true)?.text) : "";
             Color bg = bgi != null ? bgi.color : Hex("#2c3570"); bg.a = 1f;
-            info.rows.Add((icon != null ? icon.sprite : null, bg, SpTileName(t, tag), SpAmount(amt)));
+            Sprite isp = t.name.Contains("AutoAttack") ? Skin("Icon_Timer") : icon != null ? icon.sprite : null;   // 가속 = 스톱워치
+            info.rows.Add((isp, bg, SpTileName(t, tag), SpAmount(amt)));
         }
         return info;
     }

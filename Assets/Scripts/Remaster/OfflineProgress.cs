@@ -101,7 +101,12 @@ public class OfflineProgress : MonoBehaviour
         // 행성 버프 '오프라인 보상' (2026-11-25)
         double ob = 1.0 + PlanetBuffManager.OfflineBonus;
         result.gold = (long)Math.Min(long.MaxValue / 2, result.gold * ob);
-        result.exp = (long)Math.Min(long.MaxValue / 2, result.exp * ob);
+        result.exp = (long)Math.Min(long.MaxValue / 2, result.exp * ob * PlanetBuffManager.OfflineExpMul);   // + 행성 버프 트리 '쉬는 동안 경험치' (2026-11-30)
+        // 행성 버프 트리 '쉬는 동안 강화석' · '돌아오면 선물' (2026-11-30)
+        int offStones = PlanetBuffManager.OfflineStones(away / 3600.0);
+        if(offStones > 0 && UpgradeStoneManager.instance != null) UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Normal, offStones);
+        int gift = away >= 8 * 3600.0 ? PlanetBuffManager.ReturnGift() : 0;
+        if(gift > 0 && GachaManager.Instance != null) GachaManager.Instance.NormalGachaTicket += gift;
         GameManager.Enemy_Dead_Money_UP(result.gold);
         Player.instance.PlayerEXPUP(result.exp);
         AugmentManager.Instance.AddOfflineKills(result.kills, result.bosses);
@@ -114,7 +119,7 @@ public class OfflineProgress : MonoBehaviour
 
         // 토스트는 두 줄까지라 나눠서 보여 줘요
         var ui = AugmentManager.Instance.UI;
-        ui.Toast($"자리를 비운 동안 {from} → {to}스테이지!\n골드 +{GameManager.MoneyString(result.gold)} · 경험치 +{GameManager.MoneyString(result.exp)}",
+        ui.Toast($"자리를 비운 동안 {from} → {to}스테이지!\n골드 +{GameManager.MoneyString(result.gold)} · 경험치 +{GameManager.MoneyString(result.exp)}{(offStones > 0 ? $" · 강화석 +{offStones}" : "")}{(gift > 0 ? $" · 뽑기권 +{gift}" : "")}",
             new Color(1f, 0.85f, 0.4f), true);
         string reason = StopReason(result);
         if(reason.Length > 0) ui.Toast(reason, new Color(0.8f, 0.85f, 1f));

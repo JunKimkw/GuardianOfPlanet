@@ -32,6 +32,7 @@ public partial class RemasterUI
     }
 
     // RemasterUI.Update 에서
+    float wjSeenT;
     void UpdateWeaponJob()
     {
         if(traitsTab == null) {
@@ -49,6 +50,8 @@ public partial class RemasterUI
         if(traitButton != null && traitButton.activeSelf) traitButton.SetActive(false);   // 특성은 전직으로 바뀌어서 두 방식 모두 숨겨요
         UpdateOldUpgradeJob();   // 원래 강화 창에 전직 줄 (WeaponJobOldUI.cs)
         GameObject tab = traitsTab.activeInHierarchy ? traitsTab : upgradeTab != null && upgradeTab.activeInHierarchy ? upgradeTab : null;
+        // 강화 창이 열려 있으면 지금 골드 · 광석을 '본 값'으로 (아래 메뉴 강화 점이 늘었을 때만 뜨게, WeaponManager.checkExclamationMark)
+        if(tab != null) { wjSeenT -= Time.unscaledDeltaTime; if(wjSeenT <= 0f) { wjSeenT = 0.5f; WeaponManager.UpgradeSeen(); } }
         bool open = on && tab != null;
         if(open && !wjWasOpen) OpenWeaponWindow(tab);
         if(!open && wjWasOpen) HideWeaponWindow();

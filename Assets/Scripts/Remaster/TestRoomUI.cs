@@ -45,9 +45,11 @@ public partial class RemasterUI
         Label(p, "적", new Vector2(900, 44), new Vector2(0, -50), 30, Color.white, TMPro.FontStyles.Bold);
         var b = new Vector2(210, 80);
         Btn(p, "적 없음", b, new Vector2(-345, -125), BGreen, () => { mgr.DebugArenaStart(0); refresh(); }, 28);
-        Btn(p, "이 행성\n적 4종", b, new Vector2(-115, -125), BGreen, () => { mgr.DebugArenaPlanetMobs(cur); refresh(); }, 24);
+        Btn(p, "이 행성\n적 전부", b, new Vector2(-115, -125), BGreen, () => { mgr.DebugArenaPlanetMobs(cur); refresh(); }, 24);
         Btn(p, "적 20\n(무적)", b, new Vector2(115, -125), BGreen, () => { mgr.DebugArenaStart(20); AugmentManager.DebugArenaInvincible = true; refresh(); }, 24);
-        Btn(p, "보스\n추가", b, new Vector2(345, -125), BRed, () => mgr.DebugArenaBoss(), 24);
+        // 보스: 고른 행성의 중간 · 관문 보스 (2026-11-30 사용자: 예전 '보스 추가' 는 원정 단계 보스가 나왔어요)
+        Btn(p, "중간\n보스", new Vector2(100, 80), new Vector2(290, -125), BRed, () => mgr.DebugArenaBoss(0), 22);
+        Btn(p, "관문\n보스", new Vector2(100, 80), new Vector2(400, -125), BRed, () => mgr.DebugArenaBoss(1), 22);
         // 적 왕복 (걷기 모션 보기) · 적 처치 (죽는 모션 보기) — 2026-11-30 사용자 요청
         Btn(p, AugmentManager.DebugPatrol ? "적 왕복\n켜짐" : "적 왕복\n꺼짐", new Vector2(440, 76), new Vector2(-230, -210), AugmentManager.DebugPatrol ? BGreen : BGray,
             () => { AugmentManager.DebugPatrol = !AugmentManager.DebugPatrol; refresh(); }, 24);

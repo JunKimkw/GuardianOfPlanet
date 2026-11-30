@@ -87,7 +87,7 @@ public class GateBossAbilities : MonoBehaviour
                 // 3초 동안 받는 피해 80% 감소
                 enemy.DamageTakenMul = 0.2f;
                 effectLeft = 3f;
-                Notify("보호막!");
+                if(!RemasterUI.BossHpBarOn) Notify("보호막!");   // 2026-11-30 보스 체력 L: 막대가 하늘색 + 방패로 보여 줘서 토스트는 안 띄워요
                 break;
         }
     }

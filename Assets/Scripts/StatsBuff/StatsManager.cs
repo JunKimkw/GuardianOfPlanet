@@ -37,9 +37,11 @@ public class StatsManager : MonoBehaviour, IDataPersistence
     public void checkExclamationMark()
     {
         ExclamationMark.SetActive(false);
+        // 2026-11-30 빨간 점 점검: 최대 레벨 스탯이 있으면 범위를 넘어 1초마다 예외가 났어요 → NextCost 로 (최대 = -1 은 건너뜀)
         for(int i = 0; i < statsDatas.Count; i ++)
         {
-            if(statPoint >= requiredStats_per_level[statsDatas[i]._statsLevel])
+            int lv = statsDatas[i]._statsLevel;
+            if(lv >= 0 && lv < requiredStats_per_level.Length && statPoint >= requiredStats_per_level[lv])
                 ExclamationMark.SetActive(true);
         }
     }

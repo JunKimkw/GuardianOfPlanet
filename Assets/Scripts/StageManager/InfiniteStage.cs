@@ -121,10 +121,11 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
 
     // 개발용 (테스트 창 "보스 소환"): 지금 스테이지의 보스를 하나 더 불러요. 체력은 스테이지를 다 잡았을 때 나오는 보스와 같아요.
     // 테스트 모드가 꺼져 있으면 이 보스를 잡을 때 다음 스테이지로 넘어가요
-    public bool DebugSpawnBoss()
+    // index >= 0 = 그 보스 프리팹 (테스트실에서 고른 행성의 중간 · 관문 보스, 2026-11-30 사용자 "테스트에서 설정한 맵 누르고 보스 소환해도 원정 단계 보스가 나와")
+    public bool DebugSpawnBoss(int index = -1)
     {
         if(!InBattle || bossPrefab == null || bossPrefab.Length == 0) return false;
-        var prefab = bossPrefab[Mathf.Clamp(CurrentBossIndex, 0, bossPrefab.Length - 1)];
+        var prefab = bossPrefab[Mathf.Clamp(index >= 0 ? index : CurrentBossIndex, 0, bossPrefab.Length - 1)];
         EnemyManager.Instance.CreateInfiniteBoss(prefab, setEnemyNumber() * 0.005f);
         return true;
     }
@@ -177,8 +178,13 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
     }
 
 
+    static long stageGold;   // 이 스테이지에서 번 골드 (행성 버프 트리 '스테이지 보너스')
     public static void EnemyDeadNormal(int exp, long gold)
     {
+        // 행성 버프 트리 바깥 고리 (2026-11-30): 행운의 골드 · 행운의 경험치 (두 배 확률)
+        if(PlanetBuffManager.Lucky("gold2x", 0.05f)) gold *= 2;
+        if(PlanetBuffManager.Lucky("exp2x", 0.05f)) exp = (int)System.Math.Min(int.MaxValue, exp * 2L);
+        stageGold += gold;
         GameManager.Enemy_Dead_Player_EXP_UP(exp);
         GameManager.Enemy_Dead_Money_UP(gold);
         Instance.KilledEnemy++;
@@ -191,6 +197,18 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         if(ExpeditionZones.IsGate(Instance.CurrentStage) && AugmentManager.Instance != null)
             AugmentManager.Instance.OnGateCleared(Instance.CurrentStage);
         Instance.WarningObject.gameObject.SetActive(false);
+        // 행성 버프 트리 (2026-11-30): 보스 골드 · 관문 골드 · 보스 경험치 · 보스 먼지 · 관문 먼지
+        bool gate = ExpeditionZones.IsGate(Instance.CurrentStage);
+        gold = (long)System.Math.Min(long.MaxValue / 2, gold * (double)PlanetBuffManager.BossGoldMul * (gate ? PlanetBuffManager.GateGoldMul : 1f));
+        exp = (int)System.Math.Min(int.MaxValue, exp * (double)PlanetBuffManager.BossExpMul);
+        if(PlanetBuffManager.Lucky("gold2x", 0.05f)) gold *= 2;
+        if(PlanetBuffManager.Lucky("exp2x", 0.05f)) exp = (int)System.Math.Min(int.MaxValue, exp * 2L);
+        gold += (long)(stageGold * (double)PlanetBuffManager.StageBonusPct);   // 스테이지 보너스
+        stageGold = 0;
+        int bs = PlanetBuffManager.BossStones();   // 보스 강화석
+        if(bs > 0 && UpgradeStoneManager.instance != null) UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Normal, bs);
+        int dust = PlanetBuffManager.BossDust() + (gate ? PlanetBuffManager.GateDust() : 0);
+        if(dust > 0 && AugmentManager.Instance != null) AugmentManager.Instance.AddStardust(dust);
         GameManager.Enemy_Dead_Player_EXP_UP(exp);
         GameManager.Enemy_Dead_Money_UP(gold);
         Instance.CurrentStage++;
@@ -200,11 +218,18 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
     // 실드 감소 (증강: 아이기스·무적이 막고, 방벽이 버티고, 반격·복수 등이 터져요)
     void LoseShield(int amount)
     {
+        // 맞은 직후 짧은 무적 (2026-11-30 사용자 "연속으로 다 닳아서 죽어 — 시간을 벌게" · HitGuard.cs): 그동안 닿은 적은 실드를 안 깎아요
+        if(HitGuard.Invulnerable) return;
         var aug = AugmentManager.Instance;
+        int asked = amount;
         if(aug != null) amount = aug.FilterShieldLoss(amount);
-        if(amount <= 0) return;
+        // 아이기스 · 무적 등 증강이 막았어도 똑같이 충격파 + 짧은 무적 (2026-11-30 사용자 "아이기스가 막았어요 — 실드도 똑같이")
+        if(amount <= 0) { if(asked > 0) HitGuard.Trigger(); return; }
+        int before = playerHealth;
         playerHealth -= amount;
         if(playerHealth <= 0 && aug != null && aug.TrySurviveLethal()) playerHealth = 1;
+        RemasterUI.OnLifeLost(before, playerHealth, Mathf.Max(StartingShield(), before));   //리마스터: 맞았을 때만 HP 막대 (HitHpBarUI.cs)
+        if(playerHealth > 0 && playerHealth < before) HitGuard.Trigger();   // 충격파 (가까운 적 밀고 멈춤) + 짧은 무적
         if(aug != null) aug.OnShieldLost(amount);
     }
 

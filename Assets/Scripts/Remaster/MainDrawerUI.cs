@@ -46,6 +46,7 @@ public partial class RemasterUI
             if(mdSpeedOrig != null) mdSpeedCg = Cg(mdSpeedOrig.gameObject);
         }
         if(mdMiddle == null || mdNav == null) return;
+        MdNavDots();
         if(!mdTutLooked) { mdTutLooked = true; mdTut = FindAnyObjectByType<TutorialManager>(FindObjectsInactive.Include); }
         bool tutorial = mdTut != null && ((mdTut.Tutorial1 != null && mdTut.Tutorial1.activeInHierarchy) || (mdTut.Tutorial2 != null && mdTut.Tutorial2.activeInHierarchy));
         bool on = Tuning.Get("main_drawer", 1f) > 0f && !tutorial;
@@ -63,6 +64,7 @@ public partial class RemasterUI
         }
         var pillRoot = mdBase.Find("Pills");
         if(pillRoot != null && pillRoot.gameObject.activeSelf != pills) pillRoot.gameObject.SetActive(pills);
+        SpdUpdate(pills);
         if(pills) {
             bool auto = WeaponManager.instance != null && WeaponManager.instance.shootType == WeaponManager.ShootType.AutoShoot;
             var sp = MapSprite(auto ? "md_auto_on" : "md_auto_off");
@@ -119,9 +121,9 @@ public partial class RemasterUI
         mdAutoImg = Plate(pills, "md_auto_off", 10f, 616f, 54f, 30f, 4f);
         PxText(pills, "자동", 37f, 631f, 12f, Color.white, 2f, Navy);
         MdHit(pills, 10f, 616f, 54f, 30f, () => { if(mdAutoOrig != null) mdAutoOrig.onClick.Invoke(); });
-        Plate(pills, "md_speed", 70f, 616f, 38f, 30f, 4f);
+        mdSpeedImg = Plate(pills, "md_speed", 70f, 616f, 38f, 30f, 4f);   // 색은 지금 속도 (SpeedPickUI.SpdUpdate)
         mdSpeedTx = PxText(pills, "x1", 89f, 631f, 12f, Color.white, 2f, Navy);
-        MdHit(pills, 70f, 616f, 38f, 30f, () => { if(mdSpeedOrig != null) mdSpeedOrig.onClick.Invoke(); });
+        MdHit(pills, 70f, 616f, 38f, 30f, SpdToggle);   // 2026-11-30 사용자 "B 좋다": 누르면 가속 고르는 판 (SpeedPickUI.cs) — 예전엔 원래 버튼(차례로 바뀜)
         pills.gameObject.SetActive(false);
         mdPillsShown = false;
 
@@ -179,7 +181,8 @@ public partial class RemasterUI
         if(img.sprite == null) img.color = Color.clear;
         return img;
     }
-    bool MdAlert(string btn) { if(btn == "@menu" && mtTopbar != null) return MnAnyAlert();   // 메뉴 점 = 메뉴 안에 남은 칸만 (업적을 뺀 뒤, 2026-11-28)
+    bool MdAlert(string btn) { if(btn == "@menu" && mtTopbar != null) return MnAnyAlert();
+        if(btn == "Ranking") return PlayerPrefs.GetInt(RankDotKey, 0) == 1;   // 2026-11-30 빨간 점 점검: 씬의 랭킹 버튼엔 알림 오브젝트가 없어서 항상 꺼져 있었어요 → 랭킹 창이 기억한 등급 보상   // 메뉴 점 = 메뉴 안에 남은 칸만 (업적을 뺀 뒤, 2026-11-28)
         var t = btn == "@menu" ? mdLobby.transform.Find("Topbar/PopUp Button/Alert_Dot_Red") : mdMiddle.Find(btn + "/Alert_Circle_s_Red_Icon"); return t != null && t.gameObject.activeSelf; }
     void MdPress(string btn, bool close = true)
     {
@@ -193,6 +196,16 @@ public partial class RemasterUI
     // ---- 상태 (0.5초마다, 바뀔 때만 다시 만들어요)
     int MdTickets() => DungeonManager.instance != null ? DungeonManager.instance.DungeonTicket : 0;
     // 3장 넘게 모으면 6/3 처럼 보여서 (2026-11-28 스크린샷) → 넘으면 "6장"
+    // 던전 빨간 점 (2026-11-30 사용자 "던전은 빨간 점 왜 있는 거야" → 2번): 입장권이 새로 채워진 뒤 던전 창을 아직 안 열어 봤을 때만
+    //  본 입장권 수(dg_dot_seen)보다 지금이 많으면 점. 던전 창을 열면 지금 수로 · 입장권을 쓰면 줄어든 수로 따라 내려가요
+    const string DgSeenKey = "dg_dot_seen";
+    bool MdDungeonDot()
+    {
+        int t = MdTickets(), seen = PlayerPrefs.GetInt(DgSeenKey, -1);
+        if(seen > t) { PlayerPrefs.SetInt(DgSeenKey, t); seen = t; }
+        return t > 0 && t > seen;
+    }
+    void MdDungeonSeen() { int t = MdTickets(); if(PlayerPrefs.GetInt(DgSeenKey, -1) != t) PlayerPrefs.SetInt(DgSeenKey, t); }
     string MdTicketText() { int t = MdTickets(); return t > 3 ? $"{t}장" : $"{t}/3"; }
     // 탐험: 완료 / 남은 시간 / 보낼 수 있음
     // 퀘스트 칸: "오늘 3 / 5" (일일 퀘스트 받은 수) · 받을 퀘스트나 열 상자가 있으면 빨간 점
@@ -240,7 +253,8 @@ public partial class RemasterUI
     {
         string tower = MdTower(out var tc);
         int gems = MdCollectionGems();
-        string key = MdTickets() + "|" + tower + "|" + gems;
+        bool any = MdAnyAlert();
+        string key = MdTickets() + "|" + MdDungeonDot() + "|" + tower + "|" + gems + "|" + any;
         if(key == mdStatusKey) return;
         mdStatusKey = key;
         foreach(Transform ch in mdHandleStatus) Destroy(ch.gameObject);
@@ -254,7 +268,44 @@ public partial class RemasterUI
         Item("Dungeon", MdTicketText(), Hex("#d6e2ff"));
         if(tower.Length > 0 && !MdTowerHidden) Item("Tower", tower, tc);
         if(gems > 0) Item("Collection", $"+{gems}", Hex("#ffd23f"));
+        // 서랍 안에 받을 것 · 할 것이 있으면 손잡이 오른쪽 위에 빨간 점 하나 (2026-11-30 빨간 점 점검: 서랍을 열어야만 알림이 보였어요)
+        //  점 = mn_dot 12 · 손잡이 오른쪽 위 모서리에 걸치게 (x 352 - 9, 위 - 4)
+        if(any) Plate(mdHandleStatus, "mn_dot", 352f - 9f, MdNavY - 6f - 48f - 4f, 12f, 12f, 0f);
         FullText(mdHandleStatus);
+    }
+    // 서랍 안 칸 중 하나라도 알림 (던전 입장권 · 도감 · 버프 · 퀘스트 · 메뉴(출석 · 일일 뽑기) · 탐험)
+    bool MdAnyAlert()
+    {
+        if(MdDungeonDot() || MdQuestDot() || MdAlert("Collection") || MdAlert("Buff") || MdAlert("Ranking") || MdAlert("@menu")) return true;
+        if(!MdTowerHidden && (MdAlert("Tower") || MdTower(out _) == "완료")) return true;
+        return false;
+    }
+
+    // 아래 메뉴 알림: 느낌표 동그라미 → 빨간 점 (2026-11-30 사용자 "밑에는 느낌표인데 위에는 그냥 빨간 점인데 다 그냥 빨간 점으로 통일")
+    //  원래 알림 오브젝트(Alert_Circle_s_Red_Icon)는 원래 코드가 그대로 켜고 꺼요 → 그 그림만 우리 빨간 점(md_dot)으로 바꾸고 느낌표 · 테두리는 꺼요
+    //  크기 nav_dot_px (기본 14px) · 자리는 원래 자리 그대로. 장비 버튼의 '7' 알림은 아무 코드도 안 켜는 멈춘 알림이라 꺼요
+    float mdDotNext;
+    void MdNavDots()
+    {
+        if(Time.unscaledTime < mdDotNext || mdNav == null) return;
+        mdDotNext = Time.unscaledTime + 0.5f;
+        var sp = MapSprite("md_dot");
+        if(sp == null) return;
+        float px = Tuning.Get("nav_dot_px", 14f) * K;
+        foreach(Transform b in mdNav) {
+            foreach(Transform a in b) {
+                if(a.name == "Alert_Circle_s_Red_Icon") {
+                    var img = a.GetComponent<Image>();
+                    var rt = a as RectTransform;
+                    if(img == null || rt == null) continue;
+                    if(img.sprite != sp) {
+                        img.sprite = sp; img.type = Image.Type.Simple; img.preserveAspect = true; img.color = Color.white;
+                        foreach(Transform c in a) c.gameObject.SetActive(false);   // 느낌표 · 테두리
+                    }
+                    if(Mathf.Abs(rt.sizeDelta.x - px) > 0.5f) rt.sizeDelta = new Vector2(px, px);
+                } else if(a.name == "Alert_Circle_s_Red" && a.gameObject.activeSelf) a.gameObject.SetActive(false);
+            }
+        }
     }
 
     void MdOpen()
@@ -288,7 +339,7 @@ public partial class RemasterUI
         bool towerDot = MdAlert("Tower") || tower == "완료";
         string towerState = tower == "완료" || tower == "대기" ? tower : "중";
         if(!force && mdTowerTag != null && towerState == "중" && mdTowerTag.text != tower) mdTowerTag.text = tower;   // 남은 시간만 바꿔요 (다시 만들지 않게 — 2026-11-28 점검: 1초마다 버튼이 새로 만들어져 누른 게 씹혔어요)
-        string key = planet + "|" + MdTickets() + "|" + towerState + "|" + MdQuestTag() + MdQuestDot() + "|" + MdAlert("Collection") + MdAlert("Buff") + MdAlert("Ranking") + MdAlert("Packages") + MdAlert("@menu");
+        string key = planet + "|" + MdTickets() + MdDungeonDot() + "|" + towerState + "|" + MdQuestTag() + MdQuestDot() + "|" + MdAlert("Collection") + MdAlert("Buff") + MdAlert("Ranking") + MdAlert("Packages") + MdAlert("@menu");
         if(!force && key == mdSheetKey) return;
         mdSheetKey = key;
         foreach(Transform ch in mdSheet) Destroy(ch.gameObject);
@@ -309,12 +360,12 @@ public partial class RemasterUI
         var cards = noTower
             ? new (string btn, string title, string tag, string col, bool dot)[] {
                 ("Adventure", "행성 모험", planet, "gold_w", false),
-                ("Dungeon", "던전", "입장권 " + MdTicketText(), "purple", MdTickets() > 0),
+                ("Dungeon", "던전", "입장권 " + MdTicketText(), "purple", MdDungeonDot()),
                 ("Mine", "행성기지", "곧 열려요", "gray", false),
             }
             : new (string btn, string title, string tag, string col, bool dot)[] {
                 ("Adventure", "행성 모험", planet, "gold", false),
-                ("Dungeon", "던전", "입장권 " + MdTicketText(), "purple", MdTickets() > 0),
+                ("Dungeon", "던전", "입장권 " + MdTicketText(), "purple", MdDungeonDot()),
                 ("Tower", "타워", tower == "완료" ? "탐험 완료!" : tower == "대기" ? "탐험 보내기" : tower, "blue", towerDot),
                 ("Mine", "광산", "곧 행성기지", "gray", false),
             };

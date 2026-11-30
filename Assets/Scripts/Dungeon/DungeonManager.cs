@@ -160,7 +160,7 @@ public class DungeonManager : MonoBehaviour, IDataPersistence
         KilledEnemy = 0;
         SpawnedEnemy = 0;
         TotalKilledEnemy = 0;
-        playerHealth = data.playerhealth;
+        playerHealth = data.playerhealth + PlanetBuffManager.DungeonExtraLife();   // 행성 버프 트리 '던전 목숨' (2026-11-30)
 
         DungeonRemainEnemy.text = (currentDungeon.getTotalEnemy() - KilledEnemy).ToString();
         DungeonHealth.text = playerHealth.ToString();
@@ -256,8 +256,12 @@ public class DungeonManager : MonoBehaviour, IDataPersistence
 
 
         Result_VictoryTab.SetActive(true);
-        GoldPriceText.text = GameManager.MoneyString(currentDungeon.PriceGold);
-        EXPPriceText.text = GameManager.MoneyString(currentDungeon.PriceEXP);
+        // 행성 버프 '던전 보상' (2026-11-30 · PlanetBuffManager.DungeonRewardMul)
+        long dGold = PlanetBuffManager.DungeonGold(currentDungeon.PriceGold);
+        int dExp = PlanetBuffManager.DungeonInt(currentDungeon.PriceEXP), dStone = PlanetBuffManager.DungeonInt(currentDungeon.PriceStoneAmount);
+        if(PlanetBuffManager.Lucky("dg2x", 0.05f)) { dGold *= 2; dExp *= 2; dStone *= 2; }   // 행성 버프 트리 '행운의 던전' (2026-11-30)
+        GoldPriceText.text = GameManager.MoneyString(dGold);
+        EXPPriceText.text = GameManager.MoneyString(dExp);
 
         for(int i = 0; i < stonePriceObj.Length; i++) {
             stonePriceObj[i].SetActive(((int)currentDungeon.DungeonPriceStone.stoneGrade) == i);
@@ -271,9 +275,9 @@ public class DungeonManager : MonoBehaviour, IDataPersistence
         setDungeonTicketText();
 
         //Adding
-        GameManager.SetMoney(currentDungeon.PriceGold);
-        GameManager.Enemy_Dead_Player_EXP_UP(currentDungeon.PriceEXP);
-        UpgradeStoneManager.instance.addStone(currentDungeon.DungeonPriceStone, currentDungeon.PriceStoneAmount);
+        GameManager.SetMoney(dGold);
+        GameManager.Enemy_Dead_Player_EXP_UP(dExp);
+        UpgradeStoneManager.instance.addStone(currentDungeon.DungeonPriceStone, dStone);
     }
 
     public void LoadData(GameData data)
@@ -288,12 +292,12 @@ public class DungeonManager : MonoBehaviour, IDataPersistence
         if(data.ResetTimeDailyDungeon != 0) {
             if(DateTime.Now.DayOfYear - data.ResetTimeDailyDungeon != 0) {
                 LimitExtraDungeonTicket = 0;
-                DungeonTicket = 3;
+                DungeonTicket = 3 + PlanetBuffManager.DungeonExtraTickets();   // 행성 버프 트리 '던전 입장권' (2026-11-30)
                 data.ResetTimeDailyDungeon = DateTime.Now.DayOfYear;
             }
         } else {
             LimitExtraDungeonTicket = 0;
-            DungeonTicket = 3;
+            DungeonTicket = 3 + PlanetBuffManager.DungeonExtraTickets();
             data.ResetTimeDailyDungeon = DateTime.Now.DayOfYear;   // 2026-11-28: 이게 빠져서 옛 저장은 저장할 때마다(5초) 입장권이 3장으로 돌아갔어요
         }
 

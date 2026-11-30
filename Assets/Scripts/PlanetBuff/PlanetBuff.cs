@@ -77,6 +77,9 @@ public class PlanetBuff : MonoBehaviour
     public float MaxOf()
     {
         switch(buffType) {
+            // 2026-11-30 사용자 "골드랑 경험치 100% 로 해 줘" (버프는 딱 버프 정도로): 씬 MaxValue 2 (+200%) → +100%
+            case BuffType.GoldIncrease: return Tuning.Get("planet_buff_gold_max", 1f);
+            case BuffType.EXPIncrease: return Tuning.Get("planet_buff_exp_max", 1f);
             case BuffType.DamageIncrease: return Tuning.Get("planet_buff_offline_max", 1f);
             case BuffType.AttackSpeedIncrease: return Tuning.Get("planet_buff_offline_hours_max", 6f);
             case BuffType.CritDamageIncrease: return Tuning.Get("planet_buff_dust_max", 0.5f);

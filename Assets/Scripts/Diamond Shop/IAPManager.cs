@@ -397,9 +397,12 @@ public class IAPManager : MonoBehaviour, IDataPersistence
     int grantErrors;
     void GrantStep(Action step)
     {
+        PlanetBuffManager.ExactGrant = true;   // 산 것엔 행성 버프 보너스를 안 붙여요 (2026-11-30)
         try { step(); } catch(Exception e) { grantErrors++; Debug.LogException(e); }
+        finally { PlanetBuffManager.ExactGrant = false; }
     }
 
+    // 2026-11-30 사용자 "현질로는 2.5배 가속만": 예전 '자동 공격 시간' 을 주던 현금 상품 · 패키지는 모두 2.5배 가속 시간을 줘요 (2배는 무료 보상 · 다이아 상점)
     void GrantPurchase(string pid)
     {
         //Diamond Products
@@ -421,7 +424,7 @@ public class IAPManager : MonoBehaviour, IDataPersistence
         else if(String.Equals(pid, Diamond_Package_1, StringComparison.Ordinal)) {
             GrantStep(() => GameManager.SetDiamond(5000));
             GrantStep(() => GachaManager.Instance.addTicket(GachaData.GachaType.UpgradeStone, 50));
-            GrantStep(() => Player.instance.addAutoAttackTime_Sec(1800));
+            GrantStep(() => Player.instance.addSpeed25Time_Sec(1800));
             //IsBought
             GrantStep(() => ShopManager.Instance.setisBoughtBool("525a5159-f97b-4367-9b32-276da8d80ca8"));
 
@@ -436,7 +439,7 @@ public class IAPManager : MonoBehaviour, IDataPersistence
             GrantStep(() => GameManager.SetDiamond(10000));
             GrantStep(() => GachaManager.Instance.gachaOneMust(5, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, Equips.MaterialClass.Legendary, false, 3));
             GrantStep(() => UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Unique, 200));
-            GrantStep(() => Player.instance.addAutoAttackTime_Sec(7200));
+            GrantStep(() => Player.instance.addSpeed25Time_Sec(7200));
             //IsBought
             GrantStep(() => ShopManager.Instance.setisBoughtBool("287e2808-620b-4882-8647-f16815cabc53"));
 
@@ -444,38 +447,38 @@ public class IAPManager : MonoBehaviour, IDataPersistence
             GrantStep(() => GameManager.SetDiamond(20000));
             GrantStep(() => GachaManager.Instance.gachaOneMust(10, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, Equips.MaterialClass.Legendary, false, 3));
             GrantStep(() => UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Legendary, 100));
-            GrantStep(() => Player.instance.addAutoAttackTime_Sec(18000));
+            GrantStep(() => Player.instance.addSpeed25Time_Sec(18000));
             //IsBought
             GrantStep(() => ShopManager.Instance.setisBoughtBool("7c0df313-e56d-482b-ab71-49dae21376ff"));
 
         }
 
         //SpaceStone
-        else if(String.Equals(pid, SpaceStone_10, StringComparison.Ordinal)) GrantStep(() => GameManager.SetParts(10));
-        else if(String.Equals(pid, SpaceStone_30, StringComparison.Ordinal)) GrantStep(() => GameManager.SetParts(30));
-        else if(String.Equals(pid, SpaceStone_50, StringComparison.Ordinal)) GrantStep(() => GameManager.SetParts(50));
-        else if(String.Equals(pid, SpaceStone_100, StringComparison.Ordinal)) GrantStep(() => GameManager.SetParts(100));
-        else if(String.Equals(pid, SpaceStone_300, StringComparison.Ordinal)) GrantStep(() => GameManager.SetParts(300));
-        else if(String.Equals(pid, SpaceStone_500, StringComparison.Ordinal)) GrantStep(() => GameManager.SetParts(500));
+        else if(String.Equals(pid, SpaceStone_10, StringComparison.Ordinal)) GrantStep(() => GameManager.SetPartsExact(10));
+        else if(String.Equals(pid, SpaceStone_30, StringComparison.Ordinal)) GrantStep(() => GameManager.SetPartsExact(30));
+        else if(String.Equals(pid, SpaceStone_50, StringComparison.Ordinal)) GrantStep(() => GameManager.SetPartsExact(50));
+        else if(String.Equals(pid, SpaceStone_100, StringComparison.Ordinal)) GrantStep(() => GameManager.SetPartsExact(100));
+        else if(String.Equals(pid, SpaceStone_300, StringComparison.Ordinal)) GrantStep(() => GameManager.SetPartsExact(300));
+        else if(String.Equals(pid, SpaceStone_500, StringComparison.Ordinal)) GrantStep(() => GameManager.SetPartsExact(500));
 
 
         //Auto Attack Products
         else if(String.Equals(pid, GameSpeedx2, StringComparison.Ordinal)) { GrantStep(() => GameManager.instance.GameSpeedBought = true); GrantStep(() => ShopManager.Instance.setisBoughtBool("5ad46b67-3d28-444d-b9f6-bc67ceeac5ec"));
-        } else if(String.Equals(pid, AutoAttack_1hours, StringComparison.Ordinal)) GrantStep(() => Player.instance.addAutoAttackTime_Sec(3600));
-        else if(String.Equals(pid, AutoAttack_2hours, StringComparison.Ordinal)) GrantStep(() => Player.instance.addAutoAttackTime_Sec(7200));
-        else if(String.Equals(pid, AutoAttack_3hours, StringComparison.Ordinal)) GrantStep(() => Player.instance.addAutoAttackTime_Sec(10800));
-        else if(String.Equals(pid, AutoAttack_5hours, StringComparison.Ordinal)) GrantStep(() => Player.instance.addAutoAttackTime_Sec(18000));
-        else if(String.Equals(pid, AutoAttack_7hours, StringComparison.Ordinal)) GrantStep(() => Player.instance.addAutoAttackTime_Sec(25200));
-        else if(String.Equals(pid, AutoAttack_10hours, StringComparison.Ordinal)) GrantStep(() => Player.instance.addAutoAttackTime_Sec(36000));
+        } else if(String.Equals(pid, AutoAttack_1hours, StringComparison.Ordinal)) GrantStep(() => Player.instance.addSpeed25Time_Sec(3600));
+        else if(String.Equals(pid, AutoAttack_2hours, StringComparison.Ordinal)) GrantStep(() => Player.instance.addSpeed25Time_Sec(7200));
+        else if(String.Equals(pid, AutoAttack_3hours, StringComparison.Ordinal)) GrantStep(() => Player.instance.addSpeed25Time_Sec(10800));
+        else if(String.Equals(pid, AutoAttack_5hours, StringComparison.Ordinal)) GrantStep(() => Player.instance.addSpeed25Time_Sec(18000));
+        else if(String.Equals(pid, AutoAttack_7hours, StringComparison.Ordinal)) GrantStep(() => Player.instance.addSpeed25Time_Sec(25200));
+        else if(String.Equals(pid, AutoAttack_10hours, StringComparison.Ordinal)) GrantStep(() => Player.instance.addSpeed25Time_Sec(36000));
         else if(String.Equals(pid, AutoAttack_3hours_Sale, StringComparison.Ordinal)) {
-            GrantStep(() => Player.instance.addAutoAttackTime_Sec(10800));
+            GrantStep(() => Player.instance.addSpeed25Time_Sec(10800));
             GrantStep(() => ShopManager.Instance.setisBoughtBool("cc0b2338-5d10-4153-bdb1-623c4c94e52c"));
         }
 
         //Auto Attack Package
         else if(String.Equals(pid, AutoAttack_Package_1, StringComparison.Ordinal)) {
             GrantStep(() => GameManager.SetDiamond(3000));
-            GrantStep(() => Player.instance.addAutoAttackTime_Sec(7200));
+            GrantStep(() => Player.instance.addSpeed25Time_Sec(7200));
             GrantStep(() => GachaManager.Instance.addTicket(GachaData.GachaType.UpgradeStone, 100));
 
             //IsBought
@@ -483,14 +486,14 @@ public class IAPManager : MonoBehaviour, IDataPersistence
 
         } else if(String.Equals(pid, AutoAttack_Package_2, StringComparison.Ordinal)) {
             GrantStep(() => GameManager.SetDiamond(5000));
-            GrantStep(() => Player.instance.addAutoAttackTime_Sec(36000));
+            GrantStep(() => Player.instance.addSpeed25Time_Sec(36000));
             GrantStep(() => GachaManager.Instance.addTicket(GachaData.GachaType.UpgradeStone, 200));
             //IsBought
             GrantStep(() => ShopManager.Instance.setisBoughtBool("4d3d98dc-a704-4eca-a3d8-f4088158f1aa"));
 
         } else if(String.Equals(pid, AutoAttack_Package_3, StringComparison.Ordinal)) {
             GrantStep(() => GameManager.SetDiamond(10000));
-            GrantStep(() => Player.instance.addAutoAttackTime_Sec(180000));
+            GrantStep(() => Player.instance.addSpeed25Time_Sec(180000));
             GrantStep(() => GachaManager.Instance.addTicket(GachaData.GachaType.UpgradeStone, 500));
 
             //IsBought
@@ -559,7 +562,7 @@ public class IAPManager : MonoBehaviour, IDataPersistence
             GrantStep(() => GameManager.SetDiamond(1000));
             GrantStep(() => GachaManager.Instance.gachaOneMust(3, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, Equips.MaterialClass.Legendary, false, 3));
             GrantStep(() => UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Rare, 300));
-            GrantStep(() => Player.instance.addAutoAttackTime_Sec(600));
+            GrantStep(() => Player.instance.addSpeed25Time_Sec(600));
 
             //IsBought
             GrantStep(() => ShopManager.Instance.setisBoughtBool("48e37d28-80ee-4417-b208-ad48e0d3fc46"));
@@ -568,7 +571,7 @@ public class IAPManager : MonoBehaviour, IDataPersistence
             GrantStep(() => GameManager.SetDiamond(3000));
             GrantStep(() => GachaManager.Instance.gachaOneMust(5, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, Equips.MaterialClass.Legendary, false, 3));
             GrantStep(() => UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Epic, 400));
-            GrantStep(() => Player.instance.addAutoAttackTime_Sec(1800));
+            GrantStep(() => Player.instance.addSpeed25Time_Sec(1800));
 
             //IsBought
             GrantStep(() => ShopManager.Instance.setisBoughtBool("496a1c13-9e02-437c-9775-062da625d559"));
@@ -577,7 +580,7 @@ public class IAPManager : MonoBehaviour, IDataPersistence
             GrantStep(() => GameManager.SetDiamond(10000));
             GrantStep(() => GachaManager.Instance.gachaOneMust(10, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, Equips.MaterialClass.Legendary, false, 3));
             GrantStep(() => UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Unique, 500));
-            GrantStep(() => Player.instance.addAutoAttackTime_Sec(3600));
+            GrantStep(() => Player.instance.addSpeed25Time_Sec(3600));
 
             //IsBought
             GrantStep(() => ShopManager.Instance.setisBoughtBool("61731c18-66fa-4639-a376-2e961f9c781e"));
@@ -588,15 +591,15 @@ public class IAPManager : MonoBehaviour, IDataPersistence
         else if(String.Equals(pid, releaseEventPackage, StringComparison.Ordinal)) {
             GrantStep(() => GameManager.SetDiamond(5000));
             GrantStep(() => GachaManager.Instance.gachaOneMust(10, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, Equips.MaterialClass.Legendary, false, 3));
-            GrantStep(() => Player.instance.addAutoAttackTime_Sec(1800));
-            GrantStep(() => GameManager.SetParts(30));
+            GrantStep(() => Player.instance.addSpeed25Time_Sec(1800));
+            GrantStep(() => GameManager.SetPartsExact(30));
 
             //IsBought
             GrantStep(() => ShopManager.Instance.setisBoughtBoolPackage("83698cb4-88bb-40bd-bc2e-0019240dadcd"));
 
         } else if(String.Equals(pid, earthSupplyPackage, StringComparison.Ordinal)) {
             GrantStep(() => GameManager.SetMoney(10000000000));
-            GrantStep(() => Player.instance.addAutoAttackTime_Sec(3600));
+            GrantStep(() => Player.instance.addSpeed25Time_Sec(3600));
             GrantStep(() => GameManager.SetDiamond(5000));
 
             //IsBought
@@ -611,7 +614,7 @@ public class IAPManager : MonoBehaviour, IDataPersistence
         } else if(String.Equals(pid, planetClearPackage, StringComparison.Ordinal)) {
             GrantStep(() => GameManager.SetDiamond(3000));
             GrantStep(() => GachaManager.Instance.gachaOneMust(10, Equips.MaterialClass.Epic, Equips.MaterialClass.Legendary, Equips.MaterialClass.Legendary, false, 3));
-            GrantStep(() => Player.instance.addAutoAttackTime_Sec(900));
+            GrantStep(() => Player.instance.addSpeed25Time_Sec(900));
             GrantStep(() => UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Unique, 200));
 
             //IsBought

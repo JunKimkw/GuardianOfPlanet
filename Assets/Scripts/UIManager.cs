@@ -54,6 +54,7 @@ public class UIManager : MonoBehaviour
             AutoFarmButton[i].GetComponentInChildren<TextMeshProUGUI>().text = "AUTO";
 
             AutoFarmButton[i].GetComponent<Image>().color = WeaponManager.instance.shootType == WeaponManager.ShootType.AutoShoot ? new Color(0.2378687f, 0.8490566f, 0) : Color.white;
+            HideInPlanet(AutoFarmButton[i]);
         }
 
         for(int i = 0; i < GameSpeedText.Length; i++) {
@@ -63,6 +64,22 @@ public class UIManager : MonoBehaviour
         }
 
         noLimitAutoFarm.GetComponent<Image>().color = WeaponManager.instance.shootType == WeaponManager.ShootType.AutoShoot ? new Color(0.2378687f, 0.8490566f, 0) : Color.white;
+        HideInPlanet(noLimitAutoFarm);
+    }
+
+    // 행성 전투는 직접 조준만이라 자동 버튼을 숨겨요 (2026-11-30 사용자) — 자리는 그대로 두고 안 보이게만 (CanvasGroup)
+    //  원정에선 메인 서랍(MainDrawerUI)이 같은 버튼을 CanvasGroup 으로 숨겨서, 여기서 숨긴 버튼만 되돌려요 (서랍과 다투지 않게)
+    static readonly System.Collections.Generic.HashSet<Button> hiddenInPlanet = new System.Collections.Generic.HashSet<Button>();
+    static void HideInPlanet(Button b)
+    {
+        if(b == null) return;
+        bool hide = StageManager.PlanetManualNow;
+        var cg = b.GetComponent<CanvasGroup>();
+        if(hide) {
+            if(cg == null) cg = b.gameObject.AddComponent<CanvasGroup>();
+            if(cg.alpha != 0f || cg.blocksRaycasts) { cg.alpha = 0f; cg.blocksRaycasts = false; cg.interactable = false; }
+            hiddenInPlanet.Add(b);
+        } else if(hiddenInPlanet.Remove(b) && cg != null) { cg.alpha = 1f; cg.blocksRaycasts = true; cg.interactable = true; }
     }
 
     public void setGoldandDiamondText()

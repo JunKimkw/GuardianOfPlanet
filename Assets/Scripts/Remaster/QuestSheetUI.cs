@@ -33,6 +33,7 @@ public partial class RemasterUI
     {
         QsPrune();
         AgUpdate(qsHost, "Achievement", Tuning.Get("quest_sheet_a", 1f) > 0f, QsBuild, () => {
+            if(qsClaimAll != null && qsFrozenKey != null) return qsFrozenKey;   // 모두 받기 중엔 다시 안 그려요 (흔들림)
             if(qsHost.key != null && Time.unscaledTime < qsNext) return qsHost.key;
             qsNext = Time.unscaledTime + 0.25f;
             return QsKey();
@@ -74,6 +75,15 @@ public partial class RemasterUI
 
     List<AchievementData> QsList(AchievementManager am) => qsTab == 0 ? am.Daily_Datas : qsTab == 1 ? am.Weekly_Datas : am.Normal_Datas;
     static bool QsReady(AchievementData d) => d != null && d.isCompleted && !d.hasEarnedPrize;
+    // 탭 빨간 점 (2026-11-30 빨간 점 점검: 옛 탭 알림은 숨겨지고 새 탭엔 없었어요) — 그 탭에 받을 퀘스트나 열 상자가 있으면
+    static bool QsTabDot(AchievementManager am, int tab)
+    {
+        var list = tab == 0 ? am.Daily_Datas : tab == 1 ? am.Weekly_Datas : am.Normal_Datas;
+        if(list != null) foreach(var d in list) if(QsReady(d)) return true;
+        if(tab == 0) return am.DailyQuest_presentBox != null && am.DailyQuest_presentBox.interactable && !am.dailyRewarded;
+        if(tab == 1) return am.WeeklyQuest_presentBox != null && am.WeeklyQuest_presentBox.interactable && !am.weeklyRewarded;
+        return false;
+    }
 
     string QsKey()
     {
@@ -82,6 +92,7 @@ public partial class RemasterUI
         var sb = new System.Text.StringBuilder();
         sb.Append(qsTab).Append('|').Append(System.DateTime.Now.Minute).Append('|');
         foreach(var d in QsList(am)) if(d != null) sb.Append(d.isCompleted ? 'c' : '-').Append(d.hasEarnedPrize ? 'e' : '-').Append((int)d.slider.value).Append(d.CurrentQuest).Append(',');
+        for(int t = 0; t < 3; t++) sb.Append(QsTabDot(am, t) ? 'D' : '.');
         sb.Append(am.DailyQuest_presentBox != null && am.DailyQuest_presentBox.interactable).Append(am.dailyRewarded).Append(am.WeeklyQuest_presentBox != null && am.WeeklyQuest_presentBox.interactable).Append(am.weeklyRewarded);
         return sb.ToString();
     }
@@ -142,6 +153,7 @@ public partial class RemasterUI
             bool on = i == qsTab;
             if(on) Plate(s, "q_tab_on", x, T + 54f, tw, 28f, 0f);
             PxTextG(s, names[i], x + tw / 2f, T + 68f, 12.5f, on ? Hex("#3a2400") : Hex("#cfd8ff"));
+            if(QsTabDot(am, i)) Plate(s, "mn_dot", x + tw - 9f, T + 54f - 4f, 12f, 12f, 0f);   // 탭 오른쪽 위 모서리
             int k = i;
             MdHit(s, x, T + 54f, tw, 28f, () => { if(qsTab == k) return; qsTab = k; qsScroll = 1f; qsHost.key = null; qsNext = 0f; });
         }
@@ -258,20 +270,32 @@ public partial class RemasterUI
         qsHost.key = null; qsNext = 0f;
     }
 
+    // 모두 받기 (2026-11-30 사용자 "많이 켜져 있을 때 모두 받기 누르면 UI 들이 흔들리면서 이상하게 받아져"):
+    //  예전엔 하나 받을 때마다 창 전체를 다시 그려서(줄 순서 · 글자 · 창 높이가 바뀜) 0.12초마다 목록이 들썩였어요
+    //  → 받는 건 예전처럼 하나씩 (Achieved 가 받을 때마다 저장해서 겹치지 않게), 그동안 창은 그대로 두고 끝나면 한 번만 다시 그려요 (QsKey 가 멈춘 키를 돌려줘요)
+    //  다음 단계도 이미 깼으면 이어서 받아요
     IEnumerator QsClaimAll(AchievementManager am, int tab)
     {
         int got = 0;
+        qsFrozenKey = qsHost.key;
         var list = new List<AchievementData>(tab == 0 ? am.Daily_Datas : tab == 1 ? am.Weekly_Datas : am.Normal_Datas);
-        foreach(var d in list) {
-            if(!QsReady(d) || d.reType == AchievementData.rewardType.UnminedOre) continue;   // 광석은 고르는 창이 떠서 하나씩
-            QsClaim(d, false);
-            got++;
-            yield return new WaitForSecondsRealtime(0.12f);
+        for(int pass = 0; pass < 50; pass++) {
+            bool any = false;
+            foreach(var d in list) {
+                if(!QsReady(d) || d.reType == AchievementData.rewardType.UnminedOre) continue;   // 광석은 고르는 창이 떠서 하나씩
+                d.Achieved();
+                if(am.RewardTab != null) am.RewardTab.SetActive(false);
+                got++; any = true;
+                yield return new WaitForSecondsRealtime(0.12f);
+            }
+            if(!any) break;
         }
         if(got > 0) Toast($"보상 {got}개를 받았어요", Color.white, false, 1);
+        qsFrozenKey = null;
         qsClaimAll = null;
         qsHost.key = null; qsNext = 0f;
     }
+    string qsFrozenKey;
 
     // 원래 상자 버튼 (getDailyReward · getWeeklyReward). 원래 상자 팝업은 닫고 알림
     void QsOpenBox(AchievementManager am, bool daily)

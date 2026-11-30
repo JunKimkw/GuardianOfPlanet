@@ -643,6 +643,8 @@ public partial class RemasterUI : MonoBehaviour
             UpdateGachaSheet();     // 뽑기 = 원래 그림으로 밑에서 올라오는 판 (GachaSheetUI.cs) — 2026-11-28 점검: 위 줄 주석에 묻혀 안 불리고 있었어요
             UpdateCollectionSheet();   // 도감 A안 = 원래 칸으로 밑에서 올라오는 판 (CollectionSheetUI.cs)
             UpdateMainDrawer();     // 메인 화면 C안 끌어올리는 서랍 (MainDrawerUI.cs)
+            UpdateBossHp();         // 보스 체력 L = 위쪽 굵은 막대 + 해골 메달 (BossHpUI.cs, 2026-11-30)
+            UpdateBuffTree();       // 행성 버프 = 30칸 뿌리 트리 (BuffTreeUI.cs, 2026-11-30) — buff_tree 0 이면 예전 창
             UpdateDungeonSheet();   // 던전 B안 = 밑에서 올라오는 판 + 목록 + 입장 창 (DungeonSheetUI.cs)
             UpdateAttendGacha();    // 출석 A · 일일 뽑기 A = 밑에서 올라오는 판 (AttendGachaUI.cs, 2026-11-28)
             UpdateQuestSheet();     // 퀘스트 A = 밑에서 올라오는 판 (QuestSheetUI.cs, 2026-11-28)
@@ -656,6 +658,7 @@ public partial class RemasterUI : MonoBehaviour
             UpdatePixelShip();      // 새 픽셀 우주선 A '가디언' (PixelShip.cs, 2026-11-30) — pixel_ship 0 이면 원래 그림
             mgr.DebugArenaPatrolTick();   // 테스트실 '적 왕복' (WeaponAugments.cs)
             UpdatePixelMob();       // 1 베헤모스 일반 적 = 새 픽셀 짐승 (PixelMob.cs, 2026-11-30) — pixel_mob 0 이면 원래
+            UpdateHitHp();          // 맞았을 때만 HP 막대 + 붉은 가장자리 (HitHpBarUI.cs, 2026-11-30)
             UpdatePixelGround();    // 행성 픽셀 바닥 (PixelGround.cs, 2026-11-30) — pixel_ground 0 이면 원래 배경
             // 새로 덮는 페이지 창(뽑기·던전·도감·버프·랭킹·설정)은 꺼 둬요 — 2026-11-27 사용자 "다른 창은 다 원래대로 돌려 두고, 원래 UI 를 이용해서".
             //  코드는 남겨 두고 ui_new_pages 1 이면 다시 켜져요 (켜고 끄면 플레이 다시 시작)

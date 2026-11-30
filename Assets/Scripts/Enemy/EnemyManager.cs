@@ -184,6 +184,7 @@ public class EnemyManager : MonoBehaviour, IDataPersistence
         }
         ApplyScale(e, scale, true);
         PlanetStats(e, _e, false);
+        PixelMob.AssignOnSpawn(e, _e);   //리마스터: 픽셀 몬스터 고르기 + 몬스터마다 능력치 (가이아)
         AddEnemy(e);
     }
 
@@ -234,6 +235,7 @@ public class EnemyManager : MonoBehaviour, IDataPersistence
             e.ApplyLook(ExpeditionZones.StageTint(stage), 1f);
         }
         e.StunResistence *= (1 + scale);
+        PixelMob.AssignOnSpawn(e, _e);   //리마스터: 픽셀 몬스터 고르기 + 몬스터마다 능력치 (가이아)
         AddEnemy(e);
     }
 

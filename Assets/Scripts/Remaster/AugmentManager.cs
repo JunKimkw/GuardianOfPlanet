@@ -110,6 +110,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     #region 조회용 값
     public bool Loaded => loaded;
     public long Stardust => stardust;
+    public void AddStardust(long n) { if(n > 0) stardust += n; }   // 행성 버프 트리 '보스 먼지' · '관문 먼지' (2026-11-30)
     public int BestStage => bestStage;
     public int RebirthCount => rebirthCount;
     public readonly HashSet<int> RankRewardClaimed = new HashSet<int>();   // 랭킹 등급 첫 도달 보상 (RankingTierUI.cs, 저장됨)
@@ -869,6 +870,8 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     {
         if(!CanRebirth) return;
         long gain = RebirthGain;
+        if(PlanetBuffManager.Lucky("dust2x", 0.05f)) gain *= 2;   // 행성 버프 트리 '행운의 먼지' (2026-11-30)
+        if(CurrentStage > bestStage) gain += PlanetBuffManager.RecordDust();   // '기록 보너스': 최고 기록을 넘기고 환생
         stardust += gain;
         rebirthCount++;
         if(CurrentStage > bestStage) bestStage = CurrentStage;
@@ -1131,6 +1134,13 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         if(Input.GetKeyDown(KeyCode.U)) DebugTriggerCurrentUlt();
         // E: 우주선 진화 시험 — 1 → 2 → 3 → 4 → 1 단계 (오를 때 진화 연출, PixelShip.cs). 2026-11-30 사용자 "진화 테스트키"
         if(Input.GetKeyDown(KeyCode.E)) ui.Toast("[개발] " + PixelShip.DevNextStage(), Color.white);
+        // M: 맞았을 때 HP 막대 시험 (목숨은 그대로, 연출만) — 2026-11-30 HitHpBarUI.cs. Shift+M = 남은 목숨 1 로 보이기
+        if(Input.GetKeyDown(KeyCode.M)) {
+            var st = InfiniteStage.Instance;
+            int cur = st != null ? Mathf.Max(1, st.playerHealth) : 3, max = Mathf.Max(3 + ShieldBonus, cur);
+            if(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) cur = 2;
+            RemasterUI.OnLifeLost(cur, cur - 1, max);
+        }
         // B: 가방 비우기 (2026-11-27 사용자 "가방 비워 줘") — 묻는 창에서 '비우기'를 눌러야 지워요. 낀 장비는 남겨요
         if(Input.GetKeyDown(KeyCode.B)) ui.DebugEmptyBag();
         if(Input.GetKeyDown(KeyCode.K)) ui.DebugFillCollection();   // [개발] 도감 무작위로 채우기 (CollectionSheetUI)

@@ -583,7 +583,7 @@ public class AchievementManager : MonoBehaviour, IDataPersistence
                 GameManager.SetMoney((int)Amount);
                 break;
             case AchievementData.rewardType.AutoFarm:
-                Player.instance.AutoShootTime += Amount;
+                Player.instance.AutoShootTime += Amount * PlanetBuffManager.SpeedTimeMul;   // 2배 가속 시간 · 버프 트리 '가속 시간' (2026-11-30)
                 break;
             case AchievementData.rewardType.NormalTicket:
                 GachaManager.Instance.NormalGachaTicket += (int)Amount;

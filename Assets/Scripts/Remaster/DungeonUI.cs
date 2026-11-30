@@ -184,10 +184,13 @@ public partial class RemasterUI
         if(dm.DungeonTicket <= 0) { ShowMessage("입장권이 없어요", "내일 다시 3장이 생겨요"); return; }
         dm.DungeonTicket--;
         dm.setDungeonTicketText();
-        GameManager.SetMoney(d.PriceGold);
-        GameManager.Enemy_Dead_Player_EXP_UP(d.PriceEXP);
-        if(UpgradeStoneManager.instance != null) UpgradeStoneManager.instance.addStone(d.DungeonPriceStone, d.PriceStoneAmount);
-        ShowMessage("소탕 완료", $"골드 {GameManager.MoneyString(d.PriceGold)} · 강화석 ×{d.PriceStoneAmount} · 경험치 {GameManager.MoneyString(d.PriceEXP)}");
+        // 행성 버프 '던전 보상' (2026-11-30)
+        long sg = PlanetBuffManager.DungeonGold(d.PriceGold); int se = PlanetBuffManager.DungeonInt(d.PriceEXP), ss = PlanetBuffManager.DungeonInt(d.PriceStoneAmount);
+        if(PlanetBuffManager.Lucky("dg2x", 0.05f)) { sg *= 2; se *= 2; ss *= 2; }   // 행운의 던전
+        GameManager.SetMoney(sg);
+        GameManager.Enemy_Dead_Player_EXP_UP(se);
+        if(UpgradeStoneManager.instance != null) UpgradeStoneManager.instance.addStone(d.DungeonPriceStone, ss);
+        ShowMessage("소탕 완료", $"골드 {GameManager.MoneyString(sg)} · 강화석 ×{ss} · 경험치 {GameManager.MoneyString(se)}");
         RefreshDungeon(true);
     }
 

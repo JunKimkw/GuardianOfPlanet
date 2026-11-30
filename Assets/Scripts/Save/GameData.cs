@@ -40,7 +40,9 @@ public class GameData
     public string PlayerName;
     public int lvl;
     public long exp;
-    public float AutoShootTime;
+    public float AutoShootTime;   // 2026-11-30 부터 = 2배 가속 시간 (초) — 예전 '자동 사냥 시간' 을 그대로 옮겨 써요
+    public float Speed25Time;     // 2.5배 가속 시간 (초) — 상점 판매만 (무료로는 안 줘요)
+    public bool speedLegacyGranted;   // 예전 영구 2배 산 사람에게 2배 가속 100시간을 줬나
     public bool gameSpeedBought;
     public bool noAdsBought;
 
@@ -275,6 +277,8 @@ public class GameData
         lvl = 1;
         exp = 0;
         AutoShootTime = 0;
+        Speed25Time = 0;
+        speedLegacyGranted = false;
 
         gameSpeedBought = false;
         noAdsBought = false;

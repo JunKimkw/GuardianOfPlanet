@@ -159,19 +159,44 @@ public class WeaponManager : MonoBehaviour, IDataPersistence
         return null;
     }
 
-    // 살 수 있는 강화가 하나라도 있으면 느낌표
+    // 강화 알림 점 (2026-11-30 사용자 "강화도 그렇게 바꿔 줘" — 골드 강화는 끝이 없어서 점이 늘 켜져 있었어요)
+    //  · 전직 칸을 새로 고를 수 있으면: 늘 켜요 (진짜 할 일)
+    //  · 골드 강화 · 전직 Lv (광석): 살 수 있고 + 강화 창을 마지막으로 열었을 때보다 골드(광석)가 up_dot_mul 배(기본 2) 넘게 늘었을 때만
+    //  강화 창이 열려 있는 동안 지금 골드 · 광석을 '본 값'으로 적어요 (UpgradeSeen, WeaponJobUI 가 불러요)
+    const string SeenMoneyKey = "up_dot_seen_money", SeenOreKey = "up_dot_seen_ore";
+    static long PrefLong(string k) { var v = PlayerPrefs.GetString(k, ""); return long.TryParse(v, out long x) ? x : -1; }
+    public static void UpgradeSeen()
+    {
+        long m = GameManager.GetMoney(), o = GameManager.GetOre();
+        if(PrefLong(SeenMoneyKey) != m) PlayerPrefs.SetString(SeenMoneyKey, m.ToString());
+        if(PrefLong(SeenOreKey) != o) PlayerPrefs.SetString(SeenOreKey, o.ToString());
+    }
+    //  기준 = up_dot_mul × (본 값과 가장 싼 강화값 중 큰 것) — 다 사서 골드가 바닥이어도 곧바로 다시 뜨지 않게 (강화를 두 번쯤 할 수 있을 때)
+    static bool GrewSinceSeen(long now, long cheapest, string key)
+    {
+        if(cheapest < 0 || now < cheapest) return false;
+        long seen = PrefLong(key);
+        if(seen < 0) return true;   // 아직 강화 창을 연 적 없음
+        return now >= (long)(System.Math.Max(System.Math.Max(1L, seen), cheapest) * (double)Tuning.Get("up_dot_mul", 2f));
+    }
     public void checkExclamationMark()
     {
-        long money = GameManager.GetMoney();
-        bool any = false;
-        for(int i = 0; i < Weapons.Count && !any; i++)
-            any = Shops[i] != null && Shops[i].IsUnlocked && money >= Shops[i].getTotalMoney(Weapons[i].UpgradeLevel, 1);
-        // 2026-11-26: 특성 버튼을 없애고 강화 창에서 전직까지 → 고를 칸이 있거나 전직 Lv 을 올릴 수 있어도 느낌표
-        for(int i = 0; i < WeaponJob.WeaponCount && !any; i++) {
-            var w = (TraitsData.WeaponType)i;
-            long c = WeaponJob.LevelUpCost(w);
-            any = WeaponJob.OpenUnpicked(w) > 0 || (c >= 0 && GameManager.GetOre() >= c);
+        long money = GameManager.GetMoney(), ore = GameManager.GetOre();
+        long cheapMoney = -1, cheapOre = -1;
+        for(int i = 0; i < Weapons.Count; i++) {
+            if(Shops[i] == null || !Shops[i].IsUnlocked) continue;
+            long c = Shops[i].getTotalMoney(Weapons[i].UpgradeLevel, 1);
+            if(c >= 0 && (cheapMoney < 0 || c < cheapMoney)) cheapMoney = c;
         }
+        bool any = GrewSinceSeen(money, cheapMoney, SeenMoneyKey);
+        // 2026-11-26: 특성 버튼을 없애고 강화 창에서 전직까지 → 고를 칸이 있으면 점 · 전직 Lv (광석)은 골드와 같은 규칙
+        for(int i = 0; i < WeaponJob.WeaponCount; i++) {
+            var w = (TraitsData.WeaponType)i;
+            if(WeaponJob.OpenUnpicked(w) > 0) any = true;
+            long c = WeaponJob.LevelUpCost(w);
+            if(c >= 0 && (cheapOre < 0 || c < cheapOre)) cheapOre = c;
+        }
+        if(!any) any = GrewSinceSeen(ore, cheapOre, SeenOreKey);
         ExclamationMark.SetActive(any);
     }
 
@@ -183,12 +208,14 @@ public class WeaponManager : MonoBehaviour, IDataPersistence
     // 자동 공격 켜고 끄기 (리마스터: 무료·무제한)
     public void AutoAttack()
     {
+        if(StageManager.PlanetManualNow) { shootType = ShootType.NormalShoot; return; }   // 행성은 직접 조준만 (2026-11-30)
         shootType = shootType == ShootType.AutoShoot ? ShootType.NormalShoot : ShootType.AutoShoot;
         GameManager.instance.saveGameSpeedandAuto(Time.timeScale, shootType == ShootType.AutoShoot);
     }
 
     public void noLimitAutoAttack()
     {
+        if(StageManager.PlanetManualNow) { shootType = ShootType.NormalShoot; return; }
         shootType = shootType == ShootType.NormalShoot ? ShootType.AutoShoot : ShootType.NormalShoot;
     }
 

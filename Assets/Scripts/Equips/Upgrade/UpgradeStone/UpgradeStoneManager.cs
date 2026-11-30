@@ -23,7 +23,7 @@ public class UpgradeStoneManager : MonoBehaviour, IDataPersistence
         return null;
     }
 
-    static int TreeStones(int n) { if(n <= 0) return n; float f = n * AugmentManager.TreeStoneMul; int k = Mathf.FloorToInt(f); return k + (Random.value < f - k ? 1 : 0); }
+    static int TreeStones(int n) { if(n <= 0 || PlanetBuffManager.ExactGrant) return n; float f = n * AugmentManager.TreeStoneMul; int k = Mathf.FloorToInt(f); return k + (Random.value < f - k ? 1 : 0); }
 
     public void addStone(UpgradeStone us, int n) 
     {

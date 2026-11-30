@@ -41,6 +41,7 @@ public partial class RemasterUI
             return;
         }
         if(dsLayer == null) DsMakeLayer();
+        MdDungeonSeen();   // 던전 창을 봤어요 → 서랍 던전 빨간 점 끔 (MainDrawerUI.MdDungeonDot)
         DsSafe();
         CrispTexts(dsLayer);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -376,9 +377,9 @@ public partial class RemasterUI
         var line2 = PxBox("Line", s, 30f, py + 136f, 300f, 2f).gameObject.AddComponent<Image>(); line2.color = new Color(1, 1, 1, 0.08f); line2.raycastTarget = false;
         PxText(s, "보상", 30f, py + 160f, 13f, Hex("#c9b8ff"), 0f, null, TextAlignmentOptions.Left);
         float rx = 30f + MeasureG("보상", 13f) + 12f;
-        rx = Reward(s, "ItemIcon_Money_Coin", 22f, GameManager.MoneyString(d.PriceGold), rx, py + 160f, null) + 12f;
-        rx = Reward(s, null, 20f, d.PriceStoneAmount.ToString(), rx, py + 160f, StoneSprite(d.DungeonPriceStone != null ? d.DungeonPriceStone.stoneGrade : UpgradeStone.TypeOfStone.Normal)) + 12f;
-        Reward(s, "ItemIcon_Star_Gold", 20f, GameManager.MoneyString(d.PriceEXP), rx, py + 160f, null);
+        rx = Reward(s, "ItemIcon_Money_Coin", 22f, GameManager.MoneyString(PlanetBuffManager.DungeonGold(d.PriceGold)), rx, py + 160f, null) + 12f;   // 행성 버프 '던전 보상' 포함
+        rx = Reward(s, null, 20f, PlanetBuffManager.DungeonIntShown(d.PriceStoneAmount).ToString(), rx, py + 160f, StoneSprite(d.DungeonPriceStone != null ? d.DungeonPriceStone.stoneGrade : UpgradeStone.TypeOfStone.Normal)) + 12f;
+        Reward(s, "ItemIcon_Star_Gold", 20f, GameManager.MoneyString(PlanetBuffManager.DungeonIntShown(d.PriceEXP)), rx, py + 160f, null);
         // 버튼: 적 정보 · 소탕 (top 384, 160 × 44) · 입장 (top 446, 328 × 58)
         DsBtn(s, "dg_btn_b", "ItemIcon_Skull", "적 정보", 16f, 384f, 160f, 44f, 17f, Hex("#0b1f6a"), () => ShowDungeonEnemies(d, j));   // 새 적 정보 창 (EnemyInfoUI.cs)
         bool cleared = DsCleared(d);

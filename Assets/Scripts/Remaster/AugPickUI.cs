@@ -35,7 +35,9 @@ public partial class RemasterUI
             var fit = apLayer.gameObject.AddComponent<RemasterWidthFit>();
             var frame = Rect("Frame", apLayer, new Vector2(1080, 2340), Vector2.zero);
             fit.target = frame; fit.Apply();
-            apSheet = PxBox("Sheet", frame, 0f, 0f, 360f, 780f);
+            // 2026-11-30 사용자 "이거 좀만 올려 줘" (스크린샷: 시간 막대 · 안내 글이 아래 메뉴에 붙어 가려짐) → 판 전체를 aug_pick_up px (기본 24) 위로
+            //  받기 654 → 630 · 막대 706 → 682 · 글 722 → 698 (아래 메뉴 윗선 710 위)
+            apSheet = PxBox("Sheet", frame, 0f, -Tuning.Get("aug_pick_up", 24f), 360f, 780f);
             openModals++;
             // 아래 서랍(자동·x1·원정·모험·올리기)은 어두운 막 너머로 비쳐 보여서 고르는 동안 숨겨요 (미리보기 A 엔 없어요, 2026-11-28 화면 비교 shot_req_45)
             MdHideFor(true);

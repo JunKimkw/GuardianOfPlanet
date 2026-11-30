@@ -136,7 +136,7 @@ public partial class RemasterUI
         string stones = "";
         if(gsTab == 2 && UpgradeStoneManager.instance != null)
             foreach(UpgradeStone.TypeOfStone ty in System.Enum.GetValues(typeof(UpgradeStone.TypeOfStone))) { var st = UpgradeStoneManager.instance.getStone(ty); stones += (st != null ? st.StoneAmount : 0) + ","; }
-        string key = $"{gsTab}_{EquipBag.Count}_{EquipBag.Size}_{Tuning.Get("gacha_stone_ticket_angle", 30f)}_{GsTickets(gm)}_{gm.PitySpecial}_{gm.PityStone}_{stones}_{string.Join(",", GachaManager.Recent.Select(x => (x.sprite != null ? x.sprite.name : "") + (int)x.grade))}";
+        string key = $"{gsTab}_{EquipBag.Count}_{EquipBag.Size}_{Tuning.Get("gacha_stone_ticket_angle", 30f)}_{GsTickets(gm)}_{gm.NormalGachaTicket > 0}{gm.SpecialGachaTicket > 0}{gm.StoneGachaTicket > 0}_{gm.PitySpecial}_{gm.PityStone}_{stones}_{string.Join(",", GachaManager.Recent.Select(x => (x.sprite != null ? x.sprite.name : "") + (int)x.grade))}";
         if(key == gsKey) return;
         gsKey = key;
         for(int i = gsRoot.childCount - 1; i >= 0; i--) Destroy(gsRoot.GetChild(i).gameObject);
@@ -221,6 +221,9 @@ public partial class RemasterUI
             GsBox(GsS("Bottom/Normal Gacha/Light"), x + 5f, ty + 6f, tw - 10f, 30f, new Color(1f, 1f, 1f, 0.3f));
             GsPic(GsS(GsBtnPath(k, "Icon_GemPack_1")), x + tw / 2f - 52f, ty - 30f, 104f, 98f, W);
             GsTx(tabLabel[k], x + tw / 2f, ty + th - 28f, 34f, on ? W : GsC("#e6f2ff"));
+            // 뽑기권이 있는 탭에 빨간 점 (2026-11-30 빨간 점 점검: 아래 메뉴 '뽑기' 점은 뜨는데 어느 탭인지 안 보였어요) — 12px(36 단위) · 탭 오른쪽 위 모서리
+            int tk2 = k == 0 ? gm.NormalGachaTicket : k == 1 ? gm.SpecialGachaTicket : gm.StoneGachaTicket;
+            if(tk2 > 0) GsPic(MapSprite("mn_dot"), x + tw - 27f, ty - 9f, 36f, 36f, W);
             GsHit(x, ty - 30f, tw, th + 30f, () => { if(gsTab == kk) return; gsTab = kk; if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX(); gsKey = null; });
         }
 

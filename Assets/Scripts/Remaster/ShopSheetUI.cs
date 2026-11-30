@@ -27,10 +27,37 @@ public partial class RemasterUI
     readonly List<CanvasGroup> spHidden = new List<CanvasGroup>();
     readonly TMP_Text[] spResTx = new TMP_Text[3];
     static readonly string[] SpPages = { "Packages", "Equips", "Auto Farm", "Resource" };
-    static readonly string[] SpTabNames = { "패키지", "장비", "사냥", "재화" };
+    static readonly string[] SpTabNames = { "패키지", "장비", "가속", "재화" };   // 2026-11-30 자동 사냥 → 가속 시간
     static readonly string[] SpTabBtns = { "Package", "Equips", "Auto attack", "Diamond" };
     static readonly string[] SpTabIcons = { "ItemIcon_Gift_Red", "ItemIcon_Gear_Ring", "Icon_Sword01", "ItemIcon_Gem_Diamond_Purple" };
     static readonly string[] SpResNames = { "Coin", "Gem", "Parts" };
+    // 재화 + 를 누르면 그 재화 칸으로 바로 스크롤 (2026-11-30 사용자 "골드 + 누르면 골드가 있는 스크롤 위치 상점에, 다이아는 다이아 있는 곳으로")
+    //  SpBuild 가 '골드' · '다이아' · '우주석' 칸(이 처음 나오는 구역 띠)의 y 를 적어 두고, 요청이 있으면 그 자리로 옮겨요 (2초 안에 못 찾으면 그만)
+    static readonly string[] SpJumpLbl = { "골드", "다이아", "우주석" };
+    readonly Dictionary<string, float> spJumpY = new Dictionary<string, float>();
+    string spJumpTo;
+    float spJumpUntil, spLastSecY = -1f;
+    // 다른 곳에서 상점을 열 때 처음 보여 줄 탭 (가속 고르기 '상점' → 가속 탭 2, 2026-11-30)
+    int spPendingTab = -1;
+    public void ShopOpenTab(int tab) { spPendingTab = tab; spKey = null; spNext = 0f; }
+    // 구역 이름으로 (가속 고르기: x2 → "2배 가속" · x2.5 → "2.5배 가속" 구역, 2026-11-30 사용자)
+    public void ShopJumpToLabel(string lbl) { spJumpTo = lbl; spJumpUntil = Time.unscaledTime + 2f; spKey = null; spNext = 0f; }
+    public void ShopJumpTo(int res)
+    {
+        spJumpTo = SpJumpLbl[Mathf.Clamp(res, 0, 2)];
+        spJumpUntil = Time.unscaledTime + 2f;
+        spKey = null; spNext = 0f;
+    }
+    void SpDoJump()
+    {
+        if(spJumpTo == null) return;
+        if(Time.unscaledTime > spJumpUntil) { spJumpTo = null; return; }
+        if(!spJumpY.TryGetValue(spJumpTo, out float y) || spContent == null || spView == null) return;
+        float maxY = Mathf.Max(0f, spContent.sizeDelta.y - spView.rect.height);
+        spContent.anchoredPosition = new Vector2(spContent.anchoredPosition.x, Mathf.Clamp((y - 6f) * K, 0f, maxY));
+        if(spScroll != null) spScroll.velocity = Vector2.zero;
+        spJumpTo = null;
+    }
 
     void UpdateShopSheet()
     {
@@ -46,6 +73,7 @@ public partial class RemasterUI
         // 원래 코드가 탭을 바꾸면(재화 + 버튼 → 재화 탭 등) 따라가요
         int orig = SpOrigTab();
         if(orig >= 0 && orig != spLastOrigTab) { spLastOrigTab = orig; if(spTab != orig) { spTab = orig; spKey = null; } }
+        if(spPendingTab >= 0) { spTab = spPendingTab; spPendingTab = -1; spKey = null; SpBuildBottom(); if(spScroll != null) spScroll.verticalNormalizedPosition = 1f; }
         if(Time.unscaledTime < spNext && spKey != null) return;
         spNext = Time.unscaledTime + 0.4f;
         SpRes();
@@ -145,7 +173,8 @@ public partial class RemasterUI
             PxTextG(band, "+", x + cw - 3f - 11f, y + 13.5f, 14f, Color.white, 1.6f);
             var pb = src != null ? src.Find("Button") : null;
             var btn = pb != null ? pb.GetComponent<Button>() : null;
-            if(btn != null) MdHit(band, x + cw - 3f - 26f, y - 2f, 30f, 32f, () => btn.onClick.Invoke());
+            int ri = i;
+            if(btn != null) MdHit(band, x + cw - 3f - 26f, y - 2f, 30f, 32f, () => { ShopJumpTo(ri); btn.onClick.Invoke(); });
         }
         // (GameFontAll 은 부르지 않아요 — PxTextG 가 이미 게임 글꼴 + 테두리. 다시 부르면 테두리가 지워져요, shot_req_88)
         SpRes();
@@ -217,7 +246,8 @@ public partial class RemasterUI
         foreach(var t in root.GetComponentsInChildren<TMP_Text>(true)) if(t.name == name) return t;
         return null;
     }
-    static string SpClean(string s) => (s ?? "").Replace("'", "").Trim();
+    // 예전 '자동 사냥' 이름 → '가속' (2026-11-30 사용자 "패키지 이름도 바꿔야지": 자동 사냥 시간이 이제 가속 시간이라서)
+    static string SpClean(string s) => (s ?? "").Replace("'", "").Replace("자동 사냥", "가속").Replace("자동사냥", "가속").Trim();
     static bool SpActive(Transform t) { for(var p = t; p != null; p = p.parent) { if(!p.gameObject.activeSelf) { if(System.Array.IndexOf(SpPages, p.name) >= 0) return true; return false; } if(p.name == "Tabs") return true; } return true; }
 
     void SpBuild()
@@ -228,16 +258,21 @@ public partial class RemasterUI
         if(page == null) return;
         var c = PxBox("List", spContent, 0f, 0f, 360f, 2000f);
         float y = 14f;
+        spJumpY.Clear(); spLastSecY = -1f;
         if(spTab == 0) {
             // 목록 묶음(Offers …)이 여러 개 — 켜진 묶음만 차례로 (shot_req_86: 첫 묶음이 원래 꺼진 '다이아 패키지'였어요)
+            // 구역 띠는 그 아래에 실제 상품이 나올 때만 그려요 (2026-11-30 사용자 "제품 없으면 숨겨 줘": 다 산 '초보자 이벤트' 등 빈 띠가 남았어요)
             var content = page.Find("Viewport/Content");
+            string pendingTitle = null;
             if(content != null) foreach(Transform grp in content) {
                 if(!grp.gameObject.activeSelf) continue;
                 foreach(Transform ch in grp) {
                     if(!ch.gameObject.activeSelf || ch.name.StartsWith("-")) continue;
-                    if(ch.name == "Title_Tapered") { y = SpSection(c, y, SpClean(ch.GetComponentInChildren<TMP_Text>(true)?.text)); continue; }
-                    if(ch.name == "No Ads Package") { y = SpAdCard(c, ch, y); continue; }
-                    if(ch.Find("Buy Button") != null) { y = SpPackage(c, ch, y); continue; }
+                    if(ch.name == "Title_Tapered") { pendingTitle = SpClean(ch.GetComponentInChildren<TMP_Text>(true)?.text); continue; }
+                    bool ad = ch.name == "No Ads Package", pk = !ad && ch.Find("Buy Button") != null;
+                    if(!ad && !pk) continue;
+                    if(pendingTitle != null) { y = SpSection(c, y, pendingTitle); pendingTitle = null; }
+                    y = ad ? SpAdCard(c, ch, y) : SpPackage(c, ch, y);
                 }
             }
         } else if(spTab == 1 && Tuning.Get("shop_equip_c", 1f) > 0f) {
@@ -248,17 +283,19 @@ public partial class RemasterUI
             SpWalk(page, items);
             if(spTab == 2) {
                 // 사냥: 다이아로 사기 / 바로 사기 로 나눠요
-                var dia = items.FindAll(it => it.kind == 1 && SpDiaPrice(it.t));
-                var won = items.FindAll(it => it.kind == 1 && !SpDiaPrice(it.t));
-                if(dia.Count > 0) { y = SpSection(c, y, "다이아로 사기"); y = SpGrid(c, y, dia); }
-                if(won.Count > 0) { y = SpSection(c, y, "바로 사기"); y = SpGrid(c, y, won); }
+                var dia = items.FindAll(it => it.kind == 1 && SpDiaPrice(it.t) && !SpSpeedPerm(it.t));
+                var won = items.FindAll(it => it.kind == 1 && !SpDiaPrice(it.t) && !SpSpeedPerm(it.t));
+                if(dia.Count > 0) { y = SpSection(c, y, "2배 가속"); y = SpGrid(c, y, dia); }   // 2026-11-30 사용자 "이름도": 다이아로 사기 → 2배 가속
+                if(won.Count > 0) { y = SpSection(c, y, "2.5배 가속"); y = SpGrid(c, y, won); }   // 현금 상품 = 2.5배 가속 (IAPManager)
             } else {
                 var run = new List<(int kind, Transform t, string head)>();
+                string pend = null;   // 띠는 상품이 나올 때만 (빈 구역 숨기기, 2026-11-30)
                 foreach(var it in items) {
+                    if(it.kind == 0) { if(run.Count > 0) { y = SpGrid(c, y, run); run.Clear(); } pend = it.head; continue; }
+                    if(pend != null) { if(run.Count > 0) { y = SpGrid(c, y, run); run.Clear(); } y = SpSection(c, y, pend); pend = null; }
                     if(it.kind == 1) { run.Add(it); continue; }
                     if(run.Count > 0) { y = SpGrid(c, y, run); run.Clear(); }
-                    if(it.kind == 0) y = SpSection(c, y, it.head);
-                    else y = SpRow(c, it.t, y);
+                    y = SpRow(c, it.t, y);
                 }
                 if(run.Count > 0) y = SpGrid(c, y, run);
             }
@@ -266,6 +303,7 @@ public partial class RemasterUI
         y += 10f;
         c.sizeDelta = new Vector2(360 * K, y * K);
         spContent.sizeDelta = new Vector2(1080, y * K);
+        SpDoJump();
         // (GameFontAll 안 불러요: 테두리가 지워져요)
     }
 
@@ -287,6 +325,8 @@ public partial class RemasterUI
         for(var p = t; p != null; p = p.parent) { if(!p.gameObject.activeSelf) return false; if(p == item) return true; }
         return true;
     }
+    // 예전 영구 '게임 속도 2배' 상품은 더 안 팔아요 (2026-11-30 사용자: 2배 · 2.5배 모두 시간제로 · 산 사람은 2배 가속 100시간)
+    static bool SpSpeedPerm(Transform item) => (SpTx(item, "Text_Name")?.text ?? "").Contains("속도") || (SpTx(item, "Text_Num")?.text ?? "").Contains("속도") || (SpTx(item, "Text_Num")?.text ?? "").ToUpperInvariant().Contains("SPEED");
     static bool SpDiaPrice(Transform item)
     {
         var gp = item.Find("Group_Price");
@@ -315,6 +355,7 @@ public partial class RemasterUI
     {
         if(string.IsNullOrEmpty(title)) return y;
         y += 4f;
+        spLastSecY = y;
         Plate(c, "sh_sec", 24f, y, 312f, 26f, 0f);
         PxTextG(c, title, 180f, y + 13f, 13f, Hex("#ffd23f"), 1.4f);
         return y + 26f + 22f;   // 다음 카드 리본(-12)까지 여유
@@ -419,9 +460,10 @@ public partial class RemasterUI
             string n = im.name;
             if(n == "ItemIcon" || n == "Stone Image" || n == "EquipImage" || n.StartsWith("Icon")) { icon = im; break; }
         }
-        if(icon != null) {
+        bool speed = t.name.Contains("AutoAttack");   // 예전 자동 사냥 칸 = 이제 2.5배 가속 (2026-11-30 사용자 "자동 사냥 있는 패키지들 다 바꿔야 해" → "2.5배로")
+        if(icon != null || speed) {
             var ii = PxAt("Icon", c, x + s / 2f, y + s / 2f, s * 0.66f, s * 0.66f).gameObject.AddComponent<Image>();
-            ii.sprite = icon.sprite; ii.preserveAspect = true; ii.raycastTarget = false; ii.color = SpIconColor(icon.color);
+            ii.sprite = speed ? Skin("Icon_Timer") : icon.sprite; ii.preserveAspect = true; ii.raycastTarget = false; ii.color = speed ? Color.white : SpIconColor(icon.color);
         }
         // 수량 (칸 바로 아래 글)
         string amt = "";
@@ -430,8 +472,8 @@ public partial class RemasterUI
         // '레전더리 확정' 띠 (원래 Image 아래 글)
         var tagT = t.Find("Image");
         var tagTx = tagT != null && tagT.gameObject.activeSelf ? tagT.GetComponentInChildren<TMP_Text>(true) : null;
-        if(tagTx != null && !string.IsNullOrEmpty(tagTx.text)) {
-            string tg = SpClean(tagTx.text);
+        if(speed || (tagTx != null && !string.IsNullOrEmpty(tagTx.text))) {
+            string tg = speed ? "2.5배 가속" : SpClean(tagTx.text);
             float tw = MeasureG(tg, 8f) + 10f;
             Plate(c, "sh_tag_red", x + s / 2f - tw / 2f, y - 6f, tw, 13f, 0f);
             PxTextG(c, tg, x + s / 2f, y - 6f + 6.5f, 8f, Color.white, 1f);
@@ -465,14 +507,15 @@ public partial class RemasterUI
             string tag = tv != null && SpOnIn(tv.transform, it) ? SpClean(tv.text) : "";
             Plate(c, string.IsNullOrEmpty(tag) ? "sh_cell" : "sh_card_gold", x, cy, w, h, 4f);
             var icon = SpIcon(it);
-            if(icon != null) {
+            bool speedTab = spTab == 2;   // 가속 탭: 원래 칼 그림(자동 공격) 대신 노란 스톱워치 (2026-11-30 사용자 "아이콘도 바꿔 줘")
+            if(icon != null || speedTab) {
                 var ii = PxAt("Icon", c, x + w / 2f, cy + 3f + 26f, 36f, 36f).gameObject.AddComponent<Image>();
-                ii.sprite = icon.sprite; ii.preserveAspect = true; ii.raycastTarget = false; ii.color = SpIconColor(icon.color);
+                ii.sprite = speedTab ? Skin("Icon_Timer") : icon.sprite; ii.preserveAspect = true; ii.raycastTarget = false; ii.color = speedTab ? Color.white : SpIconColor(icon.color);
             }
             string name = SpClean(SpTx(it, "Text_Name")?.text);
             string num = SpClean(SpTx(it, "Text_Num")?.text);
             // 자동 사냥: 이름("자동사냥 1시간")에서 시간만 크게
-            if(!string.IsNullOrEmpty(name) && name.StartsWith("자동사냥")) { num = name.Replace("자동사냥", "").Trim(); name = ""; }
+            if(!string.IsNullOrEmpty(name) && name.StartsWith("가속")) { num = name.Replace("가속", "").Trim(); name = SpDiaPrice(it) ? "2배 가속" : "2.5배 가속"; }   // 자동 사냥 시간 = 이제 2배 가속 시간 (2026-11-30)
             // 이름이 있고 수량 글이 영어뿐이면(게임 속도 2배 + "SPEED") 이름을 크게 하나만 (shot_req_91: SPEED 가 값 버튼에 겹쳤어요)
             if(!string.IsNullOrEmpty(name) && System.Text.RegularExpressions.Regex.IsMatch(num ?? "", @"^[A-Za-z\s]*$")) { num = name.Replace("게임 ", ""); name = ""; }
             if(!string.IsNullOrEmpty(name)) PxTextG(c, name, x + w / 2f, cy + 3f + 49f, 10.5f, Hex("#cfd8ff"));
@@ -485,10 +528,11 @@ public partial class RemasterUI
                 PxTextG(c, tag, x - 3f + tw / 2f, cy - 3f + 9f, 10f, Color.white, 1.4f);
             }
             var b = it.GetComponent<Button>();
-            string lbl = spTab == 2 ? (num.Contains("속도") ? "게임 속도 2배" : "자동 사냥") : (icon != null && icon.sprite != null && (icon.sprite.name.Contains("Coin") || icon.sprite.name.Contains("Gold")) ? "골드" : icon != null && icon.sprite != null && (icon.sprite.name.Contains("Gem") || icon.sprite.name.Contains("Diamond")) ? "다이아" : "우주석");
+            string lbl = spTab == 2 ? (num.Contains("속도") ? "게임 속도 2배" : SpDiaPrice(it) ? "2배 가속" : "2.5배 가속") : (icon != null && icon.sprite != null && (icon.sprite.name.Contains("Coin") || icon.sprite.name.Contains("Gold")) ? "골드" : icon != null && icon.sprite != null && (icon.sprite.name.Contains("Gem") || icon.sprite.name.Contains("Diamond")) ? "다이아" : "우주석");
+            if(!spJumpY.ContainsKey(lbl)) spJumpY[lbl] = spLastSecY >= 0f ? spLastSecY : cy - 20f;   // 그 재화 칸이 처음 나오는 구역 띠
             string amt = num.Contains("속도") ? "구매함" : "+" + num;
             string pr = SpDiaPrice(it) ? "다이아 " + price : price;
-            Sprite isp = icon != null ? icon.sprite : null;
+            Sprite isp = spTab == 2 ? Skin("Icon_Timer") : icon != null ? icon.sprite : null;
             if(b != null) MdHit(c, x, cy, w, h, () => SpBuy(b, SpInfoOne(lbl + " " + num, pr, isp, Hex("#2c3570"), lbl, amt)));
         }
         int rows = (run.Count + 2) / 3;

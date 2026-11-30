@@ -125,7 +125,10 @@ public partial class RemasterUI
         Plate(s, "ad_btn_gold", 12f, 45f, 66f, 30f, 4f);
         RtIcon(s, "ItemIcon_Gift_Red", 12f + 17f, 60f, 22f);
         PxTextG(s, "보상", 12f + 31f, 60f, 12.5f, Color.white, 1.6f, TextAlignmentOptions.Left);
-        if(RtAnyClaim()) Plate(s, "sh_badge_red", 12f + 66f - 7f, 45f - 5f, 12f, 12f, 0f);
+        bool rtDot = RtAnyClaim();
+        if(rtDot) Plate(s, "mn_dot", 12f + 66f - 9f, 45f - 4f, 12f, 12f, 0f);   // 2026-11-30 빨간 점 통일 (예전 sh_badge_red 알약 그림)
+        // 서랍 '랭킹' 칸 점이 읽어요 (등급은 서버 순위를 받아야 알 수 있어서, 랭킹 창에서 마지막으로 본 결과를 기억해요)
+        if(PlayerPrefs.GetInt(RankDotKey, 0) != (rtDot ? 1 : 0)) PlayerPrefs.SetInt(RankDotKey, rtDot ? 1 : 0);
         MdHit(s, 10f, 42f, 70f, 36f, RtRewardOpen);
         // 탭 아래 묶음(탭·등급 칸·카드·목록)을 D 만큼 내려요 (2026-11-29 사용자: 살짝 내려 봐)
         float D = Tuning.Get("rank_body_dy", 8f);
@@ -273,6 +276,7 @@ public partial class RemasterUI
     //   명예 줄 (16, +288) 328 × 36 왕관 22 + 10.5 · [닫기] ad_btn_gray (80, +334) 200 × 40
     static readonly int[] RtRwDia = { 3000, 1000, 300, 100 };
     bool RtCanClaim(int k) => k >= 0 && k <= 3 && rtStageTier >= 0 && rtStageTier <= k && AugmentManager.Instance != null && !AugmentManager.Instance.RankRewardClaimed.Contains(k);
+    internal const string RankDotKey = "rank_reward_dot";
     bool RtAnyClaim() { for(int k = 0; k < 4; k++) if(RtCanClaim(k)) return true; return false; }
 
     void RtRewardOpen()

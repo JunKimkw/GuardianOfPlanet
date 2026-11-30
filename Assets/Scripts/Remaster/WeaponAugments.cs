@@ -603,11 +603,13 @@ public partial class AugmentManager
     }
 
     // 보스를 위쪽 가운데에 멈춰 세워요
-    public void DebugArenaBoss()
+    //  which: -1 = 지금 원정 단계 보스 (연습장 · 측정) · 0 = 중간 보스 · 1 = 관문 보스 (테스트실: 고른 행성 = PgPlanet)
+    public void DebugArenaBoss(int which = -1)
     {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         var em = EnemyManager.Instance;
-        if(em == null || InfiniteStage.Instance == null || !InfiniteStage.Instance.DebugSpawnBoss()) { ui.Toast("[개발] 원정 전투 중에만 부를 수 있어요", Color.white); return; }
+        int bi = which >= 0 ? Mathf.Max(0, RemasterUI.PgPlanet()) * ExpeditionZones.BossesPerZone + which : -1;
+        if(em == null || InfiniteStage.Instance == null || !InfiniteStage.Instance.DebugSpawnBoss(bi)) { ui.Toast("[개발] 원정 전투 중에만 부를 수 있어요", Color.white); return; }
         var b = em.bossData[em.bossData.Count - 1];
         var cam = GameManager.instance.mainCamera;
         b.transform.position = new Vector3(cam.transform.position.x, cam.transform.position.y + cam.orthographicSize * 0.55f, 0f);
@@ -616,6 +618,9 @@ public partial class AugmentManager
         // (2026-11-24) 관문 스테이지에서 부른 연습장 보스는 졸개 소환·보호막을 꺼요 (보스만 측정에 졸개 3마리가 섞였어요)
         if(DebugArena && b.TryGetComponent(out GateBossAbilities gate)) gate.enabled = false;
         if(DebugArena) { b.Armor = 0; b.EnemyHealth = b.CurrentHealth = System.Math.Max(1.0, ArenaRefDamage() * b.NumberScale * Tuning.Get("arena_hits", 15f) * Tuning.Get("arena_boss_mul", 10f)); }   // 연습장 보스: 일반 적의 arena_boss_mul 배 (죽으면 다시 안 나와요)
+        // 2026-11-30 사용자 "보스가 무적이야": 테스트실 '이 행성 적 전부' · '적 20 (무적)' 이 켠 '적 무적' 이 남아 있어서 추가한 보스도 안 죽었어요
+        //  → 보스를 추가하면 '적 무적' 을 꺼요 (때려서 잡아 보는 버튼이라). 다시 켜려면 연습장 '적 무적' 버튼
+        if(DebugArenaInvincible) { DebugArenaInvincible = false; ui.Toast("[개발] 보스 추가 · 적 무적 꺼짐", Color.white); }
 #endif
     }
 
@@ -631,17 +636,39 @@ public partial class AugmentManager
         var cam = GameManager.instance.mainCamera;
         Vector3 c = cam.transform.position; c.z = 0f;
         float h = cam.orthographicSize;
+        // 2026-11-30 사용자 "테스트에는 각 행성 모든 몬스터 다 나오게, 보스 포함": 자리마다 픽셀 몬스터 종류를 하나씩 + 보스 2종
+        var list = new System.Collections.Generic.List<(Enemy prefab, string kind)>();
         for(int i = 0; i < ExpeditionZones.EnemiesPerZone; i++) {
             int idx = Mathf.Clamp(planet * ExpeditionZones.EnemiesPerZone + i, 0, stage.enemyPrefab.Length - 1);
-            em.createInfiniteEnemy(stage.enemyPrefab[idx], stage.EnemyScale);
+            var pool = PixelMob.PoolFor(planet, i);
+            if(pool == null || Tuning.Get("pixel_mob", 1f) <= 0f) list.Add((stage.enemyPrefab[idx], null));
+            else foreach(var k in pool) list.Add((stage.enemyPrefab[idx], k));
+        }
+        int perRow = Mathf.Min(4, list.Count);
+        for(int n = 0; n < list.Count; n++) {
+            em.createInfiniteEnemy(list[n].prefab, stage.EnemyScale);
             var e = em.enemyData[em.enemyData.Count - 1];
-            e.transform.position = c + new Vector3((i - 1.5f) * 1.7f, h * 0.45f, 0f);
+            if(list[n].kind != null) PixelMob.SetKind(e, list[n].kind);
+            int row = n / perRow, col = n % perRow, inRow = Mathf.Min(perRow, list.Count - row * perRow);
+            e.transform.position = c + new Vector3((col - (inRow - 1) * 0.5f) * 1.8f, h * 0.12f - row * 1.7f, 0f);
             e.Armor = 0;
             e.EnemyHealth = e.CurrentHealth = 1e12;
             e.DebugFrozen = true;
             arenaHome[e] = e.transform.position;
         }
-        ui.Toast($"[개발] 테스트실: {ExpeditionZones.PlanetName(planet)} 적 4종 (멈춤 · 무적)", Color.white);
+        // 보스 2종 (중간 보스 · 관문 보스): 위쪽 왼쪽·오른쪽
+        for(int b = 0; b < ExpeditionZones.BossesPerZone && stage.bossPrefab != null && stage.bossPrefab.Length > 0; b++) {
+            int bi = Mathf.Clamp(planet * ExpeditionZones.BossesPerZone + b, 0, stage.bossPrefab.Length - 1);
+            em.CreateInfiniteBoss(stage.bossPrefab[bi], stage.EnemyScale);
+            var be = em.bossData[em.bossData.Count - 1];
+            be.transform.position = c + new Vector3((b == 0 ? -1f : 1f) * 1.9f, h * 0.55f, 0f);
+            if(be.TryGetComponent(out GateBossAbilities gate)) gate.enabled = false;
+            be.Armor = 0;
+            be.EnemyHealth = be.CurrentHealth = 1e12;
+            be.DebugFrozen = true;
+            arenaHome[be] = be.transform.position;
+        }
+        ui.Toast($"[개발] 테스트실: {ExpeditionZones.PlanetName(planet)} 몬스터 {list.Count}종 + 보스 2종 (멈춤 · 무적)", Color.white);
 #endif
     }
 
@@ -673,6 +700,8 @@ public partial class AugmentManager
         var em = EnemyManager.Instance;
         if(em == null) return;
         foreach(var e in em.enemyData) if(e != null && e._state != Enemy.EnemyState.dead) e.CurrentHealth = 1;
+        // 보스도 (2026-11-30 사용자 "보스가 무적이야": 테스트실 보스는 체력 1e12 라 이 버튼으로도 안 죽었어요 — 보스 목록을 빠뜨렸어요)
+        if(em.bossData != null) foreach(var e in em.bossData) if(e != null && e._state != Enemy.EnemyState.dead) e.CurrentHealth = 1;
         ui.Toast("[개발] 적 체력 1 — 다음 탄에 죽어요", Color.white);
 #endif
     }
@@ -1422,7 +1451,8 @@ public class LaserDrone : MonoBehaviour
         if(target == null || target._state == Enemy.EnemyState.dead || !target.gameObject.activeInHierarchy || !target.IsInRange) {
             Enemy next = focus ? AugmentManager.StrongestInRange() : ClosestTo(transform.position);
             // 목표가 바뀌면: 예전엔 처음부터 (2026-11-20). 2026-11-24: 세기를 그대로 들고 다음 적으로 (졸개 무리에서도 과열 방출이 나오게)
-            if(next != target) heat *= Tuning.Get("satlaser_heat_keep", 1f);
+            //  2026-11-30 사용자 "새로운 적을 노리면 처음부터 해야지" (보스가 죽고 새 보스가 나와도 4배로 바로 때렸어요) → 다시 처음부터 (기본 0)
+            if(next != target) heat *= Tuning.Get("satlaser_heat_keep", 0f);
             target = next;
         }
         if(target == null) { SetBeam(false); heat = Mathf.Max(0f, heat - Time.deltaTime / Mathf.Max(0.1f, Tuning.Get("satlaser_cool_time", 3f))); return; }   // 적이 없으면 천천히 식어요

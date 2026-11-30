@@ -930,9 +930,13 @@ public class GachaManager : MonoBehaviour, IDataPersistence
 
         randomStones = randomStones.OrderByDescending(w => ((int)w.stone.stoneGrade)).ToList();
 
-        for(int i = 0; i < randomStones.Count; i++) {
-            UpgradeStoneManager.instance.addStone(randomStones[i].stone, randomStones[i].stoneNumber);
-        }
+        // 강화석 뽑기는 산 것이라 행성 버프 · 환생 트리 보너스를 안 붙여요 (2026-11-30 점검: 결과 창 숫자보다 더 많이 들어왔어요)
+        PlanetBuffManager.ExactGrant = true;
+        try {
+            for(int i = 0; i < randomStones.Count; i++) {
+                UpgradeStoneManager.instance.addStone(randomStones[i].stone, randomStones[i].stoneNumber);
+            }
+        } finally { PlanetBuffManager.ExactGrant = false; }
 
         for(int i = 0; i < resultStonesData.Count; i++) {
             resultStonesData[i].gameObject.SetActive(false);

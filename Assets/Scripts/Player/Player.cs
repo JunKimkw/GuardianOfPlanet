@@ -321,6 +321,8 @@ public class Player : MonoBehaviour, IDataPersistence
     public void LevelUp()
     {
         Lvl++;
+        int lp = PlanetBuffManager.LevelUpParts();   // 행성 버프 트리 '레벨 업 우주석' (2026-11-30)
+        if(lp > 0) GameManager.SetParts(lp);
         setAttackDamage();
         setStats();
     }
@@ -392,10 +394,13 @@ public class Player : MonoBehaviour, IDataPersistence
         }
     }
 
+    // 2026-11-30 사용자: 자동 사냥 시간 → 가속 시간. AutoShootTime = 2배 가속 (초) · Speed25Time = 2.5배 가속 (초, 상점만)
     public void addAutoAttackTime_Sec(float time)
     {
         AutoShootTime += time;
     }
+    public float Speed25Time;
+    public void addSpeed25Time_Sec(float time) { Speed25Time += time; }
 
     public void LoadData(GameData data)
     {
@@ -404,6 +409,12 @@ public class Player : MonoBehaviour, IDataPersistence
         this.Lvl = data.lvl;
         this.exp = data.exp;
         this.AutoShootTime = data.AutoShootTime;
+        this.Speed25Time = data.Speed25Time;
+        // 예전 영구 2배를 산 사람 → 2배 가속 100시간 (한 번만, 2026-11-30 사용자 "영구 산 사람은 100시간")
+        if(data.gameSpeedBought && !data.speedLegacyGranted) {
+            this.AutoShootTime += Tuning.Get("speed_legacy_hours", 100f) * 3600f;
+            data.speedLegacyGranted = true;
+        }
 
         //추가 스탯
         this.Attack_Damage = data.Attack_Damage;
@@ -425,6 +436,7 @@ public class Player : MonoBehaviour, IDataPersistence
         data.lvl = this.Lvl;
         data.exp = this.exp;
         data.AutoShootTime = this.AutoShootTime;
+        data.Speed25Time = this.Speed25Time;
 
 
         //추가 스탯

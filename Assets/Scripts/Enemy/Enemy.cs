@@ -295,7 +295,8 @@ public partial class Enemy : MonoBehaviour
         if(Stunned)
             Stunned = Random.Range(0, 101) >= StunResistence;
 
-        if(Healthbar != null)
+        // 보스는 위쪽 보스 체력 막대(BossHpUI.cs)로 보여 줘서 몸 위 작은 막대는 안 켜요 (2026-11-30 사용자 "바가 아직 뜨는데") · boss_hp_bar 0 이면 예전처럼
+        if(Healthbar != null && !(IsBoss && RemasterUI.BossHpBarOn))
             Healthbar.slider.gameObject.SetActive(true);
 
         DamagePopup.Create(this.transform.position, totalDamage, Critical);

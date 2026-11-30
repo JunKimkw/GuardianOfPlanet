@@ -84,6 +84,7 @@ public partial class RemasterUI
         string stage = stageOn ? MtText(mtIS, "Stage/Text (TMP)") : "", hp = stageOn ? MtText(mtIS, "Health/Text (TMP)") : "", kill = stageOn ? MtText(mtIS, "MonsterCount/Text (TMP)") : "";
         // 2026-11-28 점검: 코인 숫자가 바뀔 때마다 위쪽을 통째로 다시 만들어 칩(상점 +) 누른 게 씹혔어요
         //  → 글자 길이(=자리)가 바뀔 때만 다시 만들고, 아니면 글자만 바꿔요
+        if(Tuning.Get("top_v2", 1f) > 0f) { MtUpdate2(lv, ef, res, stageOn, stage, kill); return; }
         string layout = stageOn + ":" + lv.Length + ":" + pct.Length + ":" + string.Join(",", System.Array.ConvertAll(res, r => r.Length)) + ":" + stage.Length + "," + hp.Length + "," + kill.Length;
         if(layout != mtKey) { mtKey = layout; MtBuildTop(lv, pct, res, stageOn); MtExpFill(ef); return; }
         MtSet(mtLvTx, "Lv " + lv); MtSet(mtPctTx, pct);
@@ -114,6 +115,139 @@ public partial class RemasterUI
         Vector3 cur = pop.position;
         Vector3 want = target + parent.TransformVector(new Vector3(off.x * pop.rect.width, off.y * pop.rect.height, 0f));
         if((cur - want).sqrMagnitude > 1e-6f) pop.position = new Vector3(want.x, want.y, cur.z);
+    }
+
+// ===== 위쪽 바 v2 (2026-11-30 사용자 "그 위에 바 UI 들 적용") — previews/new/top_hud21_ingame_life.png 의 위쪽 (top_hud15/21 의 topNoLife)
+    //  미리보기 값 (px, 360 × 780): 육각 레벨 tb2_hex (6, 7, 36 × 40) 'Lv' 7 #9fe6ff (가운데 24, 23) · 숫자 12 흰 (24, 31) · 경험치 (6, 50, 36 × 4) 남색 판 + #4fd2ff
+    //   가운데 (2026-11-30 "Stage 50 + 밑에 진행률 바"): 판 없이 'Stage' 12 + 숫자 18 · 아래 진행 막대 72 × 6 (가운데 x 186, 위 29.5) #7dff9a = 잡은 적 ÷ 전체
+    //   오른쪽 자원 알약 tb2_res 78 × 22 (276, 8) · (276, 34): 아이콘 26 가운데 (276, +11) · 숫자 12 흰 가운데 x 312 · + 버튼 tb2_plus 16 (336, +3 · 세로 가운데)
+    //  목숨(❤)은 위쪽에 없어요 → 맞았을 때만 우주선 위 HP 막대 (HitHpBarUI.cs). 광석 · 부품은 위쪽에서 뺐어요 (사용자 "강화석이랑 노란 강화석 없애고")
+    //  top_v2 0 이면 예전 바 (MtBuildTop)
+    Image mtXp2Fill, mtProg2Fill;
+    readonly List<Image> mtHpSegs = new List<Image>(), mtHpHi = new List<Image>();
+    int mtHpShown = -1;
+    // 레벨 엠블럼 단계 (Tuning lv_tier2~6 = 그 단계가 시작하는 레벨). 기본: 50 은 · 150 금 · 300 에메랄드 · 600 보라 · 1000 프리즘
+    static int MtLvTier(string lvText)
+    {
+        int lv = 0;
+        foreach(char c in lvText) if(char.IsDigit(c)) lv = lv * 10 + (c - '0'); else if(lv > 0) break;
+        if(lvText.Contains("MAX")) lv = 99999;
+        float[] at = { Tuning.Get("lv_tier2", 50f), Tuning.Get("lv_tier3", 150f), Tuning.Get("lv_tier4", 300f), Tuning.Get("lv_tier5", 600f), Tuning.Get("lv_tier6", 1000f) };
+        int t = 1;
+        for(int i = 0; i < at.Length; i++) if(lv >= at[i]) t = i + 2;
+        return t;
+    }
+    // 목숨 (지금 · 최대). 최대 = 시작 실드 3 + 증강 보너스 (지금이 더 많으면 지금)
+    static void MtLives(out int n, out int max)
+    {
+        var st = InfiniteStage.Instance;
+        n = st != null ? Mathf.Max(0, st.playerHealth) : 0;
+        int bonus = AugmentManager.Instance != null ? AugmentManager.Instance.ShieldBonus : 0;
+        max = Mathf.Clamp(Mathf.Max(3 + bonus, n), 1, 10);
+    }
+    float mtXp2W = 34f;
+    RectTransform mtStagePill;
+    float mtPillW;
+
+    // 큰 숫자 줄이기 (213,005 → 213K). 글자(1.11B 처럼 이미 줄인 것)는 그대로
+    static string MtShort(string v)
+    {
+        var digits = new System.Text.StringBuilder();
+        foreach(char c in v) { if(char.IsDigit(c)) digits.Append(c); else if(c != ',') return v; }
+        if(digits.Length == 0 || !long.TryParse(digits.ToString(), out long n)) return v;
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        if(n >= 1000000000L) return (System.Math.Floor(n / 1e7) / 100.0).ToString("0.##", ci) + "B";
+        if(n >= 1000000L) return (System.Math.Floor(n / 1e4) / 100.0).ToString("0.##", ci) + "M";
+        if(n >= 10000L) return (n / 1000L) + "K";
+        return n.ToString("N0", ci);
+    }
+
+    void MtUpdate2(string lv, float ef, string[] res, bool stageOn, string stage, string kill)
+    {
+        string c0 = MtShort(res[0]), c1 = MtShort(res[1]);
+        MtLives(out int hpN, out int hpMax);
+        string layout = "v2:" + stageOn + ":" + lv.Length + ":" + MtLvTier(lv) + ":" + c0.Length + "," + c1.Length + ":" + stage.Length + ":" + hpMax;
+        if(layout != mtKey) { mtKey = layout; MtBuildTop2(lv, c0, c1, stageOn, stage, hpMax); mtHpShown = -1; }
+        // 작은 HP 칸 색 (목숨이 바뀔 때만)
+        if(hpN != mtHpShown && mtHpSegs.Count > 0) {
+            mtHpShown = hpN;
+            Color on = hpN <= 1 ? Hex("#ff5a6a") : Hex("#4fd2ff"), hi = hpN <= 1 ? Hex("#ffc0c8") : Hex("#c8f5ff"), off = Hex("#000000");   // 깎인 칸 = 검정 (2026-11-30 사용자 "최대를 항상 표시하고 깎인 건 검정") — 예전 #3c425a 는 남색 바탕과 비슷해 안 보였어요
+            for(int k = 0; k < mtHpSegs.Count; k++) { mtHpSegs[k].color = k < hpN ? on : off; mtHpHi[k].color = k < hpN ? hi : Color.clear; }
+        }
+        MtSet(mtLvTx, lv); MtSet(mtResTx[0], c0); MtSet(mtResTx[1], c1); MtSet(mtStageTx, stage);
+        // 채움 폭 (둥근 끝 그림이라 4px 보다 짧으면 숨겨요)
+        if(mtXp2Fill != null) { var rt = mtXp2Fill.rectTransform; float w = mtXp2W * Mathf.Clamp01(ef); mtXp2Fill.enabled = w >= 4f; if(Mathf.Abs(rt.sizeDelta.x - w * K) > 0.5f) rt.sizeDelta = new Vector2(w * K, rt.sizeDelta.y); }
+        if(mtProg2Fill != null && stageOn) {
+            float prog = 0f;
+            var st = InfiniteStage.Instance;
+            if(st != null && int.TryParse(kill, out int left)) { int total = Mathf.Max(1, st.setEnemyNumber()); prog = Mathf.Clamp01(1f - (float)left / total); }
+            var rt = mtProg2Fill.rectTransform; float w = mtPillW * prog * K;   // mtPillW = 진행 막대 안쪽 폭 72
+            mtProg2Fill.enabled = w >= 4f * K;
+            if(Mathf.Abs(rt.sizeDelta.x - w) > 0.5f) rt.sizeDelta = new Vector2(w, rt.sizeDelta.y);
+        }
+    }
+
+    void MtBuildTop2(string lv, string c0, string c1, bool stageOn, string stage, int hpMax = 5)
+    {
+        mtHpSegs.Clear(); mtHpHi.Clear();
+        foreach(Transform ch in mtTop) Destroy(ch.gameObject);
+        var s = mtTop;
+        mtResTx[2] = mtResTx[3] = null; mtPctTx = null; mtHpTx = null; mtKillTx = null; mtExpFill = null;
+        // ---- 레벨 (2026-11-30 사용자 "그냥 너 스타일대로 꾸며 봐"): 오른쪽 자원 알약과 같은 짜임
+        //  남색 알약 tb2_res (14, 8, 66 × 22) + 왼쪽에 겹친 파란 육각 엠블럼 tb2_lvicon 26 × 28 (가운데 15, 19) + 'Lv' 9 #9fe6ff · 숫자 13 흰 (가운데 x 54)
+        //  아래 경험치 B1 막대: 판 tb2_bar_bg (6, 34, 74 × 7) · 채움 tb2_bar_xp 안 70 × 3
+        //  2026-11-30 사용자 "레벨에 따라 배지 다르게": 엠블럼 tb2_lv_t1~6 (동 · 은 · 금 · 에메랄드 · 보라 · 프리즘+왕관)
+        //   그림 폭 34 (육각 4~30) · 날개 단계 42 (육각 8~34). 날개가 화면 왼쪽에 잘리지 않게 레벨 묶음을 4 오른쪽으로 (알약 18 · 엠블럼 가운데 19)
+        //  2026-11-30 사용자 "날개들을 다 없애고 그냥 색깔만 바꿔 줘" (날개가 어색하고 화면 왼쪽에 잘림) → 6 단계 모두 34 × 28 육각 (색만 다름 · 6 단계는 왕관)
+        int tier = MtLvTier(lv);
+        float ew = 34f;
+        Plate(s, "tb2_res", 18f, 8f, 66f, 22f, 0f);
+        Plate(s, "tb2_lv_t" + tier, 19f - ew / 2f, 19f - 14f, ew, 28f, 2f);
+        float wl = MeasureG("Lv", 9f), wn = MtW(lv, 13f), lx = 58f - (wl + 3f + wn) / 2f;
+        PxText(s, "Lv", lx, 19.5f, 9f, Hex("#9fe6ff"), 1.2f, Navy, TextAlignmentOptions.Left);
+        mtLvTx = PxText(s, lv, lx + wl + 3f, 19f, 13f, Color.white, 1.8f, Navy, TextAlignmentOptions.Left);
+        Plate(s, "tb2_bar_bg", 10f, 34f, 74f, 7f, 2f);
+        mtXp2Fill = Plate(s, "tb2_bar_xp", 12f, 36f, 70f, 3f, 0f);
+        mtXp2W = 70f;
+        // ---- 가운데 stage 알약 (+ 진행 줄)
+        mtStageTx = null; mtProg2Fill = null; mtStagePill = null;
+        if(stageOn) {
+            // 2026-11-30 사용자 "그냥 Stage 50 적고 밑에 진행률 바": 판 없이 외곽선 글자 'Stage' 12 #cfd8ff + 숫자 18 흰 (가운데 x 186, 줄 가운데 y 18)
+            //  아래 진행 막대 72 × 6 (남색 테두리 · 안 70 × 4 흐린 바탕 · #7dff9a 채움), 위 29.5
+            float swl = MeasureG("Stage", 12f), swn = MtW(stage, 18f);
+            float x0 = 186f - (swl + 5f + swn) / 2f;
+            PxText(s, "Stage", x0, 18.5f, 12f, Hex("#cfd8ff"), 1.6f, Navy, TextAlignmentOptions.Left);
+            mtStageTx = PxText(s, stage, x0 + swl + 5f, 18f, 18f, Color.white, 2f, Navy, TextAlignmentOptions.Left);
+            // 진행 막대 B1: 판 tb2_bar_bg 76 × 8 (가운데 186, 위 30) · 안 72 × 4 채움 tb2_bar_st
+            mtPillW = 72f;
+            Plate(s, "tb2_bar_bg", 186f - 38f, 30f, 76f, 8f, 2f);
+            mtProg2Fill = Plate(s, "tb2_bar_st", 186f - 36f, 32f, 0f, 4f, 0f);
+            // 항상 보이는 작은 HP (2026-11-30 사용자 "HP 얼마나 남았는지 작게라도" → B "Stage 밑", previews/new/hp_mini_abc.png)
+            //  가운데 186 · 위 44: 'HP' 7 #9fd8ff + 3 + 남색 판 (칸 6 × 5 · 사이 1 · 테두리 1.5) · 남은 칸 #4fd2ff (위 1.5 밝게 #c8f5ff) · 잃은 칸 #3c425a · 1 개면 빨강
+            float hl = MeasureG("HP", 7f), bw = 3f + hpMax * 6f + (hpMax - 1) * 1f, hx = 186f - (hl + 3f + bw) / 2f;
+            PxText(s, "HP", hx, 48f, 7f, Hex("#9fd8ff"), 1f, Navy, TextAlignmentOptions.Left);
+            MtSolid(s, hx + hl + 3f, 44f, bw, 8f, Navy);
+            for(int k = 0; k < hpMax; k++) {
+                float x = hx + hl + 3f + 1.5f + k * 7f;
+                mtHpSegs.Add(MtSolid(s, x, 45.5f, 6f, 5f, Hex("#4fd2ff")));
+                mtHpHi.Add(MtSolid(s, x, 45.5f, 6f, 1.5f, Hex("#c8f5ff")));
+            }
+        }
+        // ---- 오른쪽 자원 알약 (코인 · 보석)
+        var src = new (Transform t, string icon, string val)[] { (MtRes("Coin"), "Icon_Coin", c0), (MtRes("Gem"), "Icon_Gem", c1) };
+        for(int i = 0; i < 2; i++) {
+            float y = 8f + i * 26f;
+            Plate(s, "tb2_res", 276f, y, 78f, 22f, 0f);
+            MtIcon(s, MtSprite(src[i].t, src[i].icon), 276f, y + 11f, 26f);
+            mtResTx[i] = PxText(s, src[i].val, 312f, y + 11f, 12f, Color.white, 1.8f, Navy);
+            Plate(s, "tb2_plus", 336f, y + 3f, 16f, 16f, 2f);   // 2026-11-30 사용자 "+ 들 좀 내려서 가운데로": 위 +1 → +3 (알약 22 의 가운데 = +11)
+            var b = src[i].t != null ? src[i].t.Find("Button") : null; var bb = b != null ? b.GetComponent<Button>() : null;
+            int ri = i;
+            if(bb != null) MdHit(s, 262f, y - 2f, 94f, 26f, () => { ShopJumpTo(ri); bb.onClick.Invoke(); });   // 2026-11-30 그 재화 칸으로 스크롤 (ShopSheetUI.ShopJumpTo)
+        }
+        // 메뉴 창 기준 칸 (보이지 않음) — 예전과 같은 자리
+        mtMenuBtn = PxBox("MenuAnchor", s, 354f - 60f, 36f, 60f, 22f);
+        FullText(s);
     }
 
     // 경험치 비율과 글자 (만렙이면 MAX — 원래 Player 와 같아요)
@@ -176,7 +310,9 @@ public partial class RemasterUI
         string stage = "", hp = "", kill = "";
         if(stageOn) {
             stage = MtText(mtIS, "Stage/Text (TMP)"); hp = MtText(mtIS, "Health/Text (TMP)"); kill = MtText(mtIS, "MonsterCount/Text (TMP)");
-            sw += 8f + MeasureG("스테이지", 10f) + 8f + MtW(stage, 14f) + 8f + 12f + 2f + MtW(hp, 11f) + 5f + 12f + 2f + MtW(kill, 11f);
+            // 목숨(❤)은 맞았을 때만 우주선 위 HP 막대로 (HitHpBarUI.cs, 2026-11-30 사용자 "항상 표시 말고") — top_show_hp 1 이면 예전처럼
+            bool showHp = Tuning.Get("top_show_hp", 0f) > 0f;
+            sw += 8f + MeasureG("스테이지", 10f) + 8f + MtW(stage, 14f) + 8f + (showHp ? 12f + 2f + MtW(hp, 11f) + 5f : 0f) + 12f + 2f + MtW(kill, 11f);
         } else sw -= 8f + 1f;   // 스테이지가 없으면 나눔 선도 빼요
         sw += 14f;
         Plate(s, "tb_strip", 0f, 32f, sw, 24f, 0f);
@@ -189,8 +325,10 @@ public partial class RemasterUI
             MtSolid(s, x, cy - 6f, 1f, 12f, new Color(1f, 1f, 1f, 0.2f)); x += 1f + 8f;
             PxText(s, "스테이지", x, cy, 10f, Hex("#ffd23f"), 1.2f, Navy, TextAlignmentOptions.Left); x += MeasureG("스테이지", 10f) + 8f;
             mtStageTx = PxText(s, stage, x, cy, 14f, Color.white, 1.6f, Navy, TextAlignmentOptions.Left); x += MtW(stage, 14f) + 8f;
-            MtIcon(s, MtSprite(mtIS, "Health/Icon_Skull"), x + 6f, cy, 12f); x += 14f;
-            mtHpTx = PxText(s, hp, x, cy, 11f, Color.white, 1.6f, Navy, TextAlignmentOptions.Left); x += MtW(hp, 11f) + 5f;
+            if(Tuning.Get("top_show_hp", 0f) > 0f) {
+                MtIcon(s, MtSprite(mtIS, "Health/Icon_Skull"), x + 6f, cy, 12f); x += 14f;
+                mtHpTx = PxText(s, hp, x, cy, 11f, Color.white, 1.6f, Navy, TextAlignmentOptions.Left); x += MtW(hp, 11f) + 5f;
+            }
             MtIcon(s, MtSprite(mtIS, "MonsterCount/Icon_Skull"), x + 6f, cy, 12f); x += 14f;
             mtKillTx = PxText(s, kill, x, cy, 11f, Color.white, 1.6f, Navy, TextAlignmentOptions.Left);
         }
@@ -230,7 +368,9 @@ public partial class RemasterUI
         if(exEntry.gameObject.activeSelf != show) exEntry.gameObject.SetActive(show);
         if(!show) { ExClose(); return; }
         string label = $"원정 {ExAugCount()}";
-        bool can = mgr.CanRebirth;
+        // 빨간 점 = 환생할 수 있게 된 뒤 아직 원정 창을 안 열어 봤을 때만 (2026-11-30 사용자 "원정도 계속 켜져 있는데 확인할 게 없던데")
+        //  예전엔 환생 문턱만 넘으면 환생할 때까지 계속 켜져 있었어요. 환생 횟수마다 한 번 열어 보면 꺼지고, 다음 환생 뒤 다시 문턱을 넘으면 또 떠요
+        bool can = mgr.CanRebirth && PlayerPrefs.GetInt(ExDotSeenKey, -1) != mgr.RebirthCount;
         string key = label + can;
         if(key != exEntryKey) {
             exEntryKey = key;
@@ -248,9 +388,11 @@ public partial class RemasterUI
         if(exSheet != null && exSheet.gameObject.activeSelf) ExBuildSheet(false);
     }
 
+    const string ExDotSeenKey = "ex_dot_seen_rebirth";
     void ExOpen()
     {
         if(mdBase == null) return;
+        if(mgr != null && mgr.CanRebirth && PlayerPrefs.GetInt(ExDotSeenKey, -1) != mgr.RebirthCount) { PlayerPrefs.SetInt(ExDotSeenKey, mgr.RebirthCount); exEntryKey = null; }
         MdClose(); MnClose();
         if(exSheet == null) { exSheet = PxBox("ExpedSheet", mdBase, 0, 0, 360, 780); }
         exSheet.SetAsLastSibling();

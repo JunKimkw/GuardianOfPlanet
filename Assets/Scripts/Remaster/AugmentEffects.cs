@@ -573,7 +573,7 @@ public partial class AugmentManager
         if(invulnLeft > 0) return 0;
         if(aegisLeft > 0) {
             aegisLeft--;
-            ui.Toast("아이기스가 막았어요!", AugmentDefs.TagColor(AugTag.Guard));
+            // (토스트 "아이기스가 막았어요!" 는 뺐어요 — 막으면 충격파 + 짧은 무적이 보여서 (HitGuard), 2026-11-30 사용자 "토스트 빼 줘")
             return 0;
         }
         return loss;

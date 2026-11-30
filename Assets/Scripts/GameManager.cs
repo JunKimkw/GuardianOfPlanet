@@ -86,8 +86,25 @@ public class GameManager : MonoBehaviour, IDataPersistence
     }
 
     // Update is called once per frame
+    public static float FastSpeed => Tuning.Get("speed_fast", 2.5f);   // 상점 가속 (표시 배속)
+    // 가속 시간 줄이기: x2 · x2.5 로 켜 둔 동안 실제 시간만큼 줄고, 다 쓰면 한 단계 내려가요 (멈춰 있을 땐 안 줄어요)
+    void TickSpeedTime()
+    {
+        var p = Player.instance;
+        if(p == null || Time.timeScale <= 0.01f || (AugmentManager.Instance != null && AugmentManager.Instance.UIPaused)) return;
+        float d = DisplaySpeed, dt = Time.unscaledDeltaTime;
+        if(Mathf.Abs(d - FastSpeed) < 0.01f) {
+            p.Speed25Time = Mathf.Max(0f, p.Speed25Time - dt);
+            if(p.Speed25Time <= 0f) { SetDisplaySpeed(p.AutoShootTime > 0f ? 2f : 1.5f); saveGameSpeedandAuto(DisplaySpeed * SpeedBase, WeaponManager.instance != null && WeaponManager.instance.shootType == WeaponManager.ShootType.AutoShoot); }
+        } else if(Mathf.Abs(d - 2f) < 0.01f) {
+            p.AutoShootTime = Mathf.Max(0f, p.AutoShootTime - dt);
+            if(p.AutoShootTime <= 0f) { SetDisplaySpeed(1.5f); saveGameSpeedandAuto(DisplaySpeed * SpeedBase, WeaponManager.instance != null && WeaponManager.instance.shootType == WeaponManager.ShootType.AutoShoot); }
+        }
+    }
+
     void Update()
     {
+        TickSpeedTime();
         if(Time.timeScale > 0.9f) {
             //TotalPlayedTime
             totalPlayedTime += Time.unscaledDeltaTime;
@@ -211,13 +228,18 @@ public class GameManager : MonoBehaviour, IDataPersistence
         float d = a / SpeedBase;
         if(d >= 0.99f)
             PlayerPrefs.SetFloat("lastGameSpeedDisplay", d);
-        PlayerPrefs.SetInt("lastAutoAttack", b ? 1 : 0);
+        // 행성 전투는 늘 직접 조준이라 (2026-11-30 · StageManager.PlanetManual) 그때의 '수동' 은 저장하지 않아요 → 원정으로 돌아가면 원래 자동 설정 그대로
+        if(!StageManager.PlanetManualNow) PlayerPrefs.SetInt("lastAutoAttack", b ? 1 : 0);
     }
 
     public void loadGameSpeedandAuto()
     {
         float saved = PlayerPrefs.HasKey("lastGameSpeedDisplay") ? PlayerPrefs.GetFloat("lastGameSpeedDisplay") : 1f;
-        if(saved < 1f || saved > 2.01f) saved = 1f;   // 개발용 x5·x10 은 다시 켤 때 x1 로
+        if(saved < 1f || saved > FastSpeed + 0.01f) saved = 1f;   // 개발용 x5·x10 은 다시 켤 때 x1 로
+        // 가속 시간이 없으면 그 속도로 시작하지 않아요 (2026-11-30)
+        var pl = Player.instance;
+        if(Mathf.Abs(saved - FastSpeed) < 0.01f && (pl == null || pl.Speed25Time <= 0f)) saved = pl != null && pl.AutoShootTime > 0f ? 2f : 1.5f;
+        if(Mathf.Abs(saved - 2f) < 0.01f && (pl == null || pl.AutoShootTime <= 0f)) saved = 1.5f;
         SetDisplaySpeed(saved);
 
         if(PlayerPrefs.HasKey("lastAutoAttack")) {
@@ -322,19 +344,26 @@ public class GameManager : MonoBehaviour, IDataPersistence
 
     public static void SetParts(long n)
     {
+        // 행성 버프 트리 '우주석 획득' (2026-11-30): 받는 우주석만 · 소수 몫은 확률로. 돈으로 산 우주석은 SetPartsExact
+        if(n > 0) { double f = n * (double)PlanetBuffManager.PartsMul; long k = (long)System.Math.Floor(f); n = k + (UnityEngine.Random.value < f - k ? 1 : 0); }
         instance.Parts += n;
     }
+    public static void SetPartsExact(long n) { instance.Parts += n; }
 
     public void addParts(long n) => Parts += n;
 
     public static void SetTimeScale()
     {
-        // 표시 배속 기준으로 x1 → x1.5 → x2(구매) → x1 (실제는 × SpeedBase)
+        // 표시 배속 기준으로 x1 → x1.5 → x2 (2배 가속 시간이 있을 때) → x2.5 (2.5배 가속 시간이 있을 때) → x1 (실제는 × SpeedBase)
+        //  2026-11-30 사용자: 영구 2배 대신 시간제 2배 · 2.5배 (Player.AutoShootTime · Speed25Time, 켜 둔 동안 줄어요 · TickSpeedTime)
         float d = DisplaySpeed;
+        bool has2 = Player.instance != null && Player.instance.AutoShootTime > 0f, has25 = Player.instance != null && Player.instance.Speed25Time > 0f;
         if(d <= 1.01f)
             SetDisplaySpeed(1.5f);
         else if(Mathf.Abs(d - 1.5f) < 0.01f)
-            SetDisplaySpeed(instance.GameSpeedBought ? 2f : 1f);
+            SetDisplaySpeed(has2 ? 2f : has25 ? FastSpeed : 1f);
+        else if(Mathf.Abs(d - 2f) < 0.01f)
+            SetDisplaySpeed(has25 ? FastSpeed : 1f);
         else
             SetDisplaySpeed(1f);
 

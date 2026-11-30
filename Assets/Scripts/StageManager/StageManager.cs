@@ -157,6 +157,8 @@ public class StageManager : MonoBehaviour
         first = abyss ? !aug.AbyssMapCleared(p, m) : !s.StageCleared;
     }
     public bool PlanetBattle => InBattle;
+    public static bool PlanetManual => Tuning.Get("planet_manual", 1f) > 0f;
+    public static bool PlanetManualNow => PlanetManual && instance != null && instance.InBattle;   // 지금 행성 전투 중 (직접 조준)
     public int PlanetMapIndex => currentPlanet == null || currentStage == null ? 0 : Mathf.Max(0, System.Array.IndexOf(currentPlanet.StagesOfThisPlanet, currentStage));
 
     // 행성 안 뒤쪽 맵일수록 더 단단하게 (2026-11-25 사용자: 증강이 맵마다 이어지니까 뒤쪽 맵은 어렵게, x-1 은 무난하게. 막 고르면 질 수 있게)
@@ -433,7 +435,9 @@ public class StageManager : MonoBehaviour
         //Load GameSpeed and Auto
         GameManager.instance.loadGameSpeedandAuto();
         // (2026-11-25 3-1 원인) 수동 조준이면 기본총이 적이 아니라 손가락(마우스) 쪽으로 쏴서 폭격기만 잡았어요 → 행성은 자동 조준으로 시작 (planet_force_auto 1)
-        if(Tuning.Get("planet_force_auto", 1f) > 0f) WeaponManager.instance.shootType = WeaponManager.ShootType.AutoShoot;
+        // 2026-11-30 사용자 "자동 사냥은 원정에서만, 행성 스테이지는 직접 플레이": planet_manual 1 이면 행성은 늘 직접 조준 (자동 버튼을 눌러도 안 바뀌어요)
+        if(PlanetManual) WeaponManager.instance.shootType = WeaponManager.ShootType.NormalShoot;
+        else if(Tuning.Get("planet_force_auto", 1f) > 0f) WeaponManager.instance.shootType = WeaponManager.ShootType.AutoShoot;
 
         //Stop Infinite Stage
         InfiniteStage.Instance.PauseInfiniteStage();
@@ -560,7 +564,9 @@ public class StageManager : MonoBehaviour
     }
     public void ResultTabActive(bool a)
     {
-        GameManager.instance.saveGameSpeedandAuto(Time.timeScale, WeaponManager.instance.shootType == WeaponManager.ShootType.AutoShoot);
+        // 행성은 직접 조준이라 지금 '수동' 을 원정 설정으로 저장하지 않아요 (2026-11-30) — 원래 자동 설정을 그대로 둬요
+        bool keepAuto = PlanetManual ? PlayerPrefs.GetInt("lastAutoAttack", 1) == 1 : WeaponManager.instance.shootType == WeaponManager.ShootType.AutoShoot;
+        GameManager.instance.saveGameSpeedandAuto(Time.timeScale, keepAuto);
         WeaponManager.instance.shootType = WeaponManager.ShootType.NormalShoot;
         //Next Stage Button
         nextStageButton.interactable = currentPlanet.StagesOfThisPlanet[currentPlanet.StagesOfThisPlanet.Length - 1].StageName != currentStage.StageName;

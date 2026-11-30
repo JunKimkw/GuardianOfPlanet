@@ -31,7 +31,7 @@ public partial class RemasterUI
     readonly List<Renderer> pgHidden = new List<Renderer>();
 
     // 지금 싸우는 행성 (0부터)
-    static int PgPlanet()
+    internal static int PgPlanet()
     {
         if(TestPlanet >= 0) return TestPlanet;
         var sm = StageManager.instance;
