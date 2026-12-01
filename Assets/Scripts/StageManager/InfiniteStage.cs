@@ -73,11 +73,18 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
     // 리마스터: 원정(무한 스테이지)이 지금 진행 중인지
     public bool IsRunning => InBattle;
 
+    // 시작 실드 = 최대 실드 (3 + 실드 +). 실드 고정(규칙 카드)이면 그 칸 그대로 — 실드 + 는 꺼져요
     int StartingShield()
     {
-        int bonus = AugmentManager.Instance != null ? AugmentManager.Instance.ShieldBonus : 0;
+        var aug = AugmentManager.Instance;
+        int fix = aug != null ? aug.ShieldFix : 0;
+        if(fix > 0) return fix;
+        int bonus = aug != null ? aug.ShieldBonus : 0;
         return Mathf.Max(1, 3 + bonus);
     }
+    public int MaxShield => StartingShield();
+    // 증강 v3 2단계 (2026-12-01 사용자 결정 3): 1 = 실드 회복은 최대 실드까지 · 0 = 예전 (재생이 끝없이 쌓였어요)
+    public static bool ShieldCapOn => Tuning.Get("aug_shield_max", 1f) > 0f;
 
     // 리마스터: 원정을 특정 스테이지에서 다시 시작 (환생, 기존 유저 보상 후 재시작)
     public void JumpToStage(int stage)
@@ -97,14 +104,39 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
     }
 
     // 리마스터: 실드 수가 바뀌는 증강을 얻었을 때 현재 실드에도 바로 반영
+    //  (최대 실드를 넘지 않아요 — 실드 + 증강은 최대가 먼저 늘어서 지금 실드도 +1 이 돼요)
     public void AddShieldNow(int delta)
     {
-        playerHealth = Mathf.Max(1, playerHealth + delta);
+        int v = playerHealth + delta;
+        if(ShieldCapOn) v = Mathf.Min(v, StartingShield());
+        playerHealth = Mathf.Max(1, v);
         HealthText.text = playerHealth.ToString();
     }
 
+#if UNITY_EDITOR
+    // [개발] tuning.txt 의 dev_hit_req 숫자를 올리면 진짜 피격 1번 (실드 -1 → 0 이면 다시 시작 · 추락). 플레이를 시작할 때 값은 기준으로만 써요 (shot_request 처럼)
+    //  추락 · 실드 고정 시험용 (2026-12-01 증강 v3 2단계) — 센 계정은 적이 우주선에 잘 안 닿아서
+    float devHitSeen = float.NaN;
+    void DevHitRequest()
+    {
+        float v = Tuning.Get("dev_hit_req", 0f);
+        if(float.IsNaN(devHitSeen)) { devHitSeen = v; return; }
+        if(v == devHitSeen) return;
+        devHitSeen = v;
+        if(!InBattle) { Debug.Log("[개발] dev_hit_req: 원정 전투 중이 아니라서 건너뛰어요"); return; }
+        int before = playerHealth;
+        LoseShield(1);
+        HealthText.text = playerHealth.ToString();
+        Debug.Log($"[개발] dev_hit_req: 피격 1번 → 실드 {before} → {playerHealth} (최대 {StartingShield()})");
+        CheckShieldZero();
+    }
+#endif
+
     private void Update()
     {
+#if UNITY_EDITOR
+        DevHitRequest();
+#endif
         if(InBattle && !AugmentManager.DebugTestMode) {   // 테스트 모드: 스테이지가 넘어가지 않아요
             if(KilledEnemy >= setEnemyNumber() && !BossSpawned) {
                 if(CurrentStage % 10 == 0) {
@@ -203,11 +235,13 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         exp = (int)System.Math.Min(int.MaxValue, exp * (double)PlanetBuffManager.BossExpMul);
         if(PlanetBuffManager.Lucky("gold2x", 0.05f)) gold *= 2;
         if(PlanetBuffManager.Lucky("exp2x", 0.05f)) exp = (int)System.Math.Min(int.MaxValue, exp * 2L);
-        gold += (long)(stageGold * (double)PlanetBuffManager.StageBonusPct);   // 스테이지 보너스
+        // 추락 뒤 다시 깬 보스 (증강 v3 2단계): 보스를 잡는 골드 · 경험치만, 스테이지 보너스 · 보스 강화석 · 먼지는 없어요
+        bool replay = AugmentManager.Instance != null && AugmentManager.Instance.IsReplayStage(Instance.CurrentStage);
+        if(!replay) gold += (long)(stageGold * (double)PlanetBuffManager.StageBonusPct);   // 스테이지 보너스
         stageGold = 0;
-        int bs = PlanetBuffManager.BossStones();   // 보스 강화석
+        int bs = replay ? 0 : PlanetBuffManager.BossStones();   // 보스 강화석
         if(bs > 0 && UpgradeStoneManager.instance != null) UpgradeStoneManager.instance.addStone(UpgradeStone.TypeOfStone.Normal, bs);
-        int dust = PlanetBuffManager.BossDust() + (gate ? PlanetBuffManager.GateDust() : 0);
+        int dust = replay ? 0 : PlanetBuffManager.BossDust() + (gate ? PlanetBuffManager.GateDust() : 0);
         if(dust > 0 && AugmentManager.Instance != null) AugmentManager.Instance.AddStardust(dust);
         GameManager.Enemy_Dead_Player_EXP_UP(exp);
         GameManager.Enemy_Dead_Money_UP(gold);
@@ -249,14 +283,23 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
                 RemainedMonsterText.text = (setEnemyNumber() - KilledEnemy).ToString();
         }
         HealthText.text = playerHealth.ToString();
+        CheckShieldZero();
+    }
+
+    // 실드 0 이면 적을 치우고 다시 시작 (보통 같은 스테이지, 추락이면 앞 스테이지)
+    void CheckShieldZero()
+    {
         if(playerHealth <= 0) {
             SpawningEnemy = false;
             InBattle = false;
             EnemyManager.Instance.removeAllEnemies();
             StopAllCoroutines();
 
-            //Auto Restart
-            StartCoroutine(restartStage());
+            //Auto Restart — 추락(증강 v3 2단계: 유리 대포 · 마지막 별의 대가)이면 앞 스테이지에서
+            var aug = AugmentManager.Instance;
+            if(aug != null) aug.NoteStageReached(CurrentStage);
+            int to = aug != null && aug.FallOnZero ? AugmentManager.FallTarget(CurrentStage) : CurrentStage;
+            StartCoroutine(restartStage(to));
         }
     }
 
@@ -273,6 +316,7 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         setEnemyIndex();
         setSpawnSpeed();
         setEnemyScale();
+        if(AugmentManager.Instance != null) AugmentManager.Instance.OnStageStart();   // 아이기스 다시 채우기 등 (실드 0 으로 다시 시작할 때도)
         StartSpawningEnemy();
         GridManager.instance.ToVillage();
         ApplyZoneVisuals();
@@ -287,16 +331,22 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
 
         ResultTab_Cleared.SetActive(true);
 
+        // 추락 뒤 다시 깬 스테이지 (증강 v3 2단계): 스테이지 보상 · 증강 고르기 · 룰렛 · 퀘스트 횟수 없음
+        bool replay = AugmentManager.Instance != null && AugmentManager.Instance.IsReplayStage(CurrentStage - 1);
+        if(replay) Debug.Log($"[추락] {CurrentStage - 1}스테이지는 이번 원정에서 이미 넘은 곳 → 스테이지 보상 · 증강 고르기 · 룰렛 없음");
+
         //SetPrize
-        setPrize();
+        setPrize(replay);
 
         //리마스터: 스테이지 클리어 → 증강 뽑기 등
         if(AugmentManager.Instance != null)
             AugmentManager.Instance.OnStageCleared(CurrentStage - 1);
 
         //Achievement
-        AchievementManager.instance.InfiniteStageDaily++;
-        AchievementManager.instance.InfiniteStageWeekly++;
+        if(!replay) {
+            AchievementManager.instance.InfiniteStageDaily++;
+            AchievementManager.instance.InfiniteStageWeekly++;
+        }
 
         //LeaderBoard Update
         LeaderBoardManager.Instance.AddInfiniteStageScore();
@@ -328,11 +378,21 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         ResultTab_Cleared.SetActive(false);
 
         yield return new WaitForSecondsRealtime(Mathf.Max(0f, Tuning.Get("stage_wait_time", 0.7f)));
+        // 실드 고정이 그 사이 켜졌으면(규칙 카드) 최대 실드로 맞춰요
+        if(ShieldCapOn && playerHealth > StartingShield()) { playerHealth = StartingShield(); HealthText.text = playerHealth.ToString(); }
+        if(AugmentManager.Instance != null) AugmentManager.Instance.OnStageStart();
         StartSpawningEnemy();
     }
 
-    public void setPrize()
+    // replay = 추락 뒤 다시 깬 스테이지: 보상 칸을 모두 숨기고 아무것도 안 줘요 (증강 v3 2단계)
+    public void setPrize(bool replay = false)
     {
+        if(replay) {
+            foreach(var go in new[] { GoldReward_gameObject, DiamondReward_gameObject, NormalChestReward_gameObject, SpecialChestReward_gameObject, StoneChestReward_gameObject,
+                                      NormalStoneReward_gameObject, RareStoneReward_gameObject, EpicStoneReward_gameObject, UniqueStoneReward_gameObject, LegendaryStoneReward_gameObject, AncientStoneReward_gameObject })
+                if(go != null) go.SetActive(false);
+            return;
+        }
         //Gold
         GoldReward_gameObject.SetActive(true);
         GoldReward_gameObject.GetComponentInChildren<TextMeshProUGUI>().text = GameManager.instance.MoneyStringForInfiniteStage(getPrizeMoney());
@@ -420,12 +480,13 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         return System.Math.Max(1, RemasterBalance.StageClearGold(Mathf.Max(1, CurrentStage - 1)));
     }
 
-    IEnumerator restartStage()
+    // to = 다시 시작할 스테이지 (보통 지금 스테이지, 추락이면 앞 스테이지)
+    IEnumerator restartStage(int to)
     {
         SoundManager.Instance.playDefeat();
 
         ResultTab_Failed.SetActive(true);
-        currentStageText_Failed.text = "스테이지 " + CurrentStage;
+        currentStageText_Failed.text = to == CurrentStage ? "스테이지 " + CurrentStage : $"스테이지 {CurrentStage} → {to}";
 
         timeSlider_Failed.maxValue = 3;
         timeSlider_Failed.value = 3;
@@ -435,6 +496,7 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
             yield return null;
         }
         ResultTab_Failed.SetActive(false);
+        CurrentStage = Mathf.Max(1, to);   // SetStageBeforeEntering 이 배경 · 적 종류 · 스테이지 글을 이 스테이지로 다시 맞춰요
         SetStageBeforeEntering();
     }
 

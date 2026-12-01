@@ -270,7 +270,7 @@ public partial class AugmentManager
     {
         var m = Instance;
         if(m == null || !m.Active || damage <= 0) return;
-        m.explosions.Add(new PendingExplosion { pos = pos, depth = 1, damage = damage, radius = radius, time = Time.time, src = src });
+        m.explosions.Add(new PendingExplosion { pos = pos, depth = 1, damage = damage, radius = radius, time = Time.time, src = src, weapon = true });
     }
 
     // 무기 코드에서 쓰는 적 찾기 (화면 안, 살아 있는 적)

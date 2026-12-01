@@ -92,11 +92,13 @@ public static class DevTools
     {
         var m = AugmentManager.Instance;
         if(m == null) return "?";
+        // 증강 피해 계산 스위치(aug_dmg_pool)도 이름에 넣어요 → 바꾸면 따로 기록돼서 0 / 1 을 나란히 비교할 수 있어요 (2026-12-01)
+        string pool = AugmentManager.DmgPool ? " · 새 피해 계산" : " · 예전 피해 계산";
         var solo = m.DebugSoloWeapon();
-        if(solo == SideWeapon.None) return "여러 무기";
+        if(solo == SideWeapon.None) return "여러 무기" + pool;
         string name = AugmentDefs.WeaponName(solo);
         int f = m.FusionOf(solo);
-        return f >= 0 ? $"{AugmentDefs.Fusions[f].name} ({name})" : name;
+        return (f >= 0 ? $"{AugmentDefs.Fusions[f].name} ({name})" : name) + pool;
     }
 
     static void AppendRun(string why)
@@ -162,8 +164,8 @@ public static class DevTools
     {
         if(!DpsOn) return;
         string label = measureDriven ? runLabel : RunLabel();   // 측정 모드는 측정 코드가 직접 시작·끝을 정해요
-        if(label != runLabel) {   // 무기를 바꿨으면 앞 무기 측정을 남기고 새로
-            AppendRun("무기 바꿈");
+        if(label != runLabel) {   // 무기(또는 피해 계산 스위치)를 바꿨으면 앞 측정을 남기고 새로
+            AppendRun("무기 · 피해 계산 바꿈");
             total.Clear();
             window.Clear();
             ignoreUntil = Time.time + Tuning.Get("dps_switch_warmup", 3f);

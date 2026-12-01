@@ -173,7 +173,9 @@ public class OfflineProgress : MonoBehaviour
             seconds -= t;
 
             double zoneGold = ExpeditionZones.GoldMul(s);
-            double g = n * (RemasterBalance.EnemyGold(s) * unit * zoneGold + goldFlat) * goldMul + RemasterBalance.StageClearGold(s);
+            // 클리어 골드는 스테이지 보상이라, 추락 뒤 다시 깨는 스테이지(이번 원정에서 이미 넘은 곳)엔 없어요 (증강 v3 2단계)
+            bool replay = AugmentManager.Instance != null && AugmentManager.Instance.IsReplayStage(s);
+            double g = n * (RemasterBalance.EnemyGold(s) * unit * zoneGold + goldFlat) * goldMul + (replay ? 0 : RemasterBalance.StageClearGold(s));
             double x = n * (RemasterBalance.EnemyExp(s) * unit + expFlat) * expMul;
             if(boss) {
                 g += (RemasterBalance.EnemyGold(s) * 20 * zoneGold + goldFlat) * goldMul;

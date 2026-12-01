@@ -265,9 +265,11 @@ public partial class Enemy : MonoBehaviour
         if(_state == EnemyState.dead || !gameObject.activeInHierarchy)
             return;
 
-        // 증강: 치명타 다시 굴리기 + 받는 피해 배율 (독, 부식, 얼음 깨기)
+        // 증강: 치명타 다시 굴리기 + 피해 배율 (예전 계산: 독·부식·얼음 깨기 / 새 계산(aug_dmg_pool): 무기 직접 피해에 피해 · 누적 주머니)
         var aug = AugmentManager.Instance;
-        double augMul = aug != null ? aug.BeforeHit(this, ref Critical, ref CritDamage) : 1;
+        bool pool = aug != null && aug.PoolOn;
+        bool raw = aug != null && aug.TakeRawHit();   // 새 계산의 '최대 체력의 N%' 피해: 배율 · 방어 없이 그대로 (2026-12-01 증강 v3 1단계)
+        double augMul = aug != null && !raw ? aug.BeforeHit(this, ref Critical, ref CritDamage) : 1;
         // 무기 전직 (2026-11-26): 그 무기의 전직 레벨·고른 칸 (치명·치명 피해·관통을 바꾸고 피해 배율)
         int jobWeapon = WeaponJob.WeaponIndexOf(src);
         double jobMul = jobWeapon >= 0 ? WeaponJob.OnHit(this, jobWeapon, ref Critical, ref CritDamage, ref armorPen) : 1.0;
@@ -276,18 +278,25 @@ public partial class Enemy : MonoBehaviour
         // 기본 피해(구간 배율 전) → 증강 효과(분열 등)에 넘겨요. 실제로 깎이는 피해는 구간 배율을 곱한 값
         long baseDamage = Critical ? (long)(DealtDamage * (2 + (double)CritDamage)) : DealtDamage;
         if(augMul != 1) baseDamage = WeaponBase.ClampDamage(baseDamage * augMul);
-        if(DamageTakenMul != 1f) baseDamage = (long)(baseDamage * (double)DamageTakenMul);
         if(jobMul != 1.0) baseDamage = WeaponBase.ClampDamage(baseDamage * jobMul);
-        // 환생 트리 "보스 사냥꾼"
-        if(_typeofEnemy == typeofEnemy.InfiniteStageBoss && aug != null)
-            baseDamage = (long)(baseDamage * (double)aug.BossDamageMul);
-        // 장비·능력치 '보스 피해' (2026-11-25): 보스·관문 보스에게만
-        if(IsBoss) { double bm = EquipBalance.BossMul; if(bm != 1.0) baseDamage = WeaponBase.ClampDamage(baseDamage * bm); }
-        // 합체 보스 추가 피해 (2026-11-24 사용자: 합체 보스 추가 피해 배율): 합체 무기가 보스를 때릴 때만
-        if(src != SideWeapon.None && IsBoss) { double fb = AugmentManager.FusionBossMul(src); if(fb != 1.0) baseDamage = WeaponBase.ClampDamage(baseDamage * fb); }
-        // 방어력 (2026-11-20): 치명타·배율을 다 곱한 뒤에 깎아요 → 큰 한 방일수록 덜 깎여요. 최소 1
-        if(Armor > 0 && baseDamage > 0)
-            baseDamage = System.Math.Max(1L, (long)global::Armor.Apply(baseDamage, Armor, armorPen));
+        // 적중 피해 = 맞은 적 쪽 배율(받는 피해 · 보스 배율 · 방어) 전. 새 계산에선 증강 효과(번개 · 파편 등)가 이걸 바탕으로 해요
+        //  (예전엔 다 곱한 피해를 넘겨서 효과가 다시 OnHit 을 지나며 배율을 두 번 받았어요)
+        long hitDamage = baseDamage;
+        if(!raw) {
+            // 증강 '받는 피해' 주머니 (새 계산만, 부식 · 얼음 깨기)
+            if(pool) { double taken = aug.TakenMul(this); if(taken != 1.0) baseDamage = WeaponBase.ClampDamage(baseDamage * taken); }
+            if(DamageTakenMul != 1f) baseDamage = (long)(baseDamage * (double)DamageTakenMul);
+            // 환생 트리 "보스 사냥꾼"
+            if(_typeofEnemy == typeofEnemy.InfiniteStageBoss && aug != null)
+                baseDamage = (long)(baseDamage * (double)aug.BossDamageMul);
+            // 장비·능력치 '보스 피해' (2026-11-25): 보스·관문 보스에게만
+            if(IsBoss) { double bm = EquipBalance.BossMul; if(bm != 1.0) baseDamage = WeaponBase.ClampDamage(baseDamage * bm); }
+            // 합체 보스 추가 피해 (2026-11-24 사용자: 합체 보스 추가 피해 배율): 합체 무기가 보스를 때릴 때만
+            if(src != SideWeapon.None && IsBoss) { double fb = AugmentManager.FusionBossMul(src); if(fb != 1.0) baseDamage = WeaponBase.ClampDamage(baseDamage * fb); }
+            // 방어력 (2026-11-20): 치명타·배율을 다 곱한 뒤에 깎아요 → 큰 한 방일수록 덜 깎여요. 최소 1
+            if(Armor > 0 && baseDamage > 0)
+                baseDamage = System.Math.Max(1L, (long)global::Armor.Apply(baseDamage, Armor, armorPen));
+        }
         double totalDamage = baseDamage * NumberScale;
         LastHitTotal = totalDamage;   // 저격총 "남는 피해 이월"이 읽어요 (2026-11-20)
         
@@ -304,7 +313,7 @@ public partial class Enemy : MonoBehaviour
 
         //리마스터: 적중 증강 효과(분열 등)
         if(aug != null) {
-            aug.OnEnemyHit(this, baseDamage, Critical);
+            aug.OnEnemyHit(this, pool ? hitDamage : baseDamage, Critical);
             if(_state == EnemyState.dead || !gameObject.activeInHierarchy) return;   // 효과가 먼저 처치했으면 끝
         }
 

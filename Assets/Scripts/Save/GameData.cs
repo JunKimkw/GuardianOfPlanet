@@ -255,6 +255,7 @@ public class GameData
     public long pendingMigrationStardust;
     public int expPendingStartStage;   // 환생 후 출발 대기 중이면 출발 스테이지 (0 = 없음)
     public int expStartStage;          // 이번 원정을 출발한 스테이지 (환생 조건, 2026-12-01). 0 = 예전 저장 → 1
+    public int expRunTop;              // 이번 원정에서 올라간 가장 높은 스테이지 (추락 뒤 다시 깬 스테이지는 보상 없음, 2026-12-01 증강 v3 2단계). 0 = 없음
     public int expPendingPulls, expPendingRoulettes;   // 아직 안 띄운 증강 뽑기 · 기본총 룰렛 (2026-11-30 소행성대에 있는 동안 쌓아 둬요)
     public List<PlanetRunSave> planetRuns;
     public List<int> abyssCleared;       // 깬 심연 맵 (행성 × 1000 + 맵) (2026-11-25 차원)

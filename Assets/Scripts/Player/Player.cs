@@ -70,6 +70,7 @@ public class Player : MonoBehaviour, IDataPersistence
     public float FinalStunPower;
     public float FinalCriticalChance;
     public float FinalCriticalDamage;
+    [System.NonSerialized] public float RawCriticalChance;   // 능력치 · 장비 치명타 확률을 100 에서 자르기 전 값 (2026-12-01 증강 v3 1단계)
     public float FinalExtraEXP; 
     public float FinalExtraGold;
 
@@ -277,6 +278,7 @@ public class Player : MonoBehaviour, IDataPersistence
         FinalAttack_Bullet_SpeedPercent = Attack_Bullet_Speed;
         FinalStunPower = StunPower;   // 행성 버프는 2026-11-25 부터 경제만
         FinalCriticalChance = CriticalChance + EquipingManager.Instance.Critical_Chance_Equip + StatsManager.instance.getStatAmount(StatsData.TypeofStat.CritChance);
+        RawCriticalChance = Mathf.Max(0f, FinalCriticalChance);   // 100 으로 자르기 전 (증강 새 피해 계산: 넘친 확률 → 치명타 피해)
         FinalCriticalDamage = CriticalDamage + EquipingManager.Instance.Critical_Damage_Equip + StatsManager.instance.getStatAmount(StatsData.TypeofStat.CritDamage);
         FinalExtraEXP = ExtraEXP + EquipingManager.Instance.ExtraEXP_Equip + StatsManager.instance.getStatAmount(StatsData.TypeofStat.ExtraEXP) + PlanetBuffManager.instance.getValue(PlanetBuff.BuffType.EXPIncrease);
         FinalExtraGold = ExtraGold + EquipingManager.Instance.ExtraGold_Equip + StatsManager.instance.getStatAmount(StatsData.TypeofStat.ExtraMoney) + PlanetBuffManager.instance.getValue(PlanetBuff.BuffType.GoldIncrease);

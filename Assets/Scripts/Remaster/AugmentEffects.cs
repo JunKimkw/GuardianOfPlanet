@@ -13,7 +13,7 @@ public partial class AugmentManager
 
     #region 상태
     // 폭발
-    struct PendingExplosion { public Vector3 pos; public int depth; public long damage; public float radius; public float time; public bool mini; public SideWeapon src; }   // src: 합체 보스 배율을 받는 무기 (2026-11-25)
+    struct PendingExplosion { public Vector3 pos; public int depth; public long damage; public float radius; public float time; public bool mini; public SideWeapon src; public bool weapon; }   // src: 합체 보스 배율을 받는 무기 (2026-11-25) · weapon: 무기 폭발(WeaponBlast) = 새 피해 계산에서 피해 · 누적 주머니를 받아요
     readonly List<PendingExplosion> explosions = new List<PendingExplosion>();
     struct FireZone { public Vector3 pos; public float radius; public long damage; public int ticks; public float next; }
     readonly List<FireZone> fires = new List<FireZone>();
@@ -114,12 +114,14 @@ public partial class AugmentManager
 
     #region 능력치 (플레이어·무기·적이 읽어요)
     int Shield => InfiniteStage.Instance != null ? InfiniteStage.Instance.playerHealth : 0;
-    float PlayerAttack => Player.instance != null ? Player.instance.FinalAttack_Damage : 10f;
+    // 증강 효과(번개 · 폭발 등)의 바탕 공격력. 새 피해 계산이면 공격력에 증강 피해가 안 들어 있어서 피해 · 누적 주머니를 여기서 곱해요
+    float PlayerAttack => (Player.instance != null ? Player.instance.FinalAttack_Damage : 10f) * (float)SourcePoolMul;
 
     float CurseGain => Synergy(AugTag.Curse, 2) ? 1.2f : 1f;
 
     public float CurseStackTotal {
         get {
+            if(DmgPool) return Active ? AccumPool : 0f;   // 새 계산: 누적 주머니 (카드마다 상한)
             // 처치 수가 많아질수록 덜 쌓이고(EffectiveKills), 합계는 늘 상한이 있어요 (RemasterBalance.CurseCap, 세트 8이면 CurseCapSet8)
             float k = RemasterBalance.EffectiveKills(expKills) * CurseGain;
             float s = 0f;
@@ -139,6 +141,7 @@ public partial class AugmentManager
     public float DamageMultiplier {
         get {
             if(!Active) return 1f;
+            if(DmgPool) return StarPowerMultiplier;   // 새 계산: 증강 피해는 1발 전체에 (BeforeHit). 공격력엔 별의 가호(영구)만
             float m = (1f + (L("bloodprice") > 0 ? AugmentDefs.BloodDamage(L("bloodprice")) : 0f)) * (1f + CurseStackTotal) * StarPowerMultiplier;
             int sh = Shield;
             float perShield = (L("polish") > 0 ? AugmentDefs.PolishPer(L("polish")) : 0f) + (Synergy(AugTag.Guard, 6) ? 0.04f : 0f);
@@ -204,9 +207,12 @@ public partial class AugmentManager
             var m = Instance;
             if(m == null || !m.Active) return 1f;
             float f = 1f;
-            if(m.L("chains") > 0) f *= m.Synergy(AugTag.Curse, 4) ? 0.975f : 0.95f;
-            if(m.L("armor") > 0) f *= 1f - 0.03f * m.L("armor");
-            if(m.L("haste") > 0 && m.hasteClock % 10f < AugmentDefs.HasteSeconds(m.L("haste"))) f *= 1.5f;
+            if(DmgPool) f = 1f + m.AttackSpeedPool;   // 새 계산: 증강 공격속도는 더해서 최대 +aug_as_cap
+            else {
+                if(m.L("chains") > 0) f *= m.Synergy(AugTag.Curse, 4) ? 0.975f : 0.95f;
+                if(m.L("armor") > 0) f *= 1f - 0.03f * m.L("armor");
+                if(m.L("haste") > 0 && m.hasteClock % 10f < AugmentDefs.HasteSeconds(m.L("haste"))) f *= 1.5f;
+            }
             f *= RouletteSpeedAll;   // 기본총 룰렛 연사의 rl_share 만큼 (2026-11-25)
             if(m.L("pl_rapid") > 0) f *= 1f + AugmentDefs.PlRapid(m.L("pl_rapid"));   // 행성 능력치 카드
             return Mathf.Max(0.3f, f);
@@ -303,7 +309,12 @@ public partial class AugmentManager
         if(L("vital") > 0) b += AugmentDefs.VitalDamage(L("vital"));
         if(Synergy(AugTag.Crit, 4)) b += 0.5f;
         if(L("streak") > 0) b += AugmentDefs.StreakPer(L("streak")) * Mathf.Min(critStreak, AugmentDefs.StreakMax);
-        if(L("overcrit") > 0) {
+        if(DmgPool) {
+            // 새 계산: 100%를 넘은 치명타 확률 1%p마다 치명타 피해 +crit_over_rate% (초과 치명이 있으면 그 배율만큼 더)
+            //  능력치 · 장비 확률은 100에서 자르기 전 값(RawCriticalChance)을 써요
+            float over = Player.instance.RawCriticalChance + CritChanceBonus(boss) - 100f;
+            if(over > 0f) b += over / 100f * (Tuning.Get("crit_over_rate", 1f) + (L("overcrit") > 0 ? AugmentDefs.OvercritRate(L("overcrit")) : 0f));
+        } else if(L("overcrit") > 0) {
             float total = Player.instance.FinalCriticalChance + CritChanceBonus(boss);
             if(total > 100f) b += (total - 100f) / 100f * AugmentDefs.OvercritRate(L("overcrit"));
         }
@@ -311,6 +322,102 @@ public partial class AugmentManager
     }
 
     bool AllCrit => Synergy(AugTag.Crit, 8) || revengeLeft > 0;
+    #endregion
+
+    #region 피해 주머니 (증강 v3 1단계 · 2026-12-01 사용자 결정 2)
+    // aug_dmg_pool 1 = 새 피해 계산 · 0 = 예전 (증강 피해가 플레이어 공격력 몫에만 곱해지고, 증강끼리 곱했어요)
+    //  증강 피해를 다섯 주머니로 나눠요. 같은 주머니는 더하고, 주머니끼리 곱해요
+    //   ① 피해 · ② 누적 = 무기가 직접 준 1발 전체(무기 기본 피해 · 장비 포함)에 곱해요 (BeforeHit)
+    //   ③ 받는 피해 = 맞는 적 쪽. 무기 · 효과 피해 모두에 한 번 (TakenMul → Enemy.OnHit)
+    //   ④ 치명타 피해 = 치명 배율(2 + 치명 피해)에 더해요 + 100% 넘은 치명 확률 (CritDamageBonus)
+    //   ⑤ 공격속도 = 더해서 최대 +aug_as_cap (AttackSpeedFactor)
+    //  효과 피해: 바탕(PlayerAttack)에 ①② 를 한 번 넣고, 맞는 적 쪽 배율(③ · 적 받는 피해 · 보스 배율 · 방어)만 한 번 받아요.
+    //   '최대 체력의 N%' 피해(DamageMaxHp)는 어떤 배율 · 방어도 안 받아요
+    //  지금 카드(옛 9계열)에 먼저 걸었어요. 3단계에서 카드를 새로 만들면 아래 합계 목록만 바꿔요
+    public static bool DmgPool => Tuning.Get("aug_dmg_pool", 1f) > 0f;
+    public bool PoolOn => DmgPool && Active;
+
+    // 주머니 합은 한 프레임에 한 번만 계산해요 (적중마다 부르니까)
+    int poolFrame = -1;
+    float poolDmg, poolAcc;
+    void RefreshPools()
+    {
+        if(poolFrame == Time.frameCount) return;
+        poolFrame = Time.frameCount;
+        poolDmg = DamagePoolSum();
+        poolAcc = AccumPoolSum();
+    }
+
+    // ① × ② : 무기 직접 피해에 곱하는 배율
+    public double SourcePoolMul {
+        get {
+            if(!PoolOn) return 1.0;
+            RefreshPools();
+            return (1.0 + poolDmg) * (1.0 + poolAcc);
+        }
+    }
+
+    float AccumPool { get { RefreshPools(); return poolAcc; } }
+
+    // ① 피해 주머니: 실드 · 적 수처럼 그때그때 바뀌는 피해 +%
+    float DamagePoolSum()
+    {
+        float s = 0f;
+        if(L("bloodprice") > 0) s += AugmentDefs.BloodDamage(L("bloodprice"));
+        int sh = Shield;
+        float perShield = (L("polish") > 0 ? AugmentDefs.PolishPer(L("polish")) : 0f) + (Synergy(AugTag.Guard, 6) ? 0.04f : 0f);
+        if(perShield > 0) s += perShield * Mathf.Max(0, sh);
+        if(L("unyield") > 0 && sh == 1) s += AugmentDefs.UnyieldBonus(L("unyield"));
+        if(L("mass") > 0) s += AugmentDefs.MassPer(L("mass")) * Mathf.Min(30, enemyCount);
+        return s;
+    }
+
+    // ② 누적 주머니: 처치 · 보스 · 스테이지로 쌓이는 피해. 카드마다 자기 상한(acc_cap_<id>), 다 합쳐도 curse_total_cap
+    //  (예전: 영혼 수확 · 학살 · 망령이 상한 하나를 나눠 썼어요. 맹세는 따로 곱했어요)
+    float AccumPoolSum()
+    {
+        float k = RemasterBalance.EffectiveKills(expKills) * CurseGain;
+        // 저주 세트 8 = 카드 상한 × (curse_cap_set8 ÷ curse_cap) (예전: 합계 상한 +100% → +150%)
+        float capMul = Synergy(AugTag.Curse, 8) && RemasterBalance.CurseCap > 0f ? RemasterBalance.CurseCapSet8 / RemasterBalance.CurseCap : 1f;
+        float s = 0f;
+        if(L("soul") > 0) s += Mathf.Min(Tuning.Get("acc_cap_soul", 1f) * capMul, AugmentDefs.SoulPerKill(L("soul")) * k);
+        if(L("slaughter") > 0) s += Mathf.Min(Tuning.Get("acc_cap_slaughter", 1f) * capMul, AugmentDefs.SlaughterPerKill(L("slaughter")) * k);
+        if(L("wraith") > 0) s += Mathf.Min(Tuning.Get("acc_cap_wraith", 1f) * capMul, AugmentDefs.WraithPerBoss(L("wraith")) * expBossKills * CurseGain);
+        if(Synergy(AugTag.Curse, 6)) s *= 1.5f;
+        if(L("abyss") > 0) s *= 1f + AugmentDefs.AbyssPerCurse(L("abyss")) * TagCount(AugTag.Curse);
+        int tl = L("tartarus");
+        if(tl > 0 && Shield == 1) s *= AugmentDefs.TartarusMult(tl);
+        if(L("oath") > 0) s += Mathf.Min(Tuning.Get("acc_cap_oath", AugmentDefs.OathCap), Stack("oath"));   // 맹세는 저주 배율을 안 받아요 (예전처럼)
+        return Mathf.Min(s, RemasterBalance.CurseTotalCap);
+    }
+
+    // ③ 받는 피해 주머니 (맞는 적 쪽): Enemy.OnHit 이 무기 · 효과 피해 모두에 한 번 곱해요
+    public double TakenMul(Enemy e)
+    {
+        if(!PoolOn) return 1.0;
+        float s = 0f;
+        if(e.IsPoisoned && L("corrode") > 0) s += AugmentDefs.CorrodeBonus(L("corrode"));
+        if(e.Frozen) {
+            if(L("shatter") > 0) s += AugmentDefs.ShatterBonus(L("shatter"));
+            if(Synergy(AugTag.Frost, 4)) s += 1f;   // 예전 ×2
+        }
+        return 1.0 + s;
+    }
+
+    // ⑤ 공격속도 주머니 (대가로 깎는 몫도 더해요). 최대 +aug_as_cap
+    float AttackSpeedPool {
+        get {
+            float s = 0f;
+            if(L("chains") > 0) s -= Synergy(AugTag.Curse, 4) ? 0.025f : 0.05f;
+            if(L("armor") > 0) s -= 0.03f * L("armor");
+            if(L("haste") > 0 && hasteClock % 10f < AugmentDefs.HasteSeconds(L("haste"))) s += 0.5f;
+            return Mathf.Min(Tuning.Get("aug_as_cap", 1.5f), s);
+        }
+    }
+
+    // '최대 체력의 N%' 피해 표시: DamageMaxHp 가 켜고, Enemy.OnHit 이 처음에 읽으면서 꺼요 (그 안에서 이어지는 피해는 보통 피해)
+    bool rawHit;
+    public bool TakeRawHit() { bool r = rawHit; rawHit = false; return r; }
     #endregion
 
     #region 적중 (Enemy.OnHit 이 불러요)
@@ -350,6 +457,12 @@ public partial class AugmentManager
 
         double mul = 1;
         if(IsPoisonHit) mul *= PoisonDamageMul;
+        if(DmgPool) {
+            // 새 계산: 무기가 직접 준 피해(무기 독 지대 포함, 증강 효과 · 파편 · 증강 독은 빼요)만 피해 · 누적 주머니를 받아요.
+            //  받는 피해(부식 · 얼음 깨기)는 맞는 적 쪽이라 Enemy.OnHit 에서 TakenMul 로 한 번만 곱해요
+            if(effectDepth == 0 && splitGen == 0 && CurrentHitKind != HitKind.Poison) mul *= SourcePoolMul;
+            return mul;
+        }
         if(e.IsPoisoned && L("corrode") > 0) mul *= 1 + AugmentDefs.CorrodeBonus(L("corrode"));
         if(e.Frozen) {
             if(L("shatter") > 0) mul *= 1 + AugmentDefs.ShatterBonus(L("shatter"));
@@ -636,25 +749,52 @@ public partial class AugmentManager
     #endregion
 
     #region 스테이지
+    // 다시 깬 스테이지: 이번 원정에서 이미 넘은 스테이지 (추락으로 내려와서 다시 깨는 중)
+    //  → 적을 잡는 골드 · 경험치만 받고, 스테이지 보상(다이아 · 뽑기권 · 강화석 · 클리어 골드) · 보스 보상(강화석 · 먼지) · 증강 고르기 · 룰렛 · 맹세 누적은 없어요
+    public bool IsReplayStage(int stage) => loaded && stage < expRunTop;
+    // 이 스테이지까지 올라왔어요 (그 아래는 넘은 곳). 추락하기 전에 불러요 — 예전 저장(expRunTop 0) · 개발 건너뛰기(F2)도 맞게
+    public void NoteStageReached(int stage) { if(loaded && stage > expRunTop) expRunTop = stage; }
+
     public void OnStageCleared(int clearedStage)
     {
         if(!loaded) return;
+        bool replay = IsReplayStage(clearedStage);   // expRunTop 을 올리기 전에 봐요
         if(clearedStage + 1 > bestStage) bestStage = clearedStage + 1;
+        if(clearedStage + 1 > expRunTop) expRunTop = clearedStage + 1;
 
-        // 수호: 맹세 누적, 재생, 아이기스·무적 다시 채움
-        if(L("oath") > 0 && !shieldLostThisStage) AddStack("oath", AugmentDefs.OathPer(L("oath")));
+        // 수호: 맹세 누적, 재생 (아이기스 · 무적 다시 채우기는 OnStageStart)
+        if(!replay && L("oath") > 0 && !shieldLostThisStage) AddStack("oath", AugmentDefs.OathPer(L("oath")));
         if(L("regen") > 0 && clearedStage % AugmentDefs.RegenEvery(L("regen")) == 0 && InfiniteStage.Instance != null) {
+            int before = Shield;
             InfiniteStage.Instance.AddShieldNow(1);
-            ui.Toast("재생: 실드 +1", AugmentDefs.TagColor(AugTag.Guard));
+            if(Shield > before) ui.Toast("재생: 실드 +1", AugmentDefs.TagColor(AugTag.Guard));   // 최대 실드면 안 늘어서 알림도 없어요
         }
+
+        if(!replay && RemasterBalance.IsAugmentStage(clearedStage))
+            QueuePull(1);
+        if(!replay) QueueRouletteIfStage(clearedStage);   // 기본총 룰렛 (1~9스테이지, 2026-11-25)
+        ui.RefreshHUD();
+    }
+
+    // 스테이지 시작 (새 스테이지 · 실드 0 으로 다시 시작 · 추락 · 원정 들어오기, InfiniteStage 가 불러요. 이어 하기(Resume)는 빼요)
+    //  예전엔 스테이지를 깰 때만 다시 채워서, 실드 0 으로 같은 스테이지를 다시 하면 아이기스가 빈 채였어요
+    public void OnStageStart()
+    {
+        if(!loaded) return;
         shieldLostThisStage = false;
         invulnUsedThisStage = false;
         aegisLeft = L("aegis") > 0 ? AugmentDefs.AegisBlocks(L("aegis")) : 0;
+    }
 
-        if(RemasterBalance.IsAugmentStage(clearedStage))
-            QueuePull(1);
-        QueueRouletteIfStage(clearedStage);   // 기본총 룰렛 (1~9스테이지, 2026-11-25)
-        ui.RefreshHUD();
+    // ---- 실드 고정 · 추락 (증강 v3 2단계 · 사용자 결정 3)
+    //  규칙 카드 유리 대포(1칸) · 마지막 별(2칸)이 쓸 자리예요 (5단계). 지금은 개발용 Tuning 으로만 켜요 (빌드에선 늘 꺼짐)
+    public int ShieldFix => Tuning.GetInt("dev_shield_fix", 0);          // 0 = 고정 없음, 1 · 2 = 최대 실드를 그 칸으로
+    public bool FallOnZero => Tuning.Get("dev_fall", 0f) > 0f;           // 실드 0 이면 같은 스테이지 대신 추락
+    // 추락 스테이지: fall_stages(5) 앞, 그 구간 첫 스테이지 아래로는 안 가요 (깬 신의 관문은 다시 안 싸워요)
+    public static int FallTarget(int stage)
+    {
+        int zoneFirst = stage - ExpeditionZones.StageInZone(stage) + 1;
+        return Mathf.Max(1, zoneFirst, stage - Mathf.Max(0, Tuning.GetInt("fall_stages", 5)));
     }
     #endregion
 
@@ -796,6 +936,7 @@ public partial class AugmentManager
         float r = e.radius;
         RemasterFx.Spark(e.pos, r, ChainSparkColor);   // 노란 불꽃 (폭격기의 주황 폭발과 구분)
         long dmg = (long)(e.damage * (double)ExplosionDamageMul);
+        if(e.weapon && PoolOn) dmg = WeaponBase.ClampDamage(dmg * SourcePoolMul);   // 무기 폭발은 무기 피해라 피해 · 누적 주머니를 받아요 (효과 단수로 맞혀서 BeforeHit 에선 못 받아요)
         if(L("furnace") > 0) AddStack("furnace", AugmentDefs.FurnacePer(L("furnace")));
 
         // 조합 "공포": 폭발이 주변 적을 가운데로 끌어당김
@@ -846,7 +987,7 @@ public partial class AugmentManager
                 Vector2 off = Random.insideUnitCircle * r;
                 explosions.Add(new PendingExplosion {
                     pos = e.pos + new Vector3(off.x, off.y), depth = e.depth, damage = e.damage * 3 / 10,
-                    radius = r * 0.6f, time = Time.time + 0.1f + 0.08f * i, mini = true
+                    radius = r * 0.6f, time = Time.time + 0.1f + 0.08f * i, mini = true, weapon = e.weapon
                 });
             }
         }
@@ -1001,10 +1142,13 @@ public partial class AugmentManager
     }
 
     // 최대 체력의 일정 비율 피해 (구간 배율을 되돌려서 넘겨요)
+    //  새 피해 계산이면 어떤 배율 · 방어도 안 받아요 (카드 글 그대로 N%)
     void DamageMaxHp(Enemy t, float ratio)
     {
         double raw = t.EnemyHealth * ratio / System.Math.Max(1e-9, t.NumberScale);
-        HitEffect(t, WeaponBase.ClampDamage(raw), 99);
+        rawHit = PoolOn;
+        try { HitEffect(t, WeaponBase.ClampDamage(raw), 99); }
+        finally { rawHit = false; }
     }
 
     void HitAll(long dmg)

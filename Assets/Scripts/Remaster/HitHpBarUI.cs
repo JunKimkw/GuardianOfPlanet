@@ -12,7 +12,7 @@ using TMPro;
 //    GIF 1칸 = 폰 2픽셀 → 미리보기 px = GIF 칸 ÷ 1.5: 'HP' 5.3px #9fd8ff (외곽선 남색) · 칸 4.7 × 4 · 사이 1 · 판 테두리 1 · 판 남색
 //    막대 가운데 = 우주선 가운데에서 위로 hit_hp_dy 29 (GIF 44칸)
 //  - 실제 화면에서 너무 작아 (shot_req_132) hit_hp_scale 2 배로 그려요 (칸 9.4 × 8 · 'HP' 10.6) · 높이 hit_hp_dy 32
-//  - 목숨이 1 개 남으면 (d): 사라지지 않고 칸이 빨강 #ff5a6a, 0.55~1 로 깜빡여요 (hit_hp_danger 0 이면 끔)
+//  - 목숨이 1 개 남으면 (d): 칸이 빨강 #ff5a6a, 0.55~1 로 hit_hp_danger_blinks(3)번 깜빡이고 사라져요 (hit_hp_danger 0 이면 끔, 2026-12-01 예전엔 끝없이)
 //  - 옛날 UI 아래 캔버스(underRoot)에 그려서 창이 열리면 창 뒤로 가요. 위쪽 줄의 ❤ 숫자는 top_show_hp 0 이면 숨겨요 (MainTopUI)
 public partial class RemasterUI
 {
@@ -35,6 +35,8 @@ public partial class RemasterUI
     readonly List<Image> hpSegHi = new List<Image>();
     readonly List<Vector2> hpSegHome = new List<Vector2>();
     int hpBuiltN = -1;
+    bool hpDangerWas;           // 지난 프레임에 목숨 1 개였나 (1 개가 된 순간을 찾아요)
+    float hpDangerAt = -99f;    // 목숨 1 개가 된 시각
 
     void UpdateHitHp()
     {
@@ -55,10 +57,21 @@ public partial class RemasterUI
         // HP 막대
         float show = Tuning.Get("hit_hp_show", 2f), fade = Mathf.Max(0.01f, Tuning.Get("hit_hp_fade", 0.4f));
         float a = u < 0f ? 0f : u < 0.12f ? u / 0.12f : u < show ? 1f : Mathf.Clamp01(1f - (u - show) / fade);
-        // 목숨 1 개: 전투 중이면 사라지지 않고 깜빡여요 (d)
+        // 목숨 1 개: 빨갛게 깜빡여요 (d). 1 개가 된 순간부터 hit_hp_danger_blinks(3)번만 깜빡이고 사라져요
+        //  (2026-12-01 사용자 "HP1 일 때 계속 뜨는데 처음 3번만 뜨고 안 뜨게". 0 = 예전처럼 끝없이)
         var st = InfiniteStage.Instance;
         bool danger = Tuning.Get("hit_hp_danger", 1f) > 0f && st != null && st.IsRunning && st.playerHealth == 1;
-        if(danger) { hpAfter = 1; a = Mathf.Max(a, 0.55f + 0.45f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 9f))); }
+        if(danger && !hpDangerWas) hpDangerAt = Time.unscaledTime;
+        hpDangerWas = danger;
+        if(danger) {
+            hpAfter = 1;
+            int blinks = Tuning.GetInt("hit_hp_danger_blinks", 3);
+            const float w = 9f;                                   // 깜빡임 빠르기 (한 번 = 2π/9 ≈ 0.7초)
+            float du = Time.unscaledTime - hpDangerAt, dur = blinks * 2f * Mathf.PI / w;
+            if(blinks <= 0) a = Mathf.Max(a, 0.55f + 0.45f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * w)));
+            else if(du < dur) a = Mathf.Max(a, 0.55f + 0.45f * (0.5f + 0.5f * Mathf.Cos(du * w)));   // 밝게 시작해서 밝게 끝나요
+            else a = Mathf.Max(a, Mathf.Clamp01(1f - (du - dur) / fade));                         // 그 뒤 hit_hp_fade 동안 사라짐
+        }
         bool on = Tuning.Get("hit_hp", 1f) > 0f && a > 0f;
         var wm = WeaponManager.instance;
         var cam = Camera.main;

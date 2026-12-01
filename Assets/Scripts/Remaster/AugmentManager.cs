@@ -46,6 +46,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     bool pendingRebirthStart;
     int rebirthStartStage;
     int expStartStage = 1;   // 이번 원정을 출발한 스테이지 (환생 조건에 써요, 2026-12-01)
+    int expRunTop;           // 이번 원정에서 올라간 가장 높은 스테이지 (추락 뒤 다시 깬 스테이지 = 보상 없음, 2026-12-01 증강 v3 2단계)
     bool debugAllBlessings;
 
     // ---- 원정 상태 (저장)
@@ -103,6 +104,12 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         }
         Instance = this;
         HoldPopups = false;   // 에디터에서 플레이를 다시 시작해도 남지 않게 (소행성대)
+#if UNITY_EDITOR
+        // 플레이를 시작할 때 테스트 모드(적 무적 · 스테이지 멈춤) · 적 3배 · 연습장 적 무적은 꺼진 채로 (dev_test_start 1 = 예전처럼 켜고 시작)
+        //  Reload Domain 을 꺼 둬서 static 값이 지난 플레이 것으로 남아요 → 여기서 매번 맞춰요
+        DebugTestMode = DebugManyEnemies = Tuning.Get("dev_test_start", 0f) > 0f;
+        DebugArenaInvincible = false;
+#endif
         ui = gameObject.AddComponent<RemasterUI>();
         gameObject.AddComponent<OfflineProgress>();
         gameObject.AddComponent<AsteroidZone>();   // 소행성대 (강화석 부가 요소, 2026-11-30)
@@ -418,6 +425,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         pullShowing = true;
         shownAugs.Clear();
         shownAugs.AddRange(choices);
+        Debug.Log($"[증강] 고르기 창: {CurrentStage}스테이지 · {string.Join(" · ", choices.ConvertAll(d => d.name))} (남은 고르기 {pendingPulls})");   // 자리에 없어도 떴는지 알 수 있게 (2026-12-01)
         shownRerolled.Clear();
         foreach(var _ in choices) shownRerolled.Add(false);
         PauseForUI();
@@ -462,6 +470,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         ResumeFromUI();
         if(def != null) {
             Apply(def, true);
+            Debug.Log($"[증강] 받음: {def.name} Lv{Level(def.id)}");
             // 보물 "풍년": 확률로 한 번 더
             int hv = Level("harvest");
             if(hv > 0 && def.id != "harvest" && UnityEngine.Random.value < AugmentDefs.HarvestChance(hv)) {
@@ -875,6 +884,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         ResetEffectState();
         jobGranted.Clear();   // 전직 시작 증강 (새 원정)
         expStartStage = 1;
+        expRunTop = 0;
         OnAugmentsChanged();
     }
 
@@ -1059,7 +1069,8 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         data.expPendingSetup = pendingSetup || migrationGift > 0;
         data.expPendingStartStage = pendingRebirthStart ? rebirthStartStage : 0;
         data.expStartStage = expStartStage;
-        data.expPendingPulls = pendingPulls;          // 소행성대에서 쌓아 둔 것 (앱을 꺼도 남게)
+        data.expRunTop = expRunTop;
+        data.expPendingPulls = pendingPulls;         // 소행성대에서 쌓아 둔 것 (앱을 꺼도 남게)
         data.expPendingRoulettes = pendingRoulettes;
     }
 
@@ -1086,6 +1097,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         to.expPendingSetup = from.expPendingSetup;
         to.expPendingStartStage = from.expPendingStartStage;
         to.expStartStage = from.expStartStage;
+        to.expRunTop = from.expRunTop;
         to.expPendingPulls = from.expPendingPulls;
         to.expPendingRoulettes = from.expPendingRoulettes;
     }
@@ -1125,16 +1137,41 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         pendingRebirthStart = data.expPendingStartStage > 0;
         rebirthStartStage = Mathf.Max(1, data.expPendingStartStage);
         expStartStage = Mathf.Max(1, data.expStartStage);   // 예전 저장(0) = 1
+        expRunTop = Mathf.Max(0, data.expRunTop);
         if(pendingRebirthStart) pendingSetup = true;
     }
     #endregion
 
     #region 개발용 키 (에디터 / 개발 빌드 전용)
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    // [개발] 피해 주머니(증강 v3 1단계) 시험용: 다섯 주머니에 하나 이상 들어가는 증강을 1레벨씩 줘요 (누를 때마다 +1, 최대 레벨까지)
+    //  ① 피해 = 피의 대가 · 방패 연마 · 질량 증폭  ② 누적 = 영혼 수확(처치할수록)  ④ 치명 = 정조준 · 급소  ⑤ 공속 = 시간 가속
+    //  ③ 받는 피해(얼음 깨기 · 부식)는 적이 얼거나 독에 걸려야 해서 뺐어요
+    static readonly string[] PoolTestAugs = { "bloodprice", "polish", "mass", "soul", "aim", "vital", "haste" };
+    void DebugGivePoolTestAugs()
+    {
+        var got = new List<string>();
+        foreach(var id in PoolTestAugs) {
+            var d = AugmentDefs.Get(id);
+            if(d == null || Level(id) >= d.maxLevel) continue;
+            Apply(d, false);
+            got.Add($"{d.name} Lv{Level(id)}");
+        }
+        ui.Toast(got.Count > 0 ? "[개발] 피해 시험 증강: " + string.Join(" · ", got) : "[개발] 피해 시험 증강이 모두 최대예요", Color.white);
+        Debug.Log("[개발] 피해 시험 증강 (Shift+F1): " + string.Join(" · ", got));
+        ui.RefreshHUD();
+    }
+#endif
+
     void DebugKeys()
     {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         if(!loaded) return;
-        if(Input.GetKeyDown(KeyCode.F1)) QueuePull(1);
+        if(Input.GetKeyDown(KeyCode.F1)) {
+            // Shift+F1 = 피해 계산 시험 세트 (2026-12-01 사용자 "F1 로는 넣은 증강을 찾기 힘들어")
+            if(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) DebugGivePoolTestAugs();
+            else QueuePull(1);
+        }
         if(Input.GetKeyDown(KeyCode.R)) pendingRoulettes++;   // [개발] 기본총 룰렛 바로 (2026-11-28, F10 은 녹화 키와 겹쳐서 R)
         if(Input.GetKeyDown(KeyCode.I)) {   // [개발] 접속 몰림 시험 (2026-12-01): 공지 창 3개 + 증강 2 + 룰렛 1 을 한꺼번에 → 한 번에 한 창씩 나오는지 (PopupQueueUI.cs)
             var nt = GameObject.Find("Canvas/Tabs Above Buttons/Notification");
@@ -1231,8 +1268,9 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     // 테스트 모드: 적이 죽지 않고(체력이 다시 차요), 우주선에 닿으면 사라져요. 실드 안 깎임, 스테이지 멈춤, 적이 끝없이 나와요
     // 적 3배: 나오는 속도 3배
 #if UNITY_EDITOR
-    public static bool DebugTestMode = true;
-    public static bool DebugManyEnemies = true;
+    // 2026-12-01 사용자 "게임 시작하면 항상 적 3배랑 무적이 켜지던데 꺼 줘" → 처음엔 꺼짐 (Awake 에서 dev_test_start 로 다시 맞춰요)
+    public static bool DebugTestMode = false;
+    public static bool DebugManyEnemies = false;
 #else
     public static bool DebugTestMode = false;
     public static bool DebugManyEnemies = false;

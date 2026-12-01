@@ -137,13 +137,12 @@ public partial class RemasterUI
         for(int i = 0; i < at.Length; i++) if(lv >= at[i]) t = i + 2;
         return t;
     }
-    // 목숨 (지금 · 최대). 최대 = 시작 실드 3 + 증강 보너스 (지금이 더 많으면 지금)
+    // 목숨 (지금 · 최대). 최대 = 최대 실드 (시작 실드 3 + 증강 보너스, 실드 고정이면 그 칸 — 2026-12-01 증강 v3 2단계) (지금이 더 많으면 지금)
     static void MtLives(out int n, out int max)
     {
         var st = InfiniteStage.Instance;
         n = st != null ? Mathf.Max(0, st.playerHealth) : 0;
-        int bonus = AugmentManager.Instance != null ? AugmentManager.Instance.ShieldBonus : 0;
-        max = Mathf.Clamp(Mathf.Max(3 + bonus, n), 1, 10);
+        max = Mathf.Clamp(Mathf.Max(st != null ? st.MaxShield : 3, n), 1, 10);
     }
     float mtXp2W = 34f;
     RectTransform mtStagePill;
