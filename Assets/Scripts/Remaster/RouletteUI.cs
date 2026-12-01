@@ -88,11 +88,17 @@ public partial class RemasterUI
         var fit = layer.gameObject.AddComponent<RemasterWidthFit>();
         var frame = Rect("Frame", layer, new Vector2(1080, 2340), Vector2.zero);
         fit.target = frame; fit.Apply();
-        var s = PxBox("Sheet", frame, 0f, 0f, 360f, 780f);
+        // 판 전체를 rl_sheet_dy 만큼 아래로 (2026-12-02 사용자 "룰렛판을 가운데로 배치되게" — 기계가 위 150 ~ 372 라 화면 위쪽에 몰려 보였어요)
+        //  60 = 기계 210 ~ 432 · 다 돌린 뒤 [확인] 624 ~ 666 (아래 메뉴 710 위)
+        //  능력치 줄이 많으면 [확인] 이 아래 메뉴(710)에 닿지 않게 덜 내려요 (이번에 늘 수 있는 줄 = 지금 + 2 (대박), 최대 5)
+        int rlRows = Mathf.Min(5, Mathf.Max(1, RlStats(new List<string>(RlGotSrc), null).Count) + 2);
+        float rlDy = Mathf.Clamp(700f - (440f + RlGotH(rlRows) + 16f + 42f + 3f), 0f, Tuning.Get("rl_sheet_dy", 60f));
+        var s = PxBox("Sheet", frame, 0f, rlDy, 360f, 780f);
         openModals++;
         MdHideFor(true);
         Action close = () => {
             if(layer != null) Destroy(layer.gameObject);
+            rlDevGot = null;   // [개발] Shift+R 예시는 이 창에서만
             openModals = Mathf.Max(0, openModals - 1);
             MdHideFor(false);
             RefreshHUD();
@@ -122,7 +128,7 @@ public partial class RemasterUI
         // 돌리기!
         var spinImg = Plate(s, "rl_btn_gold", 105f, 319f, 150f, 32f, 4f);
         var spinTx = PxTextG(s, "돌리기!", 180f, 335f, 15f, Color.white, 1.6f);
-        RlBold(spinTx);
+        RlBold(spinTx, AugBtnOl);   // 굵기 = 증강 화면 버튼과 같게 0.6 (2026-12-02 사용자 "돌리기 선이 너무 굵어")
         bool started = false;
         Action go = null;
         go = () => {
@@ -135,9 +141,9 @@ public partial class RemasterUI
         // 지금까지 받은 것 (아직 이번 결과 없이)
         // 결과 띠 자리는 늘 보여요 — 돌리기 전엔 빈 띠만 (2026-11-28 사용자 "결과 띠는 항상 보이게, 안 뽑았을 때 띠만")
         var resEmpty = Plate(s, "rl_res_dud", 16f, 386f, 328f, 40f, 0f); resEmpty.gameObject.name = "ResEmpty";
-        RlGotPanel(s, null);
         GameFontAll(s);
-        RlBold(spinTx);   // GameFontAll 이 재질을 다시 바꿔서 그 뒤에 (외곽선이 안 보였어요)
+        RlGotPanel(s, null);   // GameFontAll 뒤에 (능력치 판 글 외곽선이 지워졌어요, 2026-12-02)
+        RlBold(spinTx, AugBtnOl);   // GameFontAll 이 재질을 다시 바꿔서 그 뒤에 (외곽선이 안 보였어요)
         StartCoroutine(RlAuto(spinTx, () => started, () => go()));
         return true;
     }
@@ -161,48 +167,72 @@ public partial class RemasterUI
         strip.anchoredPosition = new Vector2(0f, (RlCell * (c + 0.5f) - 113f / 2f) * K);
     }
 
-    // 받은 것 판 (16, 424, 328): 머리 "지금까지 받은 것" 11 · 오른쪽 합계 9.5 #ffd23f · 칩 26 (사이 5, 한 줄 넘치면 다음 줄)
+    // 받은 것 판 → '기본총 능력치' 줄 목록 A (2026-12-02 사용자 "지금까지 뭐 얻은지보다 어떤 능력치 오른지만" → "A 로 해 줘")
+    //  미리보기 = previews/used/roulette_low3_abc_A선택.png (tools/ui_preview/roulette_low3_preview.js A). 예전: 돌린 결과마다 색 칩 + 오른쪽 위 노란 합계 한 줄
+    //  판 rl_got (16, 440, 328 × h) h = 8 + 16 + 6 + 줄 × 26 + (줄 − 1) × 4 + 10 · 머리 "기본총 능력치" 11 #cfd8ff 외곽선 1 (왼쪽 26, 가운데 y 456)
+    //  줄 rl_srow 312 × 26 (24, 470 + k × 30) — 0 이 아닌 능력치만 (공격력 · 연사 · 탄 · 관통 · 치명 순)
+    //   그림 17 (가운데 x 42.5) · 이름 11 흰색 외곽선 1 (왼쪽 58) · 합계 13 #ffd23f 외곽선 1 (오른쪽 326)
+    //   방금 오른 줄 = rl_srow_up (초록 14%) + 합계 왼쪽 6 에 ▲ rl_tri_up 8 × 6 + 3 + "+20%" 9.5 #7dff9a 외곽선 1 (대박 = 공격력 · 연사 둘 다)
+    //  아직 없으면 줄 자리에 "아직 없어요" 10.5 #7d8bb5
     float RlGotPanel(RectTransform s, string add)   // 돌려주는 값 = 판 아래 끝 (px)
     {
         var old = s.Find("Got"); if(old != null) Destroy(old.gameObject);
         var g = PxBox("Got", s, 0f, 0f, 360f, 780f);
-        var got = new List<string>(mgr.RouletteResults);
+        var got = new List<string>(RlGotSrc);
         if(add != null) got.Add(add);
-        // 칩 자리 먼저 재기
-        var pos = new List<Vector3>();   // x, y(줄), 폭
-        float x = 26f, row = 0f;
-        foreach(var id in got) {
-            float w = 3f + 20f + 4f + MeasureG(RlChipText(id), 10f) + 8f + 3f;
-            if(x + w > 334f && x > 26f) { x = 26f; row++; }
-            pos.Add(new Vector3(x, row, w)); x += w + 5f;
-        }
-        int rows = got.Count == 0 ? 1 : (int)row + 1;
-        float h = 8f + 14f + 6f + rows * 26f + (rows - 1) * 5f + 8f;
+        var st = RlStats(got, add);
+        float h = RlGotH(Mathf.Max(1, st.Count));
         Plate(g, "rl_got", 16f, 440f, 328f, h, 0f);
-        PxTextG(g, "지금까지 받은 것", 26f, 455f, 11f, Hex("#cfd8ff"), 1f, TextAlignmentOptions.Left);
-        // 합계 (기본총)
-        float dmg = 0f, spd = 0f; int shot = 0, pierce = 0; float crit = 0f;
-        foreach(var id in got) {
-            if(id == "dmg") dmg += Tuning.Get("rl_dmg", 0.2f); else if(id == "speed") spd += Tuning.Get("rl_speed", 0.12f);
-            else if(id == "shot") shot++; else if(id == "pierce") pierce++; else if(id == "crit") crit += Tuning.Get("rl_crit", 5f);
-            else if(id == "jackpot") { dmg += Tuning.Get("rl_jackpot_dmg", 0.4f); spd += Tuning.Get("rl_jackpot_speed", 0.2f); }
-            else if(id == "dud") dmg += Tuning.Get("rl_dud", 0.03f);
+        PxTextG(g, "기본총 능력치", 26f, 456f, 11f, Hex("#cfd8ff"), 1f, TextAlignmentOptions.Left);
+        if(st.Count == 0) PxTextG(g, "아직 없어요", 180f, 483f, 10.5f, Hex("#7d8bb5"), 0f);
+        for(int k = 0; k < st.Count; k++) {
+            var r = st[k]; float y = 470f + k * 30f, cy = y + 13f;
+            Plate(g, r.up != null ? "rl_srow_up" : "rl_srow", 24f, y, 312f, 26f, 0f);
+            RlSym(g, r.id, 42.5f, cy, 17f);
+            PxTextG(g, r.name, 58f, cy, 11f, Color.white, 1f, TextAlignmentOptions.Left);
+            float vw = MeasureN(r.val, 13f);
+            PxTextG(g, r.val, 326f, cy, 13f, Hex("#ffd23f"), 1f, TextAlignmentOptions.Right);
+            if(r.up != null) {
+                float ux = 326f - vw - 6f, uw = MeasureN(r.up, 9.5f);
+                PxTextG(g, r.up, ux, cy, 9.5f, Hex("#7dff9a"), 1f, TextAlignmentOptions.Right);
+                Plate(g, "rl_tri_up", ux - uw - 3f - 8f, cy - 3f, 8f, 6f, 0f);
+            }
         }
-        var parts = new List<string>();
-        if(dmg > 0f) parts.Add($"공격력 +{dmg * 100f:0.#}%"); if(spd > 0f) parts.Add($"연사 +{spd * 100f:0.#}%");
-        if(shot > 0) parts.Add($"탄 +{shot}"); if(pierce > 0) parts.Add($"관통 +{pierce}"); if(crit > 0f) parts.Add($"치명 +{crit:0.#}%p");
-        string sum = parts.Count > 0 ? "기본총 " + string.Join(" · ", parts) : "아직 없어요";
-        PxTextG(g, sum, 334f, 455f, AwFit(sum, 9.5f, 190f), parts.Count > 0 ? Hex("#ffd23f") : Hex("#7d8bb5"), parts.Count > 0 ? 1f : 0f, TextAlignmentOptions.Right);
-        for(int i = 0; i < got.Count; i++) {
-            var id = got[i]; var p = pos[i]; float cy = 468f + p.y * 31f;
-            Color c = RlCol(id);
-            Plate(g, "rl_chip", p.x, cy, p.z, 26f, 0f).color = c;
-            if(add != null && i == got.Count - 1) Plate(g, "rl_chip_glow", p.x, cy, p.z, 26f, 2f);
-            RlSym(g, id, p.x + 3f + 10f, cy + 13f, 18f);
-            PxTextG(g, RlChipText(id), p.x + 3f + 20f + 4f, cy + 13f, 10f, Color.white, 1f, TextAlignmentOptions.Left);
-        }
-        GameFontAll(g);
+        // (GameFontAll 은 부르지 않아요 — PxTextG 가 이미 게임 글꼴 + 외곽선, 다시 부르면 외곽선이 지워져요)
         return 440f + h;
+    }
+    // [개발] Shift+R: 아래 판에만 보여 줄 예시 결과 (실제 받은 결과는 그대로, 창을 닫으면 없어져요)
+    List<string> rlDevGot;
+    IEnumerable<string> RlGotSrc => rlDevGot != null ? (IEnumerable<string>)rlDevGot : mgr.RouletteResults;
+    static readonly string[][] RlDevSets = {
+        new[] { "shot", "dmg" },                                              // 2종
+        new[] { "shot", "dmg", "pierce", "jackpot" },                         // 4종 (공격력 · 연사 · 탄 · 관통)
+        new[] { "shot", "dmg", "pierce", "jackpot", "crit", "speed", "dmg" }, // 5종 모두
+    };
+    public void DevRouletteSample(int set) { rlDevGot = new List<string>(RlDevSets[Mathf.Clamp(set, 0, RlDevSets.Length - 1)]); }
+    static float RlGotH(int rows) => 8f + 16f + 6f + rows * 26f + (rows - 1) * 4f + 10f;
+
+    // 능력치 합계 (0 이 아닌 것만, 표시 순서) + 방금(add) 오른 값
+    List<(string id, string name, string val, string up)> RlStats(List<string> got, string add)
+    {
+        float rd = Tuning.Get("rl_dmg", 0.2f), rs = Tuning.Get("rl_speed", 0.12f), rc = Tuning.Get("rl_crit", 5f);
+        float jd = Tuning.Get("rl_jackpot_dmg", 0.4f), js = Tuning.Get("rl_jackpot_speed", 0.2f), dd = Tuning.Get("rl_dud", 0.03f);
+        float dmg = 0f, spd = 0f, crit = 0f; int shot = 0, pierce = 0;
+        foreach(var id in got) {
+            if(id == "dmg") dmg += rd; else if(id == "speed") spd += rs;
+            else if(id == "shot") shot++; else if(id == "pierce") pierce++; else if(id == "crit") crit += rc;
+            else if(id == "jackpot") { dmg += jd; spd += js; }
+            else if(id == "dud") dmg += dd;
+        }
+        float uD = add == "dmg" ? rd : add == "jackpot" ? jd : add == "dud" ? dd : 0f;
+        float uS = add == "speed" ? rs : add == "jackpot" ? js : 0f;
+        var L = new List<(string, string, string, string)>();
+        if(dmg > 0f) L.Add(("dmg", "공격력", $"+{dmg * 100f:0.#}%", uD > 0f ? $"+{uD * 100f:0.#}%" : null));
+        if(spd > 0f) L.Add(("speed", "연사", $"+{spd * 100f:0.#}%", uS > 0f ? $"+{uS * 100f:0.#}%" : null));
+        if(shot > 0) L.Add(("shot", "탄", $"+{shot}", add == "shot" ? "+1" : null));
+        if(pierce > 0) L.Add(("pierce", "관통", $"+{pierce}", add == "pierce" ? "+1" : null));
+        if(crit > 0f) L.Add(("crit", "치명", $"+{crit:0.#}%p", add == "crit" ? $"+{rc:0.#}%p" : null));
+        return L;
     }
 
     IEnumerator RlSpin(string[] ids, string result, RectTransform[] strips, List<Image> bulbs, RectTransform s, Action close, Action onDone)
@@ -249,7 +279,7 @@ public partial class RemasterUI
         if(s == null) yield break;
         for(int i = 0; i < bulbs.Count; i++) bulbs[i].sprite = i % 2 == 1 ? on : off;
         // 결과 띠 (16, 370, 328 × 40): 그림 24 · 이름 16 · 설명 10.5 — 가운데 한 덩어리
-        string head = RlChipText(result) + (result == "dud" ? "" : "!");
+        string head = RlChipText(result).TrimEnd('!');   // 느낌표 없이 (2026-12-02 사용자 "느낌표는 빼 줘" — 대박도 같이)
         Color hc = result == "dud" ? Hex("#cfd8ff") : result == "jackpot" ? Hex("#ffd23f") : Hex("#7dff9a");
         var empty = s.Find("ResEmpty"); if(empty != null) Destroy(empty.gameObject);
         Plate(s, result == "jackpot" ? "rl_res_jack" : result == "dud" ? "rl_res_dud" : "rl_res_on", 16f, 386f, 328f, 40f, 0f);
@@ -264,7 +294,7 @@ public partial class RemasterUI
         Plate(s, "ap_btn_green", 105f, by, 150f, 42f, 4f);
         var okTx = PxTextG(s, "확인", 180f, by + 21f, 18f, Color.white, 1.6f);
         MdHit(s, 105f, by, 150f, 42f, () => { close(); onDone?.Invoke(); });
-        GameFontAll(s);
-        RlBold(okTx);
+        // 여기선 GameFontAll 을 부르지 않아요: 판 전체에 다시 걸려 [돌리기!] · 능력치 판 글 외곽선이 지워졌어요 (2026-12-02 사용자 "돌리기 두 개가 좀 달라") — 새 글은 모두 PxTextG
+        RlBold(okTx, AugBtnOl);   // [확인] 도 같게 (사용자 "확인 버튼도 너무 굵어")
     }
 }

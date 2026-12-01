@@ -116,7 +116,7 @@ public partial class AugmentManager
         SaveStacks(tmp);
         var s = new PlanetRunSave { planet = planetIndex, map = planetMap, abyss = planetAbyss, level = planetLevel, kills = expKills, left = (int)loadoutLeft, right = (int)loadoutRight, fusionSlots = SaveFusionSlots() };
         s.augIds = new List<string>(order);
-        foreach(var id in order) s.augLevels.Add(Level(id));
+        foreach(var id in order) s.augLevels.Add(RawLevel(id));
         s.stackKeys = tmp.expStackKeys ?? new List<string>();
         s.stackVals = tmp.expStackVals ?? new List<float>();
         return s;

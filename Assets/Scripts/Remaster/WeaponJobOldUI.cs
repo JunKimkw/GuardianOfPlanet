@@ -15,6 +15,10 @@ public partial class RemasterUI
         public WeaponShopBase shop;
         public TMP_Text label, price, dmg;
         public Image oreIcon;
+        public Image btn;                      // 개조 버튼 판 (잠기면 회색)
+        public RectTransform lockRoot;          // 잠김 A: 자물쇠 + 무기 Lv.50
+        public Image lockIcon;
+        public TMP_Text lockText;
         public Image[] pills = new Image[7];
         public TMP_Text[] pillTexts = new TMP_Text[7];
         public RectTransform[] chipRoots = new RectTransform[WeaponJob.Slots];
@@ -117,12 +121,17 @@ public partial class RemasterUI
                 OpenPickOld(ww, kk);
             });
         }
-        Plate(floor, "jo_btn", 240f, 70f, 84f, 40f, 3f);
+        st.btn = Plate(floor, "jo_btn", 240f, 70f, 84f, 40f, 3f);
         // 개조로 오른 피해를 버튼 위에 (2026-11-28 사용자: "개조로 주는 피해량 증가도 UI 로 표시해 줘") — '개조' 제목 줄 오른쪽, 버튼 가운데 282
         st.dmg = GameFont(PxText(floor, "", 282f, 62f, 10.5f, Hex("#ffd84a"), 1f, Navy, TextAlignmentOptions.Center, 84f), true);
         st.label = BtnText(floor, "", 282f, 83f, 10f, edge: OnPurple);
         st.price = BtnText(floor, "", 288f, 98f, 12.5f, edge: OnPurple);
-        st.oreIcon = PxIcon(floor, "OreGem", 260f, 98f, 13f);   // 광석 = 게임 화면 위 회색 보석 (GradeIcon_Gem_Off). "Ore" 그림은 강화석이에요
+        st.oreIcon = PxIcon(floor, "OreGem", 260f, 98f, 13f);
+        // 무기 레벨이 모자라 잠겼을 때 A — 아래 줄 "에 열려요" 뺌 (2026-12-02 사용자 "B 가 아니라 A 였어" · "에 열려요를 빼 줘", previews/used/job_lock_abc_A선택.png · job_lock_preview.js A)
+        //  회색 판 jo_btn_gray (같은 자리 240, 70, 84 × 40) · 가운데 한 줄 (y 90): 자물쇠 Icon_Lock03 12 + 3 + "무기 Lv.50" 11.5 외곽선 1 — 묶음 가운데 282
+        st.lockRoot = PxBox("JobLock", floor, 0f, 0f, 1f, 1f);
+        st.lockIcon = PxIcon(st.lockRoot, "Icon_Lock03", 0f, 90f, 12f);
+        st.lockText = PxTextG(st.lockRoot, "", 282f, 90f, 11.5f, Color.white, 1f, TextAlignmentOptions.Center, 84f);   // 가운데 정렬 상자 84 — 글 가운데를 RefreshJobStrip 에서 옮겨요   // 광석 = 게임 화면 위 회색 보석 (GradeIcon_Gem_Off). "Ore" 그림은 강화석이에요
         JobHit(floor, "JobUp", 240f, 70f, 84f, 40f, () => {
             if(!WeaponJob.TryLevelUp(ww)) {
                 long need = WeaponJob.LevelUpCost(ww);
@@ -301,6 +310,21 @@ public partial class RemasterUI
         }
         long cost = WeaponJob.LevelUpCost(w);
         // 화살표 ↑ 는 원래 글꼴에 없어서 뺐어요 (2026-11-26 사용자)
+        // 잠김 (무기 레벨이 모자람) = A: 회색 판 + 자물쇠 + 무기 Lv.50 · 열리면 예전 그대로 (보라 판 + 개조 Lv + 값)
+        bool locked = jl < WeaponJob.MaxLevel && wlv < WeaponJob.OpenWeaponLv;
+        if(st.btn != null) st.btn.sprite = MapSprite(locked ? "jo_btn_gray" : "jo_btn");
+        if(st.lockRoot != null) st.lockRoot.gameObject.SetActive(locked);
+        if(st.label != null) st.label.gameObject.SetActive(!locked);
+        if(st.price != null) st.price.gameObject.SetActive(!locked);
+        if(st.oreIcon != null) st.oreIcon.gameObject.SetActive(!locked);
+        if(locked && st.lockText != null) {
+            int need = WeaponJob.OpenWeaponLv;
+            string lt = $"무기 Lv.{need}";
+            st.lockText.text = lt;
+            float tw = MeasureN(lt, 11.5f), left = 282f - (12f + 3f + tw) / 2f;
+            st.lockText.rectTransform.anchoredPosition = new Vector2((left + 15f + tw / 2f) * K, st.lockText.rectTransform.anchoredPosition.y);
+            if(st.lockIcon != null) st.lockIcon.rectTransform.anchoredPosition = new Vector2((left + 6f) * K, st.lockIcon.rectTransform.anchoredPosition.y);
+        }
         if(st.label != null) { st.label.text = $"개조 Lv.{jl}"; StyleBtnText(st.label, 10f, OnPurple); }
         if(st.dmg != null) st.dmg.text = jl > 0 ? $"지금 +{jl * WeaponJob.DamagePer * 100f:0.#}%" : "";   // 개조 레벨마다 그 무기 피해 (job_dmg_per)
         string pr = cost < 0 ? (jl >= WeaponJob.MaxLevel ? "MAX" : $"무기 Lv.{WeaponJob.OpenWeaponLv}") : GameManager.MoneyString(cost);

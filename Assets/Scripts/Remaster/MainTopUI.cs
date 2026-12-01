@@ -126,6 +126,9 @@ public partial class RemasterUI
     Image mtXp2Fill, mtProg2Fill;
     readonly List<Image> mtHpSegs = new List<Image>(), mtHpHi = new List<Image>();
     int mtHpShown = -1;
+    // 실드 칸 (HP 칸 끝 · 흰 보호막, 2026-12-02 사용자 hp_shield_abc C): 칸마다 [빛 · 바탕 · 위 밝은 줄]
+    //  남은 실드만 그려요 — 쓴 실드는 칸째 없어져요 (2026-12-02 사용자 "없어진 실드는 그냥 없애 줘", 예전엔 점선 칸)
+    static int MtShieldLeft() { var a = AugmentManager.Instance; return a != null ? Mathf.Clamp(a.ShieldBlocksLeft, 0, 6) : 0; }
     // 레벨 엠블럼 단계 (Tuning lv_tier2~6 = 그 단계가 시작하는 레벨). 기본: 50 은 · 150 금 · 300 에메랄드 · 600 보라 · 1000 프리즘
     static int MtLvTier(string lvText)
     {
@@ -165,8 +168,9 @@ public partial class RemasterUI
     {
         string c0 = MtShort(res[0]), c1 = MtShort(res[1]);
         MtLives(out int hpN, out int hpMax);
-        string layout = "v2:" + stageOn + ":" + lv.Length + ":" + MtLvTier(lv) + ":" + c0.Length + "," + c1.Length + ":" + stage.Length + ":" + hpMax;
-        if(layout != mtKey) { mtKey = layout; MtBuildTop2(lv, c0, c1, stageOn, stage, hpMax); mtHpShown = -1; }
+        int shN = MtShieldLeft();   // 남은 실드 수 = 칸 수 (바뀌면 HP 줄을 다시 그려요 — 맞을 때 · 스테이지 시작 때만)
+        string layout = "v2:" + stageOn + ":" + lv.Length + ":" + MtLvTier(lv) + ":" + c0.Length + "," + c1.Length + ":" + stage.Length + ":" + hpMax + ":" + shN;
+        if(layout != mtKey) { mtKey = layout; MtBuildTop2(lv, c0, c1, stageOn, stage, hpMax, shN); mtHpShown = -1; }
         // 작은 HP 칸 색 (목숨이 바뀔 때만)
         if(hpN != mtHpShown && mtHpSegs.Count > 0) {
             mtHpShown = hpN;
@@ -186,7 +190,7 @@ public partial class RemasterUI
         }
     }
 
-    void MtBuildTop2(string lv, string c0, string c1, bool stageOn, string stage, int hpMax = 5)
+    void MtBuildTop2(string lv, string c0, string c1, bool stageOn, string stage, int hpMax = 5, int shMax = 0)
     {
         mtHpSegs.Clear(); mtHpHi.Clear();
         foreach(Transform ch in mtTop) Destroy(ch.gameObject);
@@ -223,13 +227,27 @@ public partial class RemasterUI
             mtProg2Fill = Plate(s, "tb2_bar_st", 186f - 36f, 32f, 0f, 4f, 0f);
             // 항상 보이는 작은 HP (2026-11-30 사용자 "HP 얼마나 남았는지 작게라도" → B "Stage 밑", previews/new/hp_mini_abc.png)
             //  가운데 186 · 위 44: 'HP' 7 #9fd8ff + 3 + 남색 판 (칸 6 × 5 · 사이 1 · 테두리 1.5) · 남은 칸 #4fd2ff (위 1.5 밝게 #c8f5ff) · 잃은 칸 #3c425a · 1 개면 빨강
-            float hl = MeasureG("HP", 7f), bw = 3f + hpMax * 6f + (hpMax - 1) * 1f, hx = 186f - (hl + 3f + bw) / 2f;
+            // 실드 칸 (2026-12-02 사용자 C = previews/new/hp_shield_abc.png · tools/ui_preview/hp_shield_preview.js C) — 같은 판에 이어서:
+            //  HP 마지막 칸 뒤 사이 1 + 여백 1 + 경계선 2 × 7 (#9fd2ff, 위 44.5) + 여백 1 + 사이 1 → 실드 칸 6 × 5 (사이 1)
+            //  남은 실드 = 흰 칸 (#ffffff → #cfe9ff, 하늘 빛 rgba(159,210,255,.95) 3px) · 쓴 실드는 칸째 없어져요 (shMax = 남은 수, 사용자 12-02)
+            float shW = shMax > 0 ? 6f + shMax * 6f + (shMax - 1) * 1f : 0f;
+            float hl = MeasureG("HP", 7f), bw = 3f + hpMax * 6f + (hpMax - 1) * 1f + shW, hx = 186f - (hl + 3f + bw) / 2f;
             PxText(s, "HP", hx, 48f, 7f, Hex("#9fd8ff"), 1f, Navy, TextAlignmentOptions.Left);
             MtSolid(s, hx + hl + 3f, 44f, bw, 8f, Navy);
             for(int k = 0; k < hpMax; k++) {
                 float x = hx + hl + 3f + 1.5f + k * 7f;
                 mtHpSegs.Add(MtSolid(s, x, 45.5f, 6f, 5f, Hex("#4fd2ff")));
                 mtHpHi.Add(MtSolid(s, x, 45.5f, 6f, 1.5f, Hex("#c8f5ff")));
+            }
+            if(shMax > 0) {
+                float dx = hx + hl + 3f + 1.5f + hpMax * 7f - 1f + 1f + 1f;   // 마지막 HP 칸 끝 + 사이 1 + 여백 1
+                MtSolid(s, dx, 44.5f, 2f, 7f, Hex("#9fd2ff"));
+                for(int k = 0; k < shMax; k++) {
+                    float x = dx + 2f + 1f + 1f + k * 7f;
+                    MtSolid(s, x - 1f, 44.5f, 8f, 7f, new Color(159f / 255f, 210f / 255f, 1f, 0.45f));   // 하늘 빛
+                    MtSolid(s, x, 45.5f, 6f, 5f, Hex("#cfe9ff"));
+                    MtSolid(s, x, 45.5f, 6f, 2.5f, Color.white);
+                }
             }
         }
         // ---- 오른쪽 자원 알약 (코인 · 보석)

@@ -172,6 +172,7 @@ public partial class RemasterUI
                     if(lk.pivot != new Vector2(0.5f, 0f)) lk.pivot = new Vector2(0.5f, 0f);
                     var lp = new Vector2(0f, -10f + 94.5f / 2f + Tuning.Get("upgrade_lock_gap", 0f)); if(lk.anchoredPosition != lp) lk.anchoredPosition = lp;
                 }
+                UpLockBoxC(row, cov);   // '잠금 해제 조건' 아래 회색 알약 → C 칸
             }
             var fl = row.Find("JobFloor (remaster)") as RectTransform;
             if(fl != null && Mathf.Abs(fl.anchoredPosition.x - (18f + half)) > 0.5f) fl.anchoredPosition = new Vector2(18f + half, fl.anchoredPosition.y);
@@ -315,5 +316,42 @@ public partial class RemasterUI
             }
             slideWasOn[go] = on;
         }
+    }
+
+    // ---- 잠긴 우주선 '잠금 해제 조건' 칸 C (2026-12-02 사용자 "잠금 해제 조건은 지금 있는 거 똑같이, 가이아 행성 클리어 UI 만" → "C 로", 행성 그림 없이)
+    //  미리보기 = previews/used/ship_lock3_abc_C선택.png (tools/ui_preview/ship_lock_preview.js C). 자물쇠 · '잠금 해제 조건' 제목은 그대로
+    //  칸 up_lockbox 160 × 42 (그림자 3) = 원래 회색 알약(149 × 33, LockText 의 부모) 가운데 + 2px 아래
+    //   두 줄 가운데 정렬: "가이아 행성" 13.5 #ffd23f 외곽선 1 (칸 위 + 14.75) / "클리어" 10 #cfd8ff (칸 위 + 29.25)
+    //  원래 알약 그림 · 글은 숨기고, 행성 이름은 원래 글(WeaponShopBase: "<행성> 행성 클리어")을 따라 써요. ship_lock_c 0 = 예전
+    void UpLockBoxC(Transform row, RectTransform cov)
+    {
+        bool on = Tuning.Get("ship_lock_c", 1f) > 0f;
+        var shop = row.GetComponent<WeaponShopBase>();
+        if(shop == null || shop.LockText == null) return;
+        var pill = shop.LockText.transform.parent as RectTransform;
+        if(pill == null || pill == cov) return;
+        var pillImg = pill.GetComponent<Image>();
+        if(pillImg != null && pillImg.enabled == on) pillImg.enabled = !on;
+        if(shop.LockText.enabled == on) shop.LockText.enabled = !on;
+        var box = cov.Find("LockBoxC (remaster)") as RectTransform;
+        if(!on) { if(box != null) box.gameObject.SetActive(false); return; }
+        if(box == null) {
+            MapFont();
+            box = Rect("LockBoxC (remaster)", cov, new Vector2(160f * K, 42f * K), Vector2.zero);
+            box.anchorMin = box.anchorMax = box.pivot = new Vector2(0.5f, 0.5f);
+            Plate(box, "up_lockbox", 0f, 0f, 160f, 42f, 3f);
+            var t1 = PxTextG(box, "", 80f, 14.75f, 13.5f, Hex("#ffd23f"), 1f); t1.name = "Planet";
+            PxTextG(box, "클리어", 80f, 29.25f, 10f, Hex("#cfd8ff"), 0f);
+        }
+        if(!box.gameObject.activeSelf) box.gameObject.SetActive(true);
+        // 자리: 원래 알약 가운데 + 2px 아래 (덮개 안 좌표)
+        Vector3 c = cov.InverseTransformPoint(pill.TransformPoint(pill.rect.center)) + new Vector3(0f, -2f * K, 0f);
+        if((box.localPosition - c).sqrMagnitude > 0.25f) box.localPosition = c;
+        // 행성 이름 = 원래 글에서 " 클리어" 를 뺀 것
+        string src = shop.LockText.text ?? "";
+        string pn = src.EndsWith(" 클리어") ? src.Substring(0, src.Length - 4) : src;
+        var tp = box.Find("Planet") as RectTransform;
+        var tt = tp != null ? tp.GetComponent<TMPro.TMP_Text>() : null;
+        if(tt != null && tt.text != pn) tt.text = pn;
     }
 }

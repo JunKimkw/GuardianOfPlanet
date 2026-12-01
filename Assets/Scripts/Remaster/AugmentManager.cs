@@ -12,6 +12,13 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     public const int FreeRerollsPerDay = 3;
     public const int AdRerollsPerDay = 5;
     public const int DiamondRerollCost = 30;
+    // 리롤 = 카드 자리마다 공짜 1번 + 광고 1번 = 최대 2번 (2026-12-02 사용자 "광고 한 번 + 무료 리롤 한 번 해서 총 두 번")
+    //  두 번째는 광고 또는 다이아 30 중 하나 (사용자 12-02). 하루 무료 · 하루 광고 제한은 안 써요. 두 번째 자리는 리롤 주머니(환생 트리 · 기본총 전직) · 이번 창 공짜(넓은 시야 · 신의 하사품)가 있으면 그걸로 대신해요
+    //  → 같은 날 사용자 "고르기 창마다 한 번씩으로 할까?" → 공짜는 고르기 창마다 1번 (아무 카드나) · 카드마다 최대 2번은 그대로
+    //  → 다시 '카드마다 공짜 1' (사용자 12-02: 내 키워드 칸을 없애면서, 시뮬레이션 tools/reroll_mode_sim.js)
+    static int RerollFreePerCard => Mathf.Max(0, Tuning.GetInt("reroll_free_per_card", 1));
+    static int RerollFreePerPick => Mathf.Max(0, Tuning.GetInt("reroll_free_per_pick", 0));
+    static int RerollMaxPerCard => Mathf.Max(1, Tuning.GetInt("reroll_max_per_card", 2));
     const float TreasureShare = 0.15f;
     const int PityLimit = 8;
 
@@ -77,7 +84,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     int pendingPulls;
     bool pullShowing;
     readonly List<AugmentDef> shownAugs = new List<AugmentDef>();   // 고를 수 있는 카드 (2026-11-25: 3장 중 하나)
-    readonly List<bool> shownRerolled = new List<bool>();          // 카드 자리마다 리롤은 한 번만 (2026-11-25 사용자)
+    readonly List<int> shownRerolls = new List<int>();             // 카드 자리마다 리롤한 수 (2026-12-02: 공짜 1 + 광고 1 = 최대 2)
 
 
     // ---- 화면 일시정지 (UI용)
@@ -147,6 +154,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     public void OnGateCleared(int stage)
     {
         int gate = ExpeditionZones.GateNumber(stage);
+        if(AugmentDefs.V3) OnGateClearedV3();   // 신의 하사품: 다음 고르기 금 이상 + 리롤 1번 무료
         if(T(6) > 0) QueuePull(1);   // 환생 트리 "관문의 선물": 관문을 이길 때마다 증강 1개
         string god = ExpeditionZones.PlanetName(ExpeditionZones.Zone(stage)) + "의 신";
         if(!clearedGates.Add(gate)) {
@@ -167,10 +175,30 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             if(sm.planets[z] != null && sm.planets[z].PlanetCleared) clearedGates.Add(z + 1);
     }
     public RemasterUI UI => ui;
-    public IReadOnlyList<string> OwnedOrder => order;
+    // 화면에 보여 줄 가진 증강 = 지금 판(aug_v3)에 있는 것만. 다른 판 증강은 order · levels 에 보관만 해요 (저장도 그대로)
+    readonly List<string> activeOrder = new List<string>();
+    int activeOrderFrame = -1;
+    public IReadOnlyList<string> OwnedOrder {
+        get {
+            if(activeOrderFrame != Time.frameCount) {
+                activeOrderFrame = Time.frameCount;
+                activeOrder.Clear();
+                foreach(var id in order) if(AugmentDefs.Get(id) != null) activeOrder.Add(id);
+            }
+            return activeOrder;
+        }
+    }
     public int TreeLevel(int node) => tree[node];
 
-    public int Level(string id) => levels.TryGetValue(id, out int l) ? l : 0;
+    // 지금 판(aug_v3)에 없는 증강은 0 (판을 바꾼 채로 이어 해도 다른 판 카드 효과가 안 섞이게)
+    //  같은 id 인데 최대 레벨이 달라졌으면 (예: 정조준 예전 ★5 → v3 ★3) 쓸 때만 잘라요 — 저장된 레벨은 그대로라 판을 되돌리면 원래대로
+    public int Level(string id)
+    {
+        if(!levels.TryGetValue(id, out int l)) return 0;
+        var d = AugmentDefs.Get(id);
+        return d == null ? 0 : Mathf.Min(l, d.maxLevel);
+    }
+    int RawLevel(string id) => levels.TryGetValue(id, out int l) ? l : 0;   // 저장용 (다른 판 증강 · 잘리기 전 레벨 그대로)
 
     int CurrentStage => InfiniteStage.Instance != null ? InfiniteStage.Instance.CurrentStage : 1;
 
@@ -413,6 +441,8 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     void ShowNextPull()
     {
         if(pendingPulls <= 0) return;
+        if(AugmentDefs.V3 && planetSnap == null) BeginPullV3();   // 증강 v3: 몇 번째 고르기 · 공짜 리롤 · 신의 하사품 (카드를 굴리기 전에)
+        else pullFreeRerolls = RerollFreePerPick;   // 예전 판 · 행성 한 판도 창마다 공짜 1번
         var choices = RollChoices(null);
         if(choices.Count == 0) {
             // 모든 증강이 최대 레벨이면 별의 먼지로 대신 지급
@@ -426,8 +456,8 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         shownAugs.Clear();
         shownAugs.AddRange(choices);
         Debug.Log($"[증강] 고르기 창: {CurrentStage}스테이지 · {string.Join(" · ", choices.ConvertAll(d => d.name))} (남은 고르기 {pendingPulls})");   // 자리에 없어도 떴는지 알 수 있게 (2026-12-01)
-        shownRerolled.Clear();
-        foreach(var _ in choices) shownRerolled.Add(false);
+        shownRerolls.Clear();
+        foreach(var _ in choices) shownRerolls.Add(0);
         PauseForUI();
         ShowChoices();
     }
@@ -436,12 +466,15 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     {
         var lv = new List<int>();
         foreach(var d in shownAugs) lv.Add(Level(d.id) + 1);
-        ui.ShowPull(new List<AugmentDef>(shownAugs), lv, new List<bool>(shownRerolled), RerollLabelShort(), AcceptShown, RequestReroll);
+        var done = new List<bool>();
+        for(int i = 0; i < shownAugs.Count; i++) done.Add(RerollCostAt(i) < 0);   // 더 못 하는 자리 = 회색
+        ui.ShowPull(new List<AugmentDef>(shownAugs), lv, done, RerollLabelShort(), AcceptShown, RequestReroll);
     }
 
     // 서로 다른 증강 aug_choices(3)장. 등급은 장마다 따로 굴려요. 금 보장(pity)은 한 번 뽑기에 한 번만 세요
     List<AugmentDef> RollChoices(List<string> exclude)
     {
+        if(AugmentDefs.V3 && planetSnap == null) return RollChoicesV3(exclude);   // 증강 v3 원정: 내 키워드 칸 (AugmentEffectsV3.cs)
         var list = new List<AugmentDef>();
         rollExcludes.Clear();
         if(exclude != null) foreach(var id in exclude) rollExcludes.Add(id);
@@ -467,13 +500,15 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         var def = index >= 0 && index < shownAugs.Count ? shownAugs[index] : null;
         shownAugs.Clear();
         pullShowing = false;
+        pullFreeRerolls = 0;   // 공짜 리롤은 그 고르기 창에서만 (증강 v3)
         ResumeFromUI();
         if(def != null) {
             Apply(def, true);
             Debug.Log($"[증강] 받음: {def.name} Lv{Level(def.id)}");
             // 보물 "풍년": 확률로 한 번 더
             int hv = Level("harvest");
-            if(hv > 0 && def.id != "harvest" && UnityEngine.Random.value < AugmentDefs.HarvestChance(hv)) {
+            if(AugmentDefs.V3 && planetSnap == null) AfterAcceptV3(def);   // 증강 v3: 풍년(더 받은 고르기에선 안 터짐 · 알림 없음) · 공명
+            else if(hv > 0 && def.id != "harvest" && UnityEngine.Random.value < AugmentDefs.HarvestChance(hv)) {
                 pendingPulls++;
                 ui.Toast("풍년! 증강을 하나 더 뽑아요", AugmentDefs.TagColor(AugTag.Treasure), true);
             }
@@ -485,6 +520,8 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     // minGrade: -1 이면 일반 뽑기, 0~2 이면 그 등급 이상
     AugmentDef Roll(out AugGrade grade, int minGrade)
     {
+        // 증강 v3 원정: 출발 보너스(건너뛴 고르기 · 첫 선물)도 v3 규칙으로 — 규칙 카드 · 효과가 아직 없는 카드는 안 들어와요 (주 키워드는 6단계)
+        if(AugmentDefs.V3 && planetSnap == null) return RollV3(out grade, minGrade, null);
         float luck = tree[0];
         float prism = 0.03f + luck * 0.004f;
         float gold = 0.22f + luck * 0.02f;
@@ -636,6 +673,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     {
         int before = Level(def.id);
         var tagTierBefore = SynergyTier(def.tag);
+        int guardTierBefore = SynergyTier(AugTag.Guard);   // 두 번째 키워드로 수호가 켜져도 실드 +1 (증강 v3)
         var comboBefore = new int[AugmentDefs.Combos.Length];
         for(int i = 0; i < comboBefore.Length; i++) comboBefore[i] = ComboTier(i);
         levels[def.id] = before + 1;
@@ -655,7 +693,8 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
                 if(InfiniteStage.Instance != null) InfiniteStage.Instance.AddShieldNow(1);
                 break;
             case "aegis":
-                aegisLeft = AugmentDefs.AegisBlocks(Level("aegis"));
+                aegisLeft = AugmentDefs.AegisBlocks(Level("aegis")) + (KwOn(Kw.Guard, 4) ? 1 : 0);
+                aegisMax = aegisLeft;
                 break;
             case "bloodprice":
                 if(before == 0 && InfiniteStage.Instance != null) InfiniteStage.Instance.AddShieldNow(-1);
@@ -683,9 +722,10 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
 
         int tierAfter = SynergyTier(def.tag);
         // 수호 세트 2: 실드 +1 (지금 실드에도 바로)
-        if(def.tag == AugTag.Guard && tagTierBefore < 2 && tierAfter >= 2 && InfiniteStage.Instance != null)
+        if(guardTierBefore < 2 && SynergyTier(AugTag.Guard) >= 2 && InfiniteStage.Instance != null)
             InfiniteStage.Instance.AddShieldNow(1);
-        if(announce && AugmentDefs.IsMain(def.tag) && tierAfter > tagTierBefore)
+        // (증강 v3: '세트 완성' 알림 없음 — 고르기 카드의 시너지 줄이 이미 보여 줘요, 사용자 '토스트 최소')
+        if(announce && !AugmentDefs.V3 && AugmentDefs.IsMain(def.tag) && tierAfter > tagTierBefore)
             ui.Toast($"세트 완성! {AugmentDefs.TagName(def.tag)} {tierAfter}단계: {AugmentDefs.SynergyText(def.tag, tierAfter)}", AugmentDefs.TagColor(def.tag), true);
         if(announce) {
             for(int i = 0; i < comboBefore.Length; i++) {
@@ -708,48 +748,48 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         }
     }
 
+    // 그 자리의 다음 리롤 값: 0 = 공짜 (카드마다 공짜 · 이번 창 공짜 · 리롤 주머니) · 1 = 광고 · -1 = 더 못 해요 — 고르기 카드 리롤 버튼에 표시
+    public int RerollCostAt(int index)
+    {
+        if(index < 0 || index >= shownRerolls.Count) return -1;
+        int n = shownRerolls[index];
+        if(n >= RerollMaxPerCard) return -1;
+        if(n < RerollFreePerCard) return 0;
+        if(pullFreeRerolls > 0 || rerollBag > 0) return 0;   // 이번 창 공짜 (창마다 1 · 넓은 시야 · 신의 하사품) → 리롤 주머니
+        return 1;
+    }
     public string RerollLabelShort()
     {
-        RefreshRerollDay();
-        int free = FreeRerollsPerDay - freeRerollsUsed;
-        if(free > 0) return $"리롤 무료 {free}번";
-        if(rerollBag > 0) return $"리롤 주머니 {rerollBag}번";
-        if(adRerollsUsed < AdRerollsPerDay) return $"리롤 광고 {AdRerollsPerDay - adRerollsUsed}번";
-        return $"리롤 다이아 {DiamondRerollCost}개";
+        string extra = (pullFreeRerolls > 0 ? $" · 공짜 +{pullFreeRerolls}" : "") + (rerollBag > 0 ? $" · 주머니 {rerollBag}" : "");
+        if(RerollFreePerCard > 0) return $"카드마다 공짜 리롤 {RerollFreePerCard}번" + extra;
+        return pullFreeRerolls > 0 ? $"리롤 공짜 {pullFreeRerolls}번" : rerollBag > 0 ? $"리롤 주머니 {rerollBag}번" : "리롤 = 광고 또는 다이아";
     }
-
-    public string RerollLabel()
-    {
-        RefreshRerollDay();
-        int free = FreeRerollsPerDay - freeRerollsUsed;
-        if(free > 0) return $"다시 뽑기 (무료 {free})";
-        if(rerollBag > 0) return $"다시 뽑기 (주머니 {rerollBag})";
-        if(adRerollsUsed < AdRerollsPerDay) return $"광고 보고 다시 뽑기 ({AdRerollsPerDay - adRerollsUsed})";
-        return $"다시 뽑기 (다이아 {DiamondRerollCost})";
-    }
+    public string RerollLabel() => RerollLabelShort();
 
     // 카드 한 장 다시 뽑기 (2026-11-25 사용자: "A 리롤, B 리롤, C 리롤처럼 카드마다 오른쪽 버튼")
+    //  2026-12-02: 자리마다 공짜 1 + 광고 1. 광고는 확인 창부터 (사용자 "확인 버튼도 만들어 줘야지")
+    int devAwayN;
+    int devRlSet = -1;   // [개발] Shift+R 룰렛 예시 묶음 (0 → 1 → 2)   // [개발] Q 자리 비운 사이 카드 개수 (3 → 7 → 12)
     void RequestReroll(int index)
     {
-        if(index < 0 || index >= shownRerolled.Count || shownRerolled[index]) return;   // 이 자리는 이미 리롤했어요
-        RefreshRerollDay();
-        if(FreeRerollsPerDay - freeRerollsUsed > 0) {
-            freeRerollsUsed++;
+        int cost = RerollCostAt(index);
+        if(cost < 0) return;   // 이 자리는 다 했어요
+        if(cost == 0) {
+            if(shownRerolls[index] >= RerollFreePerCard) {   // 이번 창 공짜 → 리롤 주머니 순서로 써요
+                if(pullFreeRerolls > 0) pullFreeRerolls--; else rerollBag--;
+            }
             DoReroll(index);
-        } else if(rerollBag > 0) {
-            rerollBag--;
-            DoReroll(index);
-        } else if(adRerollsUsed < AdRerollsPerDay && AdmobManager.Instance != null) {
-            AdmobManager.Instance.ShowRewardedAdGeneric(() => {
-                adRerollsUsed++;
-                DoReroll(index);
-            });
-        } else if(GameManager.GetDiamond() >= DiamondRerollCost) {
+            return;
+        }
+        // 두 번째 = 광고 또는 다이아 중 하나 (2026-12-02 사용자 "둘 중 하나 고르는 걸로 하자") — 리롤 수는 그대로 2번
+        ui.ShowCostConfirm("다시 뽑기", null, "광고를 보거나 다이아로 이 카드를 다시 뽑아요", $"가진 다이아 {GameManager.GetDiamond():N0}", true, "광고 보고 다시 뽑기", () => {
+            if(AdmobManager.Instance == null) { ui.Toast("광고를 불러올 수 없어요", Color.white); return; }
+            AdmobManager.Instance.ShowRewardedAdGeneric(() => { DoReroll(index); ui.Toast("광고 보상! 카드를 다시 뽑았어요", new Color(1f, 0.85f, 0.4f)); });   // 2026-12-02 사용자 "광고 봐서 리롤 얻으면 토스트로"
+        }, $"{DiamondRerollCost}", "ItemIcon_Gem_Diamond_Purple", () => {
+            if(GameManager.GetDiamond() < DiamondRerollCost) { ui.Toast("다이아가 부족해요", Color.white); return; }
             GameManager.SetDiamond(-DiamondRerollCost);
             DoReroll(index);
-        } else {
-            ui.Toast("다이아가 부족해요", Color.white);
-        }
+        });
     }
 
     readonly HashSet<string> rollExcludes = new HashSet<string>();
@@ -759,11 +799,13 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         if(index < 0 || index >= shownAugs.Count) return;
         rollExcludes.Clear();
         foreach(var d in shownAugs) rollExcludes.Add(d.id);
-        var def = Roll(out AugGrade _, -1);
+        AugmentDef def;
+        if(AugmentDefs.V3 && planetSnap == null) def = RollV3(out AugGrade _, v3PullMinGrade, index < shownKw.Count ? shownKw[index] : null);   // 증강 v3: 같은 칸 종류로 (내 키워드 칸이면 그 키워드)
+        else def = Roll(out AugGrade _, -1);
         rollExcludes.Clear();
         if(def == null) { ui.Toast("다른 증강이 더 없어요", Color.white); ShowChoices(); return; }
         shownAugs[index] = def;
-        shownRerolled[index] = true;
+        if(index < shownRerolls.Count) shownRerolls[index]++;
         ShowChoices();
     }
     #endregion
@@ -1050,7 +1092,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     {
         data.augIds = new List<string>(order);
         data.augLevels = new List<int>();
-        foreach(var id in order) data.augLevels.Add(Level(id));
+        foreach(var id in order) data.augLevels.Add(RawLevel(id));   // 다른 판 증강도 그대로 저장 (판을 되돌리면 다시 켜져요)
         data.expKills = expKills;
         data.expBossKills = expBossKills;
         data.expSoulStack = soulStack;
@@ -1106,13 +1148,17 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     {
         levels.Clear();
         order.Clear();
+        var dropped = new List<string>();
         if(data.augIds != null && data.augLevels != null) {
             for(int i = 0; i < data.augIds.Count && i < data.augLevels.Count; i++) {
-                if(AugmentDefs.Get(data.augIds[i]) == null) continue;
-                levels[data.augIds[i]] = data.augLevels[i];
+                var def = AugmentDefs.Get(data.augIds[i]);
+                // 지금 판에 없는 증강은 버려요 (2026-12-02 사용자 "예전 증강 어차피 절대 안 써" — 보관 · 먼지 돌려주기 없음)
+                if(def == null) { dropped.Add($"{data.augIds[i]} Lv{data.augLevels[i]}"); continue; }
+                levels[data.augIds[i]] = Mathf.Min(data.augLevels[i], def.maxLevel);   // 같은 id 인데 최대 레벨이 줄었으면 잘라요 (예: 정조준 ★5 → v3 ★3)
                 order.Add(data.augIds[i]);
             }
         }
+        if(dropped.Count > 0) Debug.Log($"[증강 v3] 지금 판에 없는 증강 {dropped.Count}개를 버렸어요: {string.Join(", ", dropped)}");
         expKills = data.expKills;
         expBossKills = data.expBossKills;
         soulStack = data.expSoulStack;
@@ -1172,7 +1218,15 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             if(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) DebugGivePoolTestAugs();
             else QueuePull(1);
         }
-        if(Input.GetKeyDown(KeyCode.R)) pendingRoulettes++;   // [개발] 기본총 룰렛 바로 (2026-11-28, F10 은 녹화 키와 겹쳐서 R)
+        if(Input.GetKeyDown(KeyCode.Q)) {   // [개발] 자리 비운 사이 받은 증강 카드 (2026-12-02 사용자 "여러 개 떴을 때 어떻게 나오는지 보게"): 누를 때마다 3 → 7 → 12개, 보여 주기만 (증강은 안 줘요)
+            devAwayN = devAwayN == 3 ? 7 : devAwayN == 7 ? 12 : 3;
+            ui.DevAwayCard(devAwayN);
+        }
+        if(Input.GetKeyDown(KeyCode.R)) {
+            // Shift+R = 아래 '기본총 능력치' 판 예시 (2종 → 4종 → 5종, 2026-12-02 사용자 "테스트 키 넣어 주고") — 판에만 보여요, 돌린 결과는 진짜로 받아요
+            if(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) { devRlSet = (devRlSet + 1) % 3; ui.DevRouletteSample(devRlSet); }
+            pendingRoulettes++;
+        }   // [개발] 기본총 룰렛 바로 (2026-11-28, F10 은 녹화 키와 겹쳐서 R)
         if(Input.GetKeyDown(KeyCode.I)) {   // [개발] 접속 몰림 시험 (2026-12-01): 공지 창 3개 + 증강 2 + 룰렛 1 을 한꺼번에 → 한 번에 한 창씩 나오는지 (PopupQueueUI.cs)
             var nt = GameObject.Find("Canvas/Tabs Above Buttons/Notification");
             if(nt != null) foreach(Transform t in nt.transform) t.gameObject.SetActive(true);   // 보상은 안 줘요 (창만 켜요)

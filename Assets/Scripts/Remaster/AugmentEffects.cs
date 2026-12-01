@@ -32,7 +32,10 @@ public partial class AugmentManager
     // 저장하지 않는 짧은 상태
     int critStreak;
     bool lastHitCrit;
-    int aegisLeft;
+    int aegisLeft, aegisMax;
+    // 실드 = 이번 스테이지에 남은 막기 (아이기스 · 수호 4). 위쪽 HP 칸 끝에 흰 칸으로 보여요 (2026-12-02 사용자 hp_shield C)
+    public int ShieldBlocksLeft => loaded && Active ? Mathf.Max(0, aegisLeft) : 0;
+    public int ShieldBlocksMax => loaded && Active ? Mathf.Max(aegisMax, aegisLeft) : 0;
     bool shieldLostThisStage;
     bool invulnUsedThisStage;
     float invulnLeft, revengeLeft;
@@ -48,12 +51,13 @@ public partial class AugmentManager
         blackHoles.Clear();
         stacks.Clear();
         critStreak = 0;
-        aegisLeft = 0;
+        aegisLeft = aegisMax = 0;
         shieldLostThisStage = invulnUsedThisStage = false;
         invulnLeft = revengeLeft = 0;
         stormTimer = horizonTimer = northwindTimer = hasteClock = nemesisCheck = nemesisCooldown = 0;
         nemesisAt = -1f;
         ResetUltimates();
+        ResetV3State();   // 증강 v3 (AugmentEffectsV3.cs)
     }
 
     void LoadStacks(GameData data)
@@ -78,22 +82,27 @@ public partial class AugmentManager
         System.Array.Clear(tagCounts, 0, tagCounts.Length);
         foreach(var id in order) {
             var d = AugmentDefs.Get(id);
-            if(d != null) tagCounts[(int)d.tag]++;
+            if(d == null) continue;
+            tagCounts[(int)d.tag]++;
+            if(d.tag2.HasValue && d.tag2.Value != d.tag) tagCounts[(int)d.tag2.Value]++;   // 증강 v3 다리 카드: 두 키워드 모두 세요
         }
     }
 
     public int TagCount(AugTag tag) => tagCounts[(int)tag];
-    public bool Synergy(AugTag tag, int tier) => TagCount(tag) >= tier;
+    public bool Synergy(AugTag tag, int tier) => !AugmentDefs.V3 && TagCount(tag) >= tier;   // 예전 9계열 세트 (v3 = KwOn, AugmentEffectsV3.cs)
+    // 켜진 가장 높은 단계 (예전 2 · 4 · 6 · 8, v3 2 · 4 · 6)
     public int SynergyTier(AugTag t)
     {
         if(!AugmentDefs.IsMain(t)) return 0;
-        int c = TagCount(t);
-        return c >= 8 ? 8 : c >= 6 ? 6 : c >= 4 ? 4 : c >= 2 ? 2 : 0;
+        int c = TagCount(t), best = 0;
+        foreach(int tier in AugmentDefs.SetTiers) if(c >= tier) best = tier;
+        return best;
     }
 
-    // 조합 계열 단계: 두 계열 모두 2개 이상 = 1, 모두 4개 이상 = 2
+    // 조합 계열 단계: 두 계열 모두 2개 이상 = 1, 모두 4개 이상 = 2 (증강 v3 엔 조합이 없어요)
     public int ComboTier(int i)
     {
+        if(AugmentDefs.V3) return 0;
         var c = AugmentDefs.Combos[i];
         int a = TagCount(c.a), b = TagCount(c.b);
         return a >= 4 && b >= 4 ? 2 : a >= 2 && b >= 2 ? 1 : 0;
@@ -166,6 +175,7 @@ public partial class AugmentManager
     // 생성할 때 한 번 곱하는 적 속도 (학살자의 저주)
     public float EnemySpeedMultiplier {
         get {
+            if(V3) return Active ? EnemySpeedV3() : 1f;   // 학살자 대가 상한 +15% (사용자 12-01 밤)
             if(!Active || L("slaughter") <= 0) return 1f;
             float per = Synergy(AugTag.Curse, 4) ? 0.005f : 0.01f;
             return 1f + Mathf.Min(0.5f, (expKills / 1000) * per);
@@ -176,6 +186,7 @@ public partial class AugmentManager
     public float MoveFactor(Enemy e)
     {
         if(!Active) return 1f;
+        if(V3) return MoveFactorV3(e);
         float f = 1f;
         if(L("chains") > 0) f *= 1f - AugmentDefs.ChainsSlow(L("chains"));
         if(Synergy(AugTag.Frost, 2)) f *= 0.9f;
@@ -194,6 +205,7 @@ public partial class AugmentManager
     public int ShieldBonus {
         get {
             if(!loaded) return 0;
+            if(V3) return ShieldBonusV3();
             int b = L("spareshield") + L("armor");   // 환생 트리 5 는 이제 원정 수확 (2026-11-28) — 실드 아님
             if(L("bloodprice") > 0) b -= 1;
             if(Synergy(AugTag.Guard, 2)) b += 1;
@@ -296,6 +308,7 @@ public partial class AugmentManager
 
     float CritChanceBonus(bool boss)
     {
+        if(V3) return CritChanceV3(boss);
         float b = 0;
         if(L("aim") > 0) b += AugmentDefs.AimChance(L("aim"));
         if(boss && L("hunt") > 0) b += AugmentDefs.HuntChance(L("hunt"));
@@ -305,6 +318,7 @@ public partial class AugmentManager
 
     float CritDamageBonus(bool boss)
     {
+        if(V3) return CritDamageV3(boss);
         float b = 0;
         if(L("vital") > 0) b += AugmentDefs.VitalDamage(L("vital"));
         if(Synergy(AugTag.Crit, 4)) b += 0.5f;
@@ -334,7 +348,7 @@ public partial class AugmentManager
     //  효과 피해: 바탕(PlayerAttack)에 ①② 를 한 번 넣고, 맞는 적 쪽 배율(③ · 적 받는 피해 · 보스 배율 · 방어)만 한 번 받아요.
     //   '최대 체력의 N%' 피해(DamageMaxHp)는 어떤 배율 · 방어도 안 받아요
     //  지금 카드(옛 9계열)에 먼저 걸었어요. 3단계에서 카드를 새로 만들면 아래 합계 목록만 바꿔요
-    public static bool DmgPool => Tuning.Get("aug_dmg_pool", 1f) > 0f;
+    public static bool DmgPool => AugmentDefs.V3 || Tuning.Get("aug_dmg_pool", 1f) > 0f;   // 증강 v3 판은 늘 새 피해 계산
     public bool PoolOn => DmgPool && Active;
 
     // 주머니 합은 한 프레임에 한 번만 계산해요 (적중마다 부르니까)
@@ -362,6 +376,7 @@ public partial class AugmentManager
     // ① 피해 주머니: 실드 · 적 수처럼 그때그때 바뀌는 피해 +%
     float DamagePoolSum()
     {
+        if(V3) return DamagePoolV3();
         float s = 0f;
         if(L("bloodprice") > 0) s += AugmentDefs.BloodDamage(L("bloodprice"));
         int sh = Shield;
@@ -376,6 +391,7 @@ public partial class AugmentManager
     //  (예전: 영혼 수확 · 학살 · 망령이 상한 하나를 나눠 썼어요. 맹세는 따로 곱했어요)
     float AccumPoolSum()
     {
+        if(V3) return AccumPoolV3();
         float k = RemasterBalance.EffectiveKills(expKills) * CurseGain;
         // 저주 세트 8 = 카드 상한 × (curse_cap_set8 ÷ curse_cap) (예전: 합계 상한 +100% → +150%)
         float capMul = Synergy(AugTag.Curse, 8) && RemasterBalance.CurseCap > 0f ? RemasterBalance.CurseCapSet8 / RemasterBalance.CurseCap : 1f;
@@ -395,6 +411,7 @@ public partial class AugmentManager
     public double TakenMul(Enemy e)
     {
         if(!PoolOn) return 1.0;
+        if(V3) return 1.0 + TakenV3(e);
         float s = 0f;
         if(e.IsPoisoned && L("corrode") > 0) s += AugmentDefs.CorrodeBonus(L("corrode"));
         if(e.Frozen) {
@@ -407,6 +424,7 @@ public partial class AugmentManager
     // ⑤ 공격속도 주머니 (대가로 깎는 몫도 더해요). 최대 +aug_as_cap
     float AttackSpeedPool {
         get {
+            if(V3) return AttackSpeedV3();
             float s = 0f;
             if(L("chains") > 0) s -= Synergy(AugTag.Curse, 4) ? 0.025f : 0.05f;
             if(L("armor") > 0) s -= 0.03f * L("armor");
@@ -425,6 +443,7 @@ public partial class AugmentManager
     public double BeforeHit(Enemy e, ref bool crit, ref float critDamage)
     {
         if(!Active) return 1;
+        if(V3) return BeforeHitV3(e, ref crit, ref critDamage);
         bool boss = e.IsBoss;
         bool direct = effectDepth == 0 && splitGen == 0 && !IsPoisonHit;
         if(direct) {
@@ -489,6 +508,7 @@ public partial class AugmentManager
         // 독 무기 기본 특성 "독 중첩 1당 피해 +2%"가 독 비행기 혼자서도 켜지게)
         if(CurrentHitKind == HitKind.PoisonArea)
             enemy.AddPoison(1, PoisonSeconds);
+        if(V3) return;   // 증강 v3: 적중 효과 카드(번개 · 냉기 · 단련 …)는 4단계에서 (AugmentEffectsV3.cs)
 
         if(direct) {
             if(L("infect") > 0) enemy.AddPoison(1, PoisonSeconds);
@@ -606,6 +626,7 @@ public partial class AugmentManager
         if(!Active || enemy == null) return;
         bool isBoss = enemy.IsBoss;
         if(enemy._typeofEnemy != Enemy.typeofEnemy.InfiniteStage && !isBoss) return;
+        if(V3) { OnEnemyKilledV3(enemy); return; }
 
         int kills = 1;
         int reaper = ComboTier(AugmentDefs.ComboReaper);
@@ -695,6 +716,7 @@ public partial class AugmentManager
     public void OnShieldLost(int loss)
     {
         if(!Active || loss <= 0) return;
+        if(V3) { OnShieldLostV3(loss); return; }
         shieldLostThisStage = true;
         Vector3 ship = ShipPos;
 
@@ -763,7 +785,7 @@ public partial class AugmentManager
         if(clearedStage + 1 > expRunTop) expRunTop = clearedStage + 1;
 
         // 수호: 맹세 누적, 재생 (아이기스 · 무적 다시 채우기는 OnStageStart)
-        if(!replay && L("oath") > 0 && !shieldLostThisStage) AddStack("oath", AugmentDefs.OathPer(L("oath")));
+        if(!replay && L("oath") > 0 && !shieldLostThisStage) AddStack("oath", V3 ? AugmentDefs.OathPerV3[L("oath")] : AugmentDefs.OathPer(L("oath")));
         if(L("regen") > 0 && clearedStage % AugmentDefs.RegenEvery(L("regen")) == 0 && InfiniteStage.Instance != null) {
             int before = Shield;
             InfiniteStage.Instance.AddShieldNow(1);
@@ -784,6 +806,8 @@ public partial class AugmentManager
         shieldLostThisStage = false;
         invulnUsedThisStage = false;
         aegisLeft = L("aegis") > 0 ? AugmentDefs.AegisBlocks(L("aegis")) : 0;
+        if(V3) OnStageStartV3();
+        aegisMax = aegisLeft;   // 위쪽 HP 칸 끝의 실드 칸 수 (MainTopUI)
     }
 
     // ---- 실드 고정 · 추락 (증강 v3 2단계 · 사용자 결정 3)
@@ -834,6 +858,7 @@ public partial class AugmentManager
     {
         lightningBudget = Mathf.Min(40f, lightningBudget + dt * 40f);
         hasteClock += dt;
+        if(V3) TickV3(dt);
         if(invulnLeft > 0) invulnLeft -= dt;
         if(revengeLeft > 0) revengeLeft -= dt;
 

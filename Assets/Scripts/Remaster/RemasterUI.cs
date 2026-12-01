@@ -850,7 +850,7 @@ public partial class RemasterUI : MonoBehaviour
 
     // 증강 고르기 (2026-11-25 사용자: "3개의 선택지 중에서 고르게. 고민도 하고 후회도 하고 '이건 잘 골랐네'도 하게")
     //  3장(aug_choices) 중 하나를 눌러 고르고 '받기'로 확정. 카드마다 오른쪽 리롤(자리마다 한 번).
-    //  aug_auto_seconds(15초) 동안 안 고르면 고른 카드(없으면 첫 카드)를 받아요 (방치 중에도 진행)
+    //  aug_auto_seconds(30초, 12-02 · 예전 15) 동안 안 고르면 고른 카드(없으면 첫 카드)를 받아요 (방치 중에도 진행)
     //  (2026-11-25 사용자) 고른 카드는 빨간 테두리 + "선택" 표시로, 등급은 테두리가 아니라 카드 자체 바탕으로 구분:
     //   실버 = 차가운 회청색 / 골드 = 금빛 바탕 + 위쪽 금색 띠 / 프리즘 = 무지개로 흐르는 바탕. 그림은 임시 (P8)
     static Color GradeCardBg(AugGrade g) => g == AugGrade.Gold ? new Color(0.46f, 0.32f, 0.07f) : g == AugGrade.Prism ? new Color(0.35f, 0.2f, 0.5f) : new Color(0.27f, 0.31f, 0.4f);
@@ -966,7 +966,7 @@ public partial class RemasterUI : MonoBehaviour
 
     IEnumerator PullCountdown(Image[] bgs, AugGrade[] grades, Image[] ribbons, TextMeshProUGUI countdown, Func<int> picked, Action<int> accept)
     {
-        float left = Mathf.Max(3f, Tuning.Get("aug_auto_seconds", 15f));
+        float left = Mathf.Max(3f, Tuning.Get("aug_auto_seconds", 30f));
         while(left > 0) {
             for(int i = 0; i < bgs.Length; i++)   // 프리즘: 바탕이 무지개로 흘러요
                 if(ribbons[i] != null) {   // 추가 무기 카드: 리본이 반짝이고 바탕이 숨 쉬듯 밝아졌다 어두워져요
@@ -1222,8 +1222,8 @@ public partial class RemasterUI : MonoBehaviour
         // ---- 축복
         var blessBox = Row(p, new Vector2(900, 620), new Vector2(0, -170), "BlessBox");
         Label(blessBox.transform, "축복", new Vector2(840, 56), new Vector2(0, 268), 40, Color.white, FontStyles.Bold);
-        // 9계열의 신 3×3. 신의 관문을 처음 이기면 열려요
-        var tags = AugmentDefs.MainTags;
+        // 9계열의 신 3×3. 신의 관문을 처음 이기면 열려요 (증강 v3 = 키워드 8 + 풍요, 풍요 축복은 풍요 몫 15% → 30%)
+        var tags = AugmentDefs.BlessingTags;
         var cards = new Image[tags.Length];
         Action refreshCards = null;
         bool anyUnlocked = false;
@@ -1238,7 +1238,7 @@ public partial class RemasterUI : MonoBehaviour
             if(unlocked) IconTile(face.transform, AugmentDefs.TagIcon(tag), 76, new Vector2(-72, 0), AugmentDefs.TagColor(tag));
             else SkinIcon(face.transform, "Icon_Lock03", new Vector2(56, 56), new Vector2(-72, 0));
             Label(face.transform, AugmentDefs.GodName(tag), new Vector2(150, 44), new Vector2(42, 22), 26, unlocked ? AugmentDefs.TagColor(tag) : TextDim, FontStyles.Bold);
-            string sub = unlocked ? $"{AugmentDefs.TagName(tag)} ×2" : $"{AugmentDefs.BlessingGate(tag)}번째 관문";
+            string sub = unlocked ? $"{AugmentDefs.TagName(tag)} ×2" : $"{AugmentDefs.BlessingGate(tag)}번째 관문";   // 풍요도 ×2 (풍요 카드 몫이 2배)
             Label(face.transform, sub, new Vector2(150, 40), new Vector2(42, -24), 22, TextDim);
             if(unlocked) {
                 var b = card.gameObject.AddComponent<Button>();
@@ -1278,14 +1278,35 @@ public partial class RemasterUI : MonoBehaviour
     #endregion
 
     #region 개발용 증강 테스트 창 (F10)
-    static readonly AugTag[] DebugTags = {
+    static readonly AugTag[] DebugTagsOld = {
         AugTag.Chain, AugTag.Curse, AugTag.Split, AugTag.Crit, AugTag.Plague, AugTag.Thunder,
         AugTag.Frost, AugTag.Gravity, AugTag.Guard, AugTag.Treasure, AugTag.Weapon
     };
+    // 증강 v3: 키워드 8 + 풍요 + 규칙 + 무기
+    static readonly AugTag[] DebugTagsV3 = {
+        AugTag.Crit, AugTag.Thunder, AugTag.Frost, AugTag.Chain, AugTag.Guard, AugTag.Curse,
+        AugTag.Gravity, AugTag.Split, AugTag.Treasure, AugTag.Rule, AugTag.Weapon
+    };
+    static AugTag[] DebugTags => AugmentDefs.V3 ? DebugTagsV3 : DebugTagsOld;
 
     // 계열마다 화면에서 눈으로 확인할 것
     static string DebugHint(AugTag t)
     {
+        if(AugmentDefs.V3) {
+            // 증강 v3 (3단계): 효과가 들어간 카드만 고르기에 나와요. 번개 · 냉기 · 사냥감 · 전설 · 규칙은 4 · 5단계
+            switch(t) {
+                case AugTag.Crit: return "치명타 숫자가 자주 뜨면 OK · 날카로운 눈 · 약점 노출 · 방전 · 송곳 · 아폴론은 4·5단계";
+                case AugTag.Thunder: return "번개 키워드는 4단계에서 효과가 들어가요 (지금은 정의만)";
+                case AugTag.Frost: return "냉기 키워드는 4단계에서 효과가 들어가요 (지금은 정의만)";
+                case AugTag.Chain: return "망치질 · 용광로만 지금 효과 (DPS 기록으로) · 나머지는 4단계";
+                case AugTag.Guard: return "실드가 깎일 때 확인 · 강철 장갑 = 보스에 닿아도 -1 · 반격 · 방벽은 4·5단계";
+                case AugTag.Curse: return "원정 창 '누적 피해 %'가 올라가요 · 죽음의 손길 = 일반 적이 하얗게 터져요";
+                case AugTag.Gravity: return "공격속도 · 적 이동이 느려져요 · 시간 지연 · 시간의 틈 · 크로노스는 4·5단계";
+                case AugTag.Split: return "선제 사격 · 사냥 본능 · 먼 과녁 · 처형 · 트로피만 지금 효과";
+                case AugTag.Treasure: return "고르기 편의(넓은 시야 · 공명 · 인도하는 별 · 하사품) · 골드 · 먼지";
+                case AugTag.Rule: return "규칙 카드는 5단계(관문 2장 중 1장)에서 효과가 들어가요";
+            }
+        }
         switch(t) {
             case AugTag.Chain: return "적을 잡으면 주황 폭발 · 잔불은 주황 원이 깜빡여요";
             case AugTag.Curse: return "왼쪽 원정 칸의 '누적 피해 %'가 올라가요";

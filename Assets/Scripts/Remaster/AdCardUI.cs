@@ -380,6 +380,69 @@ public partial class RemasterUI
         NumLetterSpace(lackLayer);   // 숫자 글자 사이 (배지 "0 / 1")
     }
 
+    // ---- 광고 · 다이아를 쓰기 전 확인 (2026-12-02 사용자 "확인 버튼도 만들어 줘야지" — 증강 리롤 무료를 다 쓰면 ↻ 누르자마자 광고가 나왔어요)
+    //  광고 카드 A 와 같은 판 · 칸 · 칩 · 버튼 자리 (ShowLackCard 와 같은 px): 제목 18 · ✕ · 가운데 칸 76 (그림 50) · 설명 12 · 칩 (남은 횟수 · 가진 다이아) 10.5
+    //  버튼 (+198): [다음에] 회색 92 · 오른쪽 168 = 광고면 보라 ad_btn_purple + ▶(ItemIcon_Video), 다이아면 금색 ad_btn_gold + 다이아 그림
+    RectTransform costLayer;
+    public bool CostConfirmOpen => costLayer != null;
+    //  altText 가 있으면 왼쪽 [다음에] 자리 = 금색 '다른 방법' 버튼 92 (그림 18 + 글 14) — 광고 카드 A 의 고르기 창과 같은 자리 (닫기는 ✕ · 바깥)
+    //   (2026-12-02 사용자 "둘 중 하나 고르는 걸로 하자, 두 번째는": 증강 두 번째 리롤 = [💎 30] 또는 [▶ 광고])
+    public void ShowCostConfirm(string title, Sprite icon, string desc, string chip, bool ad, string okText, System.Action onOk, string altText = null, string altIcon = null, System.Action onAlt = null)
+    {
+        MapFont();
+        if(costLayer != null) Destroy(costLayer.gameObject);
+        costLayer = Stretch("CostConfirm", modalRoot);
+        var cv = costLayer.gameObject.AddComponent<Canvas>(); cv.overrideSorting = true; cv.sortingOrder = Mathf.RoundToInt(Tuning.Get("ad_card_sort", 600f));
+        costLayer.gameObject.AddComponent<GraphicRaycaster>();
+        Stretch("Dim", costLayer).gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.55f);
+        var fit = costLayer.gameObject.AddComponent<RemasterWidthFit>();
+        var frame = Rect("Frame", costLayer, new Vector2(1080, 2340), Vector2.zero);
+        fit.target = frame; fit.Apply();
+        var s = PxBox("Card", frame, 0f, 0f, 360f, 780f);
+        s.anchorMin = s.anchorMax = new Vector2(0.5f, 0.5f); s.pivot = new Vector2(0.5f, 0.5f); s.anchoredPosition = Vector2.zero;
+        System.Action close = () => { if(costLayer != null) Destroy(costLayer.gameObject); costLayer = null; };
+        var hit = PxBox("Block", s, 0, 0, 360, 780);
+        hit.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0.001f);
+        MdHit(s, 0f, 0f, 360f, 780f, () => close());   // 바깥을 누르면 닫혀요 (= 다음에)
+        Plate(s, "adc_panel", 30f, 259f, 300f, 262f, 6f);
+        MdHit(s, 30f, 259f, 300f, 262f, () => { });     // 카드 안은 막기만
+        PxTextG(s, title, 180f, AdY + 25.5f, 18f, Color.white, 2f);
+        Plate(s, "ex_close", AdX + 254f, AdY + 10f, 30f, 30f, 4f);
+        MdHit(s, AdX + 250f, AdY + 6f, 38f, 38f, () => close());
+        float bx = AdX + 109f, by = AdY + 50f;
+        Plate(s, "adc_box", bx, by, 76f, 76f, 4f);
+        var im = PxAt("Icon", s, bx + 38f, by + 38f, 50f, 50f).gameObject.AddComponent<Image>();
+        im.sprite = icon != null ? icon : MapSprite("ap2_reroll32_on"); im.preserveAspect = true; im.raycastTarget = false;
+        PxTextG(s, desc, 180f, AdY + 149.5f, 12f, Color.white, 1.2f);
+        if(!string.IsNullOrEmpty(chip)) {
+            float tw = MeasureN(chip, 10.5f), cw = 9f + tw + 9f, cx0 = 180f - cw / 2f;
+            Plate(s, "adc_chip", cx0, AdY + 164f, cw, 17f, 0f);
+            PxTextG(s, chip, cx0 + 9f, AdY + 164f + 8.5f, 10.5f, Hex("#cfd8ff"), 0f, TextAlignmentOptions.Left);
+        }
+        float y = AdY + 198f;
+        if(!string.IsNullOrEmpty(altText)) {
+            Plate(s, "ad_btn_gold", AdX + 18f, y, 92f, 44f, 4f);
+            Sprite ai = !string.IsNullOrEmpty(altIcon) ? Skin(altIcon) : null;
+            float aw = MeasureG(altText, 14f), ax0 = AdX + 18f + 46f - ((ai != null ? 18f + 4f : 0f) + aw) / 2f;
+            if(ai != null) { var aim = PxAt("AltIcon", s, ax0 + 9f, y + 22f, 18f, 18f).gameObject.AddComponent<Image>(); aim.sprite = ai; aim.preserveAspect = true; aim.raycastTarget = false; }
+            RlBold(PxTextG(s, altText, ax0 + (ai != null ? 22f : 0f), y + 22f, 14f, Color.white, 2f, TextAlignmentOptions.Left), AugBtnOl);   // 버튼 글 = 남색 외곽선 ([받기]와 같게)
+            MdHit(s, AdX + 18f, y, 92f, 44f, () => { close(); onAlt?.Invoke(); });
+        } else {
+            Plate(s, "ad_btn_gray", AdX + 18f, y, 92f, 44f, 4f);
+            RlBold(PxTextG(s, "다음에", AdX + 18f + 46f, y + 22f, 14f, Color.white, 2f), AugBtnOl);
+            MdHit(s, AdX + 18f, y, 92f, 44f, () => close());
+        }
+        float px = AdX + 18f + 92f + 10f;
+        Plate(s, ad ? "ad_btn_purple" : "ad_btn_gold", px, y, 168f, 44f, 4f);
+        float bw = MeasureG(okText, 13.5f), x0 = px + 84f - (18f + 4f + bw) / 2f;
+        var bi = PxAt("BtnIcon", s, x0 + 9f, y + 22f, 18f, 18f).gameObject.AddComponent<Image>();
+        bi.sprite = Skin(ad ? "ItemIcon_Video" : "ItemIcon_Gem_Diamond_Purple"); bi.preserveAspect = true; bi.raycastTarget = false;
+        RlBold(PxTextG(s, okText, x0 + 22f, y + 22f, 13.5f, Color.white, 2f, TextAlignmentOptions.Left), AugBtnOl);
+        MdHit(s, px, y, 168f, 44f, () => { close(); onOk?.Invoke(); });
+        // GameFontAll 은 부르지 않아요: 버튼 글 외곽선(PxTextG 2)이 지워졌어요 (2026-12-02 사용자 "테두리가 없다 문구에") — 광고 카드 · 부족 카드와 같게
+        NumLetterSpace(costLayer);
+    }
+
     // 성운 광석이 모자랄 때 (장비 강화 EquipUpgradeManager 에서)
     public void ShowNebulaLack(int g)
     {

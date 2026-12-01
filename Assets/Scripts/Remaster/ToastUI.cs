@@ -16,6 +16,9 @@ public partial class RemasterUI
     {
         if(taSheet != null) return taSheet;
         var layer = Stretch("ToastA", toastRoot);
+        // 창들(증강 고르기 500 · 확인 창 600) 위에 (2026-12-02: 고르기 중 "다이아가 부족해요" 같은 알림이 창 뒤에 숨었어요) · toast_sort 0 = 예전 (따로 안 정함)
+        int tsort = Mathf.RoundToInt(Tuning.Get("toast_sort", 700f));
+        if(tsort > 0) { var tcv = layer.gameObject.AddComponent<Canvas>(); tcv.overrideSorting = true; tcv.sortingOrder = tsort; }
         var fit = layer.gameObject.AddComponent<RemasterWidthFit>();
         var frame = Rect("Frame", layer, new Vector2(1080, 2340), Vector2.zero);
         fit.target = frame; fit.Apply();

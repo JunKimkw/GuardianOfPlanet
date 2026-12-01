@@ -167,8 +167,28 @@ public partial class RemasterUI
     static void NsOnTextChanged(Object o)
     {
         var t = o as TMP_Text;
-        if(t != null && t.textPreprocessor == null && NsIsMiwon(t.font)) nsPending.Add(t);
+        if(t == null || !NsIsMiwon(t.font)) return;
+        if(t.textPreprocessor == null) nsPending.Add(t);
+        nlPending.Add(t);
     }
+    // ---- 숫자가 든 글은 글자 사이 전체를 ui_num_letter_space(4) 로 — 모든 창에, 글이 바뀔 때마다 (NumLetterSpace 와 같은 값)
+    //  2026-12-02 사용자: 상점 재화 "264,735" · 가속 "10분" · 행성 버프 "482" · 현재 데미지 "417CI" 가 붙어 보여요
+    //  창마다 넣던 NumLetterSpace 는 만들 때 한 번뿐이라 나중에 바뀌는 글(재화 값 등)엔 안 먹었어요. 위 숫자 사이(0.05em)는 그대로 같이 써요
+    //  더 넓게 정해 둔 글은 그대로 · 긴 글(24자 넘음) · ID · 입력 칸은 빼요. ui_num_space_all 0 = 끔
+    static readonly HashSet<TMP_Text> nlPending = new HashSet<TMP_Text>();
+    static void NlApply(TMP_Text t, float v)
+    {
+        if(t == null || v <= 0f || t.characterSpacing >= v - 0.01f) return;
+        string s = t.text ?? "";
+        if(s.Length == 0 || s.Length > 24 || s.StartsWith("ID")) return;
+        bool dig = false; foreach(char ch in s) if(ch >= '0' && ch <= '9') { dig = true; break; }
+        if(!dig || t.GetComponentInParent<TMP_InputField>(true) != null) return;
+        // 한글이 3글자 이상 이어지면 (문장 · '돌리기! (3)' 같은 버튼 글) 빼요 — 숫자가 붙었다 떨어지며 글자 사이가 바뀌어 보였어요 (2026-12-02 사용자)
+        //  숫자 표시('264,735' · '10분' · '1시간' · '417CI' · '무기 Lv.50')만 넓혀요
+        int run = 0; foreach(char ch in s) { if(ch >= '가' && ch <= '힣') { if(++run >= 3) return; } else run = 0; }
+        t.characterSpacing = v;
+    }
+    static float NlValue => Tuning.Get("ui_num_space_all", 1f) > 0f ? Tuning.Get("ui_num_letter_space", 4f) : 0f;
     void NsAttach(TMP_Text t)
     {
         if(t == null || t.textPreprocessor != null || !t.richText || !NsIsMiwon(t.font)) return;
@@ -192,11 +212,17 @@ public partial class RemasterUI
             var list = nsPending.ToArray(); nsPending.Clear();
             foreach(var t in list) NsAttach(t);
         }
+        if(nlPending.Count > 0) {
+            var list = new TMP_Text[nlPending.Count]; nlPending.CopyTo(list); nlPending.Clear();
+            float v = NlValue;
+            foreach(var t in list) NlApply(t, v);
+        }
     }
     // 5초마다 장면 전체 (꺼져 있던 글도)
     void NsScan()
     {
-        foreach(var t in FindObjectsByType<TMP_Text>(FindObjectsInactive.Include, FindObjectsSortMode.None)) NsAttach(t);
+        float v = NlValue;
+        foreach(var t in FindObjectsByType<TMP_Text>(FindObjectsInactive.Include, FindObjectsSortMode.None)) { NsAttach(t); if(NsIsMiwon(t.font)) NlApply(t, v); }
     }
     // 글 폭 재기 (넓힌 숫자 사이까지): GetPreferredValues(글) 은 전처리를 안 거쳐서 숫자가 많으면 좁게 재요
     //  (2026-11-28 화면 비교 shot_req_25: 레벨 배지 "452" 줄이기 · 강화 창 숫자 줄 사이가 그만큼 틀렸어요)

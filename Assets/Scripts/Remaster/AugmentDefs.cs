@@ -3,7 +3,8 @@ using UnityEngine;
 
 // 증강 데이터 정의 (설계서 v3 2-4-2, 증강_목록_초안.md)
 // 번호는 저장 데이터(축복)에 쓰여서 앞의 넷은 순서를 바꾸지 말고 뒤에만 추가해요.
-public enum AugTag { Chain, Curse, Split, Treasure, Crit, Plague, Thunder, Frost, Gravity, Guard, Weapon }
+// 증강 v3 (2026-12-01): 번호는 그대로 쓰고 뜻만 바꿔요 — Chain = 단련, Curse = 영혼, Split = 사냥, Gravity = 시간, Treasure = 풍요, Plague = 비움, Rule = 규칙 (뒤에 추가). 이름은 AugmentDefsV3.cs
+public enum AugTag { Chain, Curse, Split, Treasure, Crit, Plague, Thunder, Frost, Gravity, Guard, Weapon, Rule }
 public enum AugGrade { Silver = 0, Gold = 1, Prism = 2 }
 
 // 출격 가능한 보조 무기 (기본총 제외)
@@ -23,7 +24,11 @@ public class AugmentDef
     public bool ultimate;             // 합체 무기 종결 증강 (합체 전용 3개를 다 모으면 나와요)
     public bool planetOnly;           // 행성 한 판 전용 능력치 카드 (2026-11-25)
     public SideWeapon grantWeapon = SideWeapon.None;   // 행성 '추가 무기' 카드: 고르면 이 무기를 두 번째 칸에 (2026-11-25)
+    public AugTag? tag2;              // 증강 v3: 두 번째 키워드 (다리 카드 23장). 시너지를 양쪽에 다 세요
+    public bool open = true;          // 증강 v3: 처음부터 열림 (아니면 인정 환생 · 관문 등으로 열려요, 6단계)
+    public string cost;               // 증강 v3 규칙 카드: 대가 (빨간 글)
     public System.Func<int, string> describe;
+    public bool Has(AugTag t) => tag == t || (tag2.HasValue && tag2.Value == t);
 
     public AugmentDef(string id, string name, AugTag tag, AugGrade grade, int maxLevel, string icon, System.Func<int, string> describe, SideWeapon req = SideWeapon.None)
     {
@@ -56,14 +61,15 @@ public class ComboDef
     }
 }
 
-public static class AugmentDefs
+public static partial class AugmentDefs
 {
-    // 메인 계열 9개 (보물·무기 전용 제외)
-    public static readonly AugTag[] MainTags = {
+    // 메인 계열 9개 (보물·무기 전용 제외) · 증강 v3 = 키워드 8개 (AugmentDefsV3.cs)
+    static readonly AugTag[] OldMainTags = {
         AugTag.Chain, AugTag.Curse, AugTag.Split, AugTag.Crit, AugTag.Plague,
         AugTag.Thunder, AugTag.Frost, AugTag.Gravity, AugTag.Guard
     };
-    public static bool IsMain(AugTag t) => t != AugTag.Treasure && t != AugTag.Weapon;
+    public static AugTag[] MainTags => V3 ? KeywordsV3 : OldMainTags;
+    public static bool IsMain(AugTag t) => V3 ? IsKeywordV3(t) : t != AugTag.Treasure && t != AugTag.Weapon && t != AugTag.Rule;
 
     static float Lin(int L, float a, float b) => a + b * (L - 1);
 
@@ -81,7 +87,7 @@ public static class AugmentDefs
     public static int CarpetBombs(int L) => Mathf.Min(2 + L, 6);
     // 저주
     public static float SoulPerKill(int L) => 0.001f * (1 + 0.375f * (L - 1));
-    public static float BloodDamage(int L) => Lin(L, 0.4f, 0.1f);
+    public static float BloodDamage(int L) => V3 ? BloodDmg[L] : Lin(L, 0.4f, 0.1f);   // v3 숫자는 AugmentDefsV3.cs
     public static float ChainsSlow(int L) => Lin(L, 0.10f, 0.025f);
     public static float WraithPerBoss(int L) => 0.03f * (1 + 0.25f * (L - 1));
     public static float SlaughterPerKill(int L) => 0.002f * (1 + 0.25f * (L - 1));
@@ -100,7 +106,7 @@ public static class AugmentDefs
     // 치명
     public static float AimChance(int L) => Lin(L, 8f, 2f);                   // %p
     public static float VitalDamage(int L) => Lin(L, 0.3f, 0.1f);
-    public static float ExecuteLine(int L) => Lin(L, 0.10f, 0.01f);
+    public static float ExecuteLine(int L) => V3 ? ExecuteV3[L] : Lin(L, 0.10f, 0.01f);
     public static float HuntChance(int L) => Lin(L, 15f, 5f);
     public static float StreakPer(int L) => Lin(L, 0.10f, 0.025f);
     public const int StreakMax = 10;
@@ -149,15 +155,15 @@ public static class AugmentDefs
     public const int ChronoUses = 3;
     // 수호
     public static float CounterDamage(int L) => Lin(L, 3f, 1f);
-    public static float PolishPer(int L) => Lin(L, 0.05f, 0.01f);
-    public static int RegenEvery(int L) => 30 - 4 * (L - 1);
-    public static int AegisBlocks(int L) => L;   // 2026-11-25 개수 규칙: 레벨마다 +1, 최대 ★3 (최대값은 예전과 같아요)
+    public static float PolishPer(int L) => V3 ? PolishPerV3[L] : Lin(L, 0.05f, 0.01f);
+    public static int RegenEvery(int L) => V3 ? Mathf.Max(1, RegenEveryV3.Int(L)) : 30 - 4 * (L - 1);
+    public static int AegisBlocks(int L) => V3 ? AegisV3.Int(L) : L;   // 2026-11-25 개수 규칙: 레벨마다 +1, 최대 ★3 (최대값은 예전과 같아요)
     public static float UnyieldBonus(int L) => Lin(L, 0.5f, 0.15f);
     public static float OathPer(int L) => Lin(L, 0.01f, 0.0025f);
     public const float OathCap = 2f;
     // 보물
-    public static float CollectorBonus(int L) => Lin(L, 0.25f, 0.10f);
-    public static float HarvestChance(int L) => Lin(L, 0.10f, 0.05f);
+    public static float CollectorBonus(int L) => V3 ? CollectorV3[L] : Lin(L, 0.25f, 0.10f);
+    public static float HarvestChance(int L) => V3 ? HarvestV3[L] : Lin(L, 0.10f, 0.05f);
     // 무기 전용 (무기마다 3개, 설계서 2-4-1)
     public static float QualityBonus(int L) => 0.15f * (L - 1);              // 효과가 숫자 없는 증강: ★2부터 그 무기 피해 +15%씩
     // 2026-11-22 증강 하나씩 측정 → 조정안 v3 (탄 개수는 그대로, 피해만)
@@ -400,7 +406,14 @@ public static class AugmentDefs
 
     const AugGrade S = AugGrade.Silver, G = AugGrade.Gold, R = AugGrade.Prism;
 
-    public static readonly List<AugmentDef> All = new List<AugmentDef> {
+    // 지금 쓰는 증강 목록: aug_v3 1 = v3 100장 + 무기 · 행성 카드, 0 = 예전 9계열 77장 + 무기 · 행성 카드
+    public static List<AugmentDef> All => V3 ? AllV3 : AllOld;
+    static List<AugmentDef> allOld, allV3;
+    static List<AugmentDef> AllOld { get { if(allOld == null) { allOld = new List<AugmentDef>(OldKw); allOld.AddRange(SharedList); } return allOld; } }
+    static List<AugmentDef> AllV3 { get { if(allV3 == null) { allV3 = V3Cards(); allV3.AddRange(SharedList); } return allV3; } }
+
+    // 예전 9계열 + 보물 (aug_v3 0)
+    static readonly List<AugmentDef> OldKw = new List<AugmentDef> {
         // ---- 연쇄 (헤파이스토스)
         A("ignite", "점화탄", AugTag.Chain, S, L => $"적을 처치하면 작은 폭발\n(공격력의 {P(IgniteDamage(L))} 범위 피해)"),
         A("gunpowder", "화약 연구", AugTag.Chain, S, L => $"모든 폭발 범위 +{P(GunpowderRadius(L))}"),
@@ -497,7 +510,10 @@ public static class AugmentDefs
         A("rerollbag", "리롤 주머니", AugTag.Treasure, S, L => "이번 원정 리롤 +3회"),
         A("spareshield", "예비 실드", AugTag.Treasure, S, L => "실드 +1", 3),
         A("harvest", "풍년", AugTag.Treasure, G, L => $"증강을 받을 때 {P(HarvestChance(L))} 확률로\n1개 추가 선택", 3),
+    };
 
+    // 두 판이 같이 쓰는 카드: 행성 능력치 · 추가 무기 · 무기 전용 · 합체 (static 생성자에서 합체 카드를 붙여요)
+    static readonly List<AugmentDef> SharedList = new List<AugmentDef> {
         // ---- 행성 전용 능력치 카드 (2026-11-25 사용자: 행성은 무기 증강 + 능력치 카드만, 확률로 섞여서. 계열 증강은 세트가 있어야 의미가 있어서 행성에선 빼요)
         Planet(A("pl_power", "화력 강화", AugTag.Weapon, S, L => $"모든 무기 피해 +{P(PlPower(L))}", 5)),
         Planet(A("pl_rapid", "속사 강화", AugTag.Weapon, S, L => $"모든 무기 공격 속도 +{P(PlRapid(L))}", 5)),
@@ -657,7 +673,7 @@ public static class AugmentDefs
         list.Add(F(FzGuided, "fc_escort_power", "호위 화력", S, L => $"호위 폭격기 폭탄 피해 +{P(FzSilverPct(L))}"));
         list.Add(F(FzGuided, "fc_keep", "조준 유지", S, L => $"표적이 바뀌어도 쌓임 {P(Mathf.Clamp01(FzSilverPct(L) * Tuning.Get("focus_keep_mul", 1.5f)))} 유지"));
         list.Add(F(FzSatLaser, "sat_power", "위성 출력", S, L => $"위성 빔 피해 +{P(FzSilverPct(L))}"));
-        list.Add(F(FzRailgun, "rg_static", "정전기", S, L => $"주변 번개 피해 +{P(FzSilverPct(L))}\n번개 간격 -{P(1f - 1f / (1f + FzSilverPct(L)))}"));
+        list.Add(F(FzRailgun, "rg_static", "전류 증폭", S, L => $"주변 번개 피해 +{P(FzSilverPct(L))}\n번개 간격 -{P(1f - 1f / (1f + FzSilverPct(L)))}"));
         list.Add(Count(F(FzRailgun, "rg_bolt", "번개 추가", S, L => $"주변 번개 +{RgBolts(L)}줄기")));
         list.Add(F(FzPlague, "pb_reload", "독탄 장전", S, L => $"독탄 공격 속도 +{P(FzSilverPct(L))}"));
         list.Add(Count(F(FzSplitDbl, "sd_extra", "추가 탄", S, L => $"쏠 때마다 탄 +{L}발")));
@@ -713,15 +729,16 @@ public static class AugmentDefs
         "블랙홀이 화면의 모든 적을 한곳에 끌어모은 뒤\n거대한 충돌로 한꺼번에 폭발",
     };
 
-    static AugmentDefs() => All.AddRange(FusionAugs());
+    static AugmentDefs() => SharedList.AddRange(FusionAugs());
 
     public static FusionDef FusionOfCard(AugmentDef d) => d != null && d.fusion >= 0 ? Fusions[d.fusion] : null;
 
     // 무기 A 의 전용 증강 3개 (합체 증강 제외)
     public static List<AugmentDef> WeaponAugs(SideWeapon w) => All.FindAll(d => d.tag == AugTag.Weapon && d.fusion < 0 && d.requiredWeapon == w);
 
-    // ---- 조합 계열 9개 (설계서 2-4-3). 메인 계열마다 정확히 두 조합에 들어가요
-    public static readonly ComboDef[] Combos = {
+    // ---- 조합 계열 9개 (설계서 2-4-3). 메인 계열마다 정확히 두 조합에 들어가요 · 증강 v3 엔 조합이 없어요 (키워드 2개짜리 카드가 대신)
+    public static ComboDef[] Combos => V3 ? NoCombos : OldCombos;
+    static readonly ComboDef[] OldCombos = {
         new ComboDef("브론테스", "천둥망치", AugTag.Chain, AugTag.Thunder, "폭발 시 15% 확률로 번개 발생", "폭발 시 30% 확률로 번개 발생"),
         new ComboDef("타나토스", "사신", AugTag.Crit, AugTag.Curse, "치명타로 처치하면 처치 2회로 계산", "치명타로 처치하면 처치 3회로 계산"),
         new ComboDef("히프노스", "깊은 잠", AugTag.Plague, AugTag.Frost, "독에 걸린 적 이동속도 -10%", "독에 걸린 적 이동속도 -20%"),
@@ -742,21 +759,32 @@ public static class AugmentDefs
     static readonly HashSet<string> CutIds = new HashSet<string> {
         "horizon", "collapse", "infect", "cloud", "multishot", "twin", "ricochet", "refract", "ignite", "chain", "storm", "capacitor",
     };
-    public static bool Cut(string id) => id != null && CutIds.Contains(id) && Tuning.Get("aug_cut_weaponlike", 1f) > 0f;
+    public static bool Cut(string id) => !V3 && id != null && CutIds.Contains(id) && Tuning.Get("aug_cut_weaponlike", 1f) > 0f;   // v3 판엔 그런 카드가 없어요
 
-    static Dictionary<string, AugmentDef> byId;
-    public static AugmentDef Get(string id)
+    // 지금 판(aug_v3)의 증강만 찾아요 — 다른 판에만 있는 id 는 null (그 판 카드는 효과도 꺼져요, AugmentManager.Level)
+    static Dictionary<string, AugmentDef> byIdOld, byIdV3;
+    public static AugmentDef Get(string id) => id == null ? null : Get(id, V3);
+    static AugmentDef Get(string id, bool v3)
     {
-        if(id == null) return null;
-        if(byId == null) {
-            byId = new Dictionary<string, AugmentDef>();
-            foreach(var d in All) byId[d.id] = d;
+        var map = v3 ? byIdV3 : byIdOld;
+        if(map == null) {
+            map = new Dictionary<string, AugmentDef>();
+            foreach(var d in v3 ? AllV3 : AllOld) map[d.id] = d;
+            if(v3) byIdV3 = map; else byIdOld = map;
         }
-        byId.TryGetValue(id, out var def);
+        map.TryGetValue(id, out var def);
         return def;
     }
 
-    public static string TagName(AugTag t)
+    public static string TagName(AugTag t) => V3 ? TagNameV3(t) : OldTagName(t);
+    public static string GodName(AugTag t) => V3 ? GodNameV3(t) : OldGodName(t);
+    public static string TagPic(AugTag t) => V3 ? TagPicV3(t) : OldTagPic(t);
+    public static Color TagColor(AugTag t) => V3 ? TagColorV3(t) : OldTagColor(t);
+    public static int[] SetTiers => V3 ? TiersV3 : OldSetTiers;
+    public static string SynergyText(AugTag t, int tier) => V3 ? SynergyTextV3(t, tier) : OldSynergyText(t, tier);
+    public static int BlessingGate(AugTag t) => V3 ? BlessingGateV3(t) : OldBlessingGate(t);
+
+    static string OldTagName(AugTag t)
     {
         switch(t) {
             case AugTag.Chain: return "연쇄";
@@ -773,7 +801,7 @@ public static class AugmentDefs
         }
     }
 
-    public static string GodName(AugTag t)
+    static string OldGodName(AugTag t)
     {
         switch(t) {
             case AugTag.Chain: return "헤파이스토스";
@@ -791,7 +819,7 @@ public static class AugmentDefs
     }
 
     // 계열 그림 (게임 아이콘 팩, Resources/RemasterUI). 한 글자 배지(증·중) 대신 그림 + 이름으로 (2026-11-28 사용자 정리안 A · 고르기 카드 A)
-    public static string TagPic(AugTag t)
+    static string OldTagPic(AugTag t)
     {
         switch(t) {
             case AugTag.Chain: return "PictoIcon_Fire";
@@ -808,7 +836,7 @@ public static class AugmentDefs
         }
     }
 
-    public static Color TagColor(AugTag t)
+    static Color OldTagColor(AugTag t)
     {
         switch(t) {
             case AugTag.Chain: return new Color(1f, 0.45f, 0.22f);
@@ -854,10 +882,10 @@ public static class AugmentDefs
         }
     }
 
-    public static readonly int[] SetTiers = { 2, 4, 6, 8 };
+    static readonly int[] OldSetTiers = { 2, 4, 6, 8 };
 
     // 계열 세트 효과 (2/4/6/8)
-    public static string SynergyText(AugTag t, int tier)
+    static string OldSynergyText(AugTag t, int tier)
     {
         int i = tier >= 8 ? 3 : tier >= 6 ? 2 : tier >= 4 ? 1 : 0;
         string[] s;
@@ -877,7 +905,7 @@ public static class AugmentDefs
     }
 
     // 계열 축복이 열리는 신의 관문 번호 (관문 = 스테이지 50의 배수)
-    public static int BlessingGate(AugTag t)
+    static int OldBlessingGate(AugTag t)
     {
         switch(t) {
             case AugTag.Guard: return 2;

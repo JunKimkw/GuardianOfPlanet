@@ -183,8 +183,10 @@ public partial class RemasterUI
 
         // 탭 (16, 70, 328 × 32 · 안쪽 3 · 사이 3)
         Plate(s, "aw_tabs", 16f, y0 + 70f, 328f, 32f, 0f);
-        string[] names = { $"가진 증강 {ids.Count}", $"계열 세트 {tags.Count}", $"조합 {combos.Count}" };
-        int tabN = saved ? 1 : 3;   // 기억된 증강은 '가진 증강' 탭 하나
+        bool v3 = AugmentDefs.V3;
+        string[] names = { $"가진 증강 {ids.Count}", v3 ? $"시너지 {tags.Count}" : $"계열 세트 {tags.Count}", $"조합 {combos.Count}" };
+        int tabN = saved ? 1 : v3 ? 2 : 3;   // 기억된 증강은 '가진 증강' 탭 하나 · 증강 v3 는 조합 탭이 없어요
+        if(awTab >= tabN) awTab = 0;
         if(saved) awTab = 0;
         float tw = (328f - 6f - 3f * (tabN - 1)) / tabN;
         for(int k = 0; k < tabN; k++) {
@@ -333,20 +335,23 @@ public partial class RemasterUI
     {
         float y0 = AwY0;
         // 카드 목록 (보는 칸 152 ~ 532)
-        var c = AwScroll(s, 12f, y0 + 104f, 336f, (AwB - 52f) - (y0 + 104f), tags.Count * 108f + 20f);
-        if(tags.Count == 0) { PxText(s, "같은 계열 증강을 2개 모으면 세트 효과가 켜져요", 180f, y0 + 260f, 12f, Hex("#9fb0d8")); return; }
-        int[] tiers = { 2, 4, 6, 8 };
+        // 증강 v3: 시너지 3단계 (2 · 4 · 6) = 한 줄에 하나씩 3줄 (예전 2 · 4 · 6 · 8 = 2 × 2)
+        int[] tiers = AugmentDefs.SetTiers;
+        bool oneCol = tiers.Length != 4;
+        float cardH = oneCol ? 36f + tiers.Length * 30f + 4f : 100f;
+        var c = AwScroll(s, 12f, y0 + 104f, 336f, (AwB - 52f) - (y0 + 104f), tags.Count * (cardH + 8f) + 20f);
+        if(tags.Count == 0) { PxText(s, AugmentDefs.V3 ? "같은 키워드 증강을 2개 모으면 시너지가 켜져요" : "같은 계열 증강을 2개 모으면 세트 효과가 켜져요", 180f, y0 + 260f, 12f, Hex("#9fb0d8")); return; }
         for(int i = 0; i < tags.Count; i++) {
             var t = tags[i]; int n = mgr.TagCount(t); Color col = AugmentDefs.TagColor(t);
-            float cx = 4f, cyy = 10f + i * 108f;
-            Plate(c, "aw_setcard", cx, cyy, 328f, 100f, 4f);
+            float cx = 4f, cyy = 10f + i * (cardH + 8f);
+            Plate(c, "aw_setcard", cx, cyy, 328f, cardH, 4f);
             // 머리: 배지 22 · 이름 개수 14 · 2/4/6/8 점 14
             float hx = cx + 2.5f + 10f, hy = cyy + 2.5f + 8f;
             AwBadge(c, t, hx, hy, 22f); hx += 22f + 6f;
             string nm = $"{AugmentDefs.TagName(t)} {n}";
             PxText(c, nm, hx, hy + 11f, 14f, Color.white, 1.6f, Navy, TextAlignmentOptions.Left); hx += MeasureG(nm, 14f) + 6f;
             foreach(int tr in tiers) {
-                bool on = n >= tr;
+                bool on = n >= tr && AugmentDefs.SynergyReady(t);   // 효과가 아직 없는 시너지는 켜짐 표시 안 해요 (증강 v3 3단계)
                 var dimg = Plate(c, on ? "aw_dot14_on" : "aw_dot14_off", hx, hy + 4f, 14f, 14f, 0f);
                 if(on) dimg.color = col;
                 PxText(c, tr.ToString(), hx + 7f, hy + 11f, 8f, on ? Navy : Hex("#8a93b8"));
@@ -359,16 +364,17 @@ public partial class RemasterUI
                 PxText(c, ks, cx + 328f - 2.5f - 12f, hy + 11f, AwFit(ks, 10f, rw), Hex("#d9b3ff"), 1.2f, Navy, TextAlignmentOptions.Right);
             }
             // 카드를 누르면 이 계열의 가진 증강 + 남은 증강 창 (2026-11-28 사용자, 미리보기 A)
-            { var tt = t; MdHit(c, cx, cyy, 328f, 100f, () => AwTagPop(tt, null)); }
-            // 효과 2 × 2 (150.5 × 24, 사이 6)
-            for(int k = 0; k < 4; k++) {
-                bool on = n >= tiers[k];
-                float ex = cx + 2.5f + 8f + (k % 2) * 156.5f, ey = cyy + 2.5f + 36f + (k / 2) * 30f;
-                var timg = Plate(c, on ? "aw_tier_on" : "aw_tier_off", ex, ey, 150.5f, 24f, 0f);
+            { var tt = t; MdHit(c, cx, cyy, 328f, cardH, () => AwTagPop(tt, null)); }
+            // 효과 2 × 2 (150.5 × 24, 사이 6) · v3 = 한 줄에 하나 (307 × 24)
+            for(int k = 0; k < tiers.Length; k++) {
+                bool on = n >= tiers[k] && AugmentDefs.SynergyReady(t);
+                float tw = oneCol ? 307f : 150.5f;
+                float ex = cx + 2.5f + 8f + (oneCol ? 0f : (k % 2) * 156.5f), ey = cyy + 2.5f + 36f + (oneCol ? k : k / 2) * 30f;
+                var timg = Plate(c, on ? "aw_tier_on" : "aw_tier_off", ex, ey, tw, 24f, 0f);
                 if(on) timg.color = col;
                 PxText(c, tiers[k].ToString(), ex + 7.5f, ey + 12f, 10f, on ? Color.white : Hex("#6b6f8a"), on ? 1.2f : 0f, Navy, TextAlignmentOptions.Left);
                 string e = AugmentDefs.SynergyText(t, tiers[k]);
-                float ew = 150.5f - 7.5f - MeasureG(tiers[k].ToString(), 10f) - 5f - 6f;
+                float ew = tw - 7.5f - MeasureG(tiers[k].ToString(), 10f) - 5f - 6f;
                 PxText(c, e, ex + 7.5f + MeasureG(tiers[k].ToString(), 10f) + 5f, ey + 12f, AwFit(e, 9f, ew), on ? Color.white : Hex("#7a80a0"), on ? 1f : 0f, Navy, TextAlignmentOptions.Left);
             }
         }
@@ -388,7 +394,7 @@ public partial class RemasterUI
         if(awTagRoot != null) Destroy(awTagRoot.gameObject);
         if(awBase == null) return;
         if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX();
-        var all = AugmentDefs.All.FindAll(d => d.tag == tag && d.fusion < 0 && (!AugmentDefs.Cut(d.id) || mgr.Level(d.id) > 0));   // 뺀 증강은 가진 것만 (2026-12-01)
+        var all = AugmentDefs.All.FindAll(d => d.Has(tag) && d.fusion < 0 && (!AugmentDefs.Cut(d.id) || mgr.Level(d.id) > 0));   // 뺀 증강은 가진 것만 (2026-12-01) · v3 두 번째 키워드도
         all.Sort((a, b) => a.grade != b.grade ? ((int)a.grade).CompareTo((int)b.grade) : 0);
         var own = all.FindAll(d => mgr.Level(d.id) > 0);
         var rest = all.FindAll(d => mgr.Level(d.id) <= 0);
@@ -418,8 +424,9 @@ public partial class RemasterUI
         int n = own.Count, tot = Mathf.Max(1, all.Count);
         Plate(root, "at_bar_bg", x0 + 14f, y0 + 52f, iw - 28f, 8f, 0f);
         if(n > 0) Plate(root, "at_bar_fill", x0 + 14f, y0 + 52f, Mathf.Max(8f, (iw - 28f) * n / tot), 8f, 0f).color = tc;
-        int nx = 0; foreach(int tr in new[] { 2, 4, 6, 8 }) if(tr > mgr.TagCount(tag)) { nx = tr; break; }
-        string prog = $"{n} / {all.Count}" + (nx > 0 ? $" · 다음 세트까지 {nx - mgr.TagCount(tag)}" : " · 세트 모두 켜짐");
+        int nx = 0; foreach(int tr in AugmentDefs.SetTiers) if(tr > mgr.TagCount(tag)) { nx = tr; break; }
+        string setWord = AugmentDefs.V3 ? "시너지" : "세트";
+        string prog = $"{n} / {all.Count}" + (nx > 0 ? $" · 다음 {setWord}까지 {nx - mgr.TagCount(tag)}" : $" · {setWord} 모두 켜짐");
         PxTextG(root, prog, x0 + iw - 14f, y0 + 69f, 10f, Hex("#cfd8ff"), 0f, TextAlignmentOptions.Right);
         // 칸 하나 (가진 = 등급 테두리 · ★ / 남은 = 흐린 칸 · 등급 글)
         void Cell(AugmentDef d, float x, float y, bool has)
@@ -502,7 +509,7 @@ public partial class RemasterUI
         bse.anchoredPosition = new Vector2(0f, sb);
         var s = PxBox("Sheet", bse, 0, 0, 360, 780);
 
-        var all = AugmentDefs.All.FindAll(d => d.tag == tag && d.fusion < 0 && (!AugmentDefs.Cut(d.id) || mgr.Level(d.id) > 0));   // 뺀 증강은 가진 것만 (2026-12-01)
+        var all = AugmentDefs.All.FindAll(d => d.Has(tag) && d.fusion < 0 && (!AugmentDefs.Cut(d.id) || mgr.Level(d.id) > 0));   // 뺀 증강은 가진 것만 (2026-12-01) · v3 두 번째 키워드도
         all.Sort((a, b) => ((int)a.grade).CompareTo((int)b.grade));
         var own = all.FindAll(d => mgr.Level(d.id) > 0);
         var rest = all.FindAll(d => mgr.Level(d.id) <= 0);
@@ -521,7 +528,7 @@ public partial class RemasterUI
         var bg = Plate(s, "aw_sheet", 0f, y0, 360f, 780f - y0, 0f); bg.raycastTarget = true;
         bg.gameObject.AddComponent<MdSwipe>().onSwipe = up => { if(!up) TsClose(); };
         string tn = AugmentDefs.TagName(tag);
-        PxTextG(s, tn + " 계열", 180f, y0 + 22f, 18f, Color.white, 2f);
+        PxTextG(s, tn + (AugmentDefs.V3 ? " 키워드" : " 계열"), 180f, y0 + 22f, 18f, Color.white, 2f);
         Plate(s, "ex_close", 318f, y0 + 9f, 30f, 30f, 4f);
         MdHit(s, 314f, y0 + 5f, 38f, 38f, TsClose);
         // 줄: 그림 · N개 가짐 · 다음 세트
@@ -531,15 +538,16 @@ public partial class RemasterUI
         Plate(s, "ux_ic_ring", 16f, y0 + 46f, 30f, 30f, 0f);
         string has = $"{cnt}개 가짐";
         PxTextG(s, has, 54f, y0 + 61f, 13f, Hex("#ffd23f"), 1.2f, TextAlignmentOptions.Left);
-        int nx = cnt < 2 ? 2 : cnt < 4 ? 4 : cnt < 6 ? 6 : cnt < 8 ? 8 : 0;
-        PxTextG(s, nx > 0 ? $"{nx}개면 다음 세트" : "세트 모두 켜짐", 54f + MeasureG(has, 13f) + 8f, y0 + 61.5f, 10f, Hex("#9fb0d8"), 0f, TextAlignmentOptions.Left);
+        int[] tiers = AugmentDefs.SetTiers;   // 증강 v3 = 2 · 4 · 6
+        string setWord = AugmentDefs.V3 ? "시너지" : "세트";
+        int nx = 0; foreach(int tr in tiers) if(tr > cnt) { nx = tr; break; }
+        PxTextG(s, nx > 0 ? $"{nx}개면 다음 {setWord}" : $"{setWord} 모두 켜짐", 54f + MeasureG(has, 13f) + 8f, y0 + 61.5f, 10f, Hex("#9fb0d8"), 0f, TextAlignmentOptions.Left);
         // 세트 효과
         float sy = y0 + 86f;
         Plate(s, "ux_card", 16f, sy, 328f, 140f, 0f);   // 132 → 140: 8개 줄 아래 여백 10 (2026-11-28 사용자 "8개짜리가 UI 밑이랑 너무 붙어 있어")
-        PxTextG(s, "세트 효과", 28f, sy + 15f, 12f, Color.white, 1.4f, TextAlignmentOptions.Left);
-        int[] tiers = { 2, 4, 6, 8 };
-        for(int k = 0; k < 4; k++) {
-            bool on = cnt >= tiers[k];
+        PxTextG(s, AugmentDefs.V3 ? "시너지" : "세트 효과", 28f, sy + 15f, 12f, Color.white, 1.4f, TextAlignmentOptions.Left);
+        for(int k = 0; k < tiers.Length; k++) {
+            bool on = cnt >= tiers[k] && AugmentDefs.SynergyReady(tag);
             float ry = sy + 30f + k * 26f;
             var rimg = Plate(s, on ? "ux_row_on" : "ux_row_off", 26f, ry, 308f, 22f, 0f);
             if(on) rimg.color = col;

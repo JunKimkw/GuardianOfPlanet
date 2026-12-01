@@ -23,7 +23,7 @@ public partial class RemasterUI
     ScrollRect spScroll;
     int spTab = -1, spLastOrigTab = -1;
     string spKey;
-    float spNext, spSafeT = -1f, spSafeB = -1f;
+    float spNext, spSafeT = -1f, spSafeB = -1f, spTopShift;
     readonly List<CanvasGroup> spHidden = new List<CanvasGroup>();
     readonly TMP_Text[] spResTx = new TMP_Text[3];
     static readonly string[] SpPages = { "Packages", "Equips", "Auto Farm", "Resource" };
@@ -139,10 +139,15 @@ public partial class RemasterUI
         GenSafe(spFrame.sizeDelta.y, out float t, out float b);
         if(Mathf.Abs(t - spSafeT) < 0.5f && Mathf.Abs(b - spSafeB) < 0.5f) return;
         spSafeT = t; spSafeB = b;
-        spTop.sizeDelta = new Vector2(1080, 62 * K + t);
-        spBottom.sizeDelta = new Vector2(1080, 62 * K + b);
-        spView.offsetMax = new Vector2(0, -(62 * K + t));
-        spView.offsetMin = new Vector2(0, 62 * K + b);
+        // 위: 노치가 있으면 재화 칸 위 여백 22 를 shop_top_pad(6)까지 줄여요 (띠를 안전 영역 쪽으로 올려요) · 아래: 홈 바 여백은 shop_safe_bottom_mul(0.5) 만큼만
+        //  (2026-12-02 사용자 "상점은 위에 밑에 여백이 너무 많아" — 아이폰: 노치 약 43 + 22 · 홈 바 약 31 + 7. 홈 바는 맨 아래 약 12px 라 반이면 안 겹쳐요)
+        float tPx = t / K;
+        spTopShift = tPx > 0f ? Mathf.Min(tPx, Mathf.Max(0f, 22f - Tuning.Get("shop_top_pad", 6f))) : 0f;
+        float b2 = b * Mathf.Clamp01(Tuning.Get("shop_safe_bottom_mul", 0.5f));
+        spTop.sizeDelta = new Vector2(1080, (62f - spTopShift) * K + t);
+        spBottom.sizeDelta = new Vector2(1080, 62 * K + b2);
+        spView.offsetMax = new Vector2(0, -((62f - spTopShift) * K + t));
+        spView.offsetMin = new Vector2(0, 62 * K + b2);
         SpBuildTop(); SpBuildBottom();
     }
 
@@ -152,7 +157,7 @@ public partial class RemasterUI
         foreach(Transform ch in spTop) Destroy(ch.gameObject);
         float t = spSafeT / K;
         var fill = Stretch("Fill", spTop).gameObject.AddComponent<Image>(); fill.color = Hex("#1a1f44"); fill.raycastTarget = false;
-        var band = PxBox("Band", spTop, 0, t, 360, 62);
+        var band = PxBox("Band", spTop, 0, t - spTopShift, 360, 62);
         Plate(band, "sh_top", 0, 0, 360, 62, 0f);
         var bar = spPage.transform.Find("Top_Roof/Group_ResourceBar");
         string[] icons = { "ResourceBar_Single_Icon_Coin", "ResourceBar_Single_Icon_Gem", "GradeIcon_Gem_On" };

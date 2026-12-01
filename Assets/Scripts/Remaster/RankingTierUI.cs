@@ -115,9 +115,11 @@ public partial class RemasterUI
         if(rtCard == null) return;
         foreach(Transform ch in rtCard) Destroy(ch.gameObject);
         var s = rtCard;
-        var blk = PxBox("Block", s, 0f, 34f, 360f, 746f);
+        // 전체 화면 (2026-12-02 사용자 "랭킹 위에 뒷배경이 좀 이상하다, 그냥 전체 화면으로") — 예전 판 위 34 (그 위로 뒤 페이지가 어둡게 비쳤어요)
+        //  판을 화면 위아래 밖 40 까지 늘려 둥근 모서리는 화면 밖으로 · 내용 자리는 그대로 (제목 60 = 노치 아래)
+        var blk = PxBox("Block", s, 0f, -40f, 360f, 860f);
         blk.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0.001f);
-        Plate(s, "aw_sheet", 0f, 34f, 360f, 746f, 0f).raycastTarget = true;
+        Plate(s, "aw_sheet", 0f, -40f, 360f, 860f, 0f).raycastTarget = true;
         PxTextG(s, "랭킹", 180f, 60f, 19f, Color.white, 2f);
         Plate(s, "ex_close", 318f, 46f, 30f, 30f, 4f);
         MdHit(s, 314f, 42f, 38f, 38f, () => GenPageBack(rkPage));
@@ -167,27 +169,47 @@ public partial class RemasterUI
             PxTextG(s, range, 76f, 215f + D, 10.5f, Hex("#cfd8ff"), 1f, TextAlignmentOptions.Left);
             listTop = 242f + D;   // 머리 판 아래 10
         }
-        // 줄 (스크롤, 위아래 끝 흐림)
+        // 줄 (스크롤) — 2026-12-02 사용자 "1 2 3 등한테 가려지는 느낌 말고 애초에 흐려져서 안 보이게, 윗부분을"
+        //  보는 칸 = 위 판(1~3위 카드 + 그림자 3 · 등급 머리 판) 바로 밑부터 (겹치지 않게), 끝은 그대로 자르고 위 · 아래에 판 색 덮개(rk_fade · rk_fade_up, 높이 rank_fade 24)
+        //  위 덮개는 스크롤한 만큼 진해져요 (처음 열면 첫 줄이 또렷, 올라가는 줄은 카드에 닿기 전에 흐려져 사라져요) · 아래 덮개는 끝까지 내리면 옅어져요 (마지막 줄이 또렷)
+        //  (예전: 보는 칸을 흐림 폭만큼 위로 늘려 카드 아래를 덮었어요 → 줄이 카드 위로 그려지거나, 줄이면 카드 뒤로 들어가는 것처럼 잘렸어요)
         const float listBottom = 646f;
-        //  흐림 폭만큼 목록을 위로 늘리고 첫 줄을 그만큼 내려 놓아요 → 처음 열면 첫 줄이 또렷 (예전: 첫 줄 위쪽이 흐렸어요)
-        float fade = Tuning.Get("rank_fade", 24f);
-        var view = PxBox("List", s, 0f, listTop - fade, 360f, listBottom - listTop + fade);
-        view.gameObject.AddComponent<RectMask2D>().softness = new Vector2Int(0, Mathf.RoundToInt(fade * K));
+        float above = rtTier == 0 ? 306f + D + 3f : 232f + D;
+        float fade = Mathf.Max(1f, Tuning.Get("rank_fade", 24f)), gap = listTop - above, viewH = listBottom - above;
+        var view = PxBox("List", s, 0f, above, 360f, viewH);
+        view.gameObject.AddComponent<RectMask2D>();
         view.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.001f);
         int from = rtTier == 0 ? 3 : 0, n = Mathf.Max(0, rtRows.Count - from);
-        var content = PxBox("Content", view, 0f, 0f, 360f, Mathf.Max(listBottom - listTop + fade, fade + n * 46f + 30f));
+        float contentH = Mathf.Max(viewH, gap + n * 46f + 30f), maxY = contentH - viewH;
+        var content = PxBox("Content", view, 0f, 0f, 360f, contentH);
         var sr = view.gameObject.AddComponent<ScrollRect>();
         sr.content = content; sr.viewport = view; sr.horizontal = false; sr.movementType = ScrollRect.MovementType.Clamped; sr.scrollSensitivity = 40f;
-        for(int i = 0; i < n; i++) { var r = rtRows[from + i]; RtRow(content, 16f, fade + i * 46f, r.rank, r.name, r.score, r.rank == rtMyRank); }
+        for(int i = 0; i < n; i++) { var r = rtRows[from + i]; RtRow(content, 16f, gap + i * 46f, r.rank, r.name, r.score, r.rank == rtMyRank); }
         int meIdx = rtRows.FindIndex(r => r.rank == rtMyRank) - from;
-        if(meIdx >= 0) {   // 내 줄이 목록 가운데쯤 오게
-            float viewH = listBottom - listTop, maxY = Mathf.Max(0f, content.sizeDelta.y / K - (viewH + fade));
-            content.anchoredPosition = new Vector2(0f, Mathf.Clamp(meIdx * 46f - viewH / 2f + 20f, 0f, maxY) * K);
-        }
+        if(meIdx >= 0)   // 내 줄이 목록 가운데쯤 오게
+            content.anchoredPosition = new Vector2(0f, Mathf.Clamp(gap + meIdx * 46f + 20f - viewH / 2f, 0f, maxY) * K);
+        var fTop = Plate(s, "rk_fade", 0f, above, 360f, fade, 0f); fTop.color = RtSheetCol(above);
+        var fBot = Plate(s, "rk_fade_up", 0f, listBottom - fade, 360f, fade, 0f); fBot.color = RtSheetCol(listBottom);
+        System.Action upd = () => {
+            if(content == null || fTop == null || fBot == null) return;
+            float y = content.anchoredPosition.y / K;
+            var c1 = fTop.color; c1.a = Mathf.Clamp01(y / fade); fTop.color = c1;
+            var c2 = fBot.color; c2.a = Mathf.Clamp01((maxY - y) / fade); fBot.color = c2;
+        };
+        sr.onValueChanged.AddListener(_ => upd());
+        upd();
         if(!string.IsNullOrEmpty(rtMsg)) PxTextG(s, rtMsg, 180f, listTop + 30f, 13f, Hex("#cfd8ff"), 1.2f);
         // 내 칸
         RtMeCard(s, myTier);
         CrispTexts(rtLayer, true);
+    }
+
+    // 판(aw_sheet: 위 −40 ~ 아래 820 = 860, 9-slice 위 24 만 고정) 그 높이의 색 — CSS 그라데이션 #2c3570 → #1a1f44 (테두리 3 아래 597 에 걸쳐)
+    //  목록 위아래 덮개를 판과 같은 색으로 물들이려고 (2026-12-02)
+    Color RtSheetCol(float y)
+    {
+        float yy = y + 40f, py = yy < 24f ? yy : 24f + (yy - 24f) * (576f / 836f);
+        return Color.Lerp(Hex("#2c3570"), Hex("#1a1f44"), Mathf.Clamp01((py - 3f) / 597f));
     }
 
     void RtIcon(Transform s, string icon, float cx, float cy, float size)

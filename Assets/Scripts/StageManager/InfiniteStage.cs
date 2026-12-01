@@ -83,6 +83,8 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         return Mathf.Max(1, 3 + bonus);
     }
     public int MaxShield => StartingShield();
+    // 이번 스테이지에 남은 일반 적 (증강 v3 '사냥 본능'). 보스 차례면 0
+    public int EnemiesLeft => Mathf.Max(0, setEnemyNumber() - KilledEnemy);
     // 증강 v3 2단계 (2026-12-01 사용자 결정 3): 1 = 실드 회복은 최대 실드까지 · 0 = 예전 (재생이 끝없이 쌓였어요)
     public static bool ShieldCapOn => Tuning.Get("aug_shield_max", 1f) > 0f;
 
@@ -216,6 +218,7 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         // 행성 버프 트리 바깥 고리 (2026-11-30): 행운의 골드 · 행운의 경험치 (두 배 확률)
         if(PlanetBuffManager.Lucky("gold2x", 0.05f)) gold *= 2;
         if(PlanetBuffManager.Lucky("exp2x", 0.05f)) exp = (int)System.Math.Min(int.MaxValue, exp * 2L);
+        gold = (long)System.Math.Min(long.MaxValue / 2, gold * (double)AugmentManager.AugGoldMul(false));   // 증강 v3 금맥 (합계 최대 +100%)
         stageGold += gold;
         GameManager.Enemy_Dead_Player_EXP_UP(exp);
         GameManager.Enemy_Dead_Money_UP(gold);
@@ -231,7 +234,7 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         Instance.WarningObject.gameObject.SetActive(false);
         // 행성 버프 트리 (2026-11-30): 보스 골드 · 관문 골드 · 보스 경험치 · 보스 먼지 · 관문 먼지
         bool gate = ExpeditionZones.IsGate(Instance.CurrentStage);
-        gold = (long)System.Math.Min(long.MaxValue / 2, gold * (double)PlanetBuffManager.BossGoldMul * (gate ? PlanetBuffManager.GateGoldMul : 1f));
+        gold = (long)System.Math.Min(long.MaxValue / 2, gold * (double)PlanetBuffManager.BossGoldMul * (gate ? PlanetBuffManager.GateGoldMul : 1f) * AugmentManager.AugGoldMul(true));   // 증강 v3 금맥 · 현상금
         exp = (int)System.Math.Min(int.MaxValue, exp * (double)PlanetBuffManager.BossExpMul);
         if(PlanetBuffManager.Lucky("gold2x", 0.05f)) gold *= 2;
         if(PlanetBuffManager.Lucky("exp2x", 0.05f)) exp = (int)System.Math.Min(int.MaxValue, exp * 2L);
@@ -273,7 +276,7 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         if(data._typeofEnemy == Enemy.typeofEnemy.InfiniteStageBoss) {
             // 보스가 우주선에 닿으면 실드 -2, 살아 있으면 보스가 처음부터 다시 나와요
             // (예전엔 보스 도착을 처리하지 않아서 스테이지가 멈췄어요)
-            LoseShield(2);
+            LoseShield(AugmentManager.Instance != null ? AugmentManager.Instance.BossContactLoss : 2);   // 증강 v3 강철 장갑 = -1
             BossSpawned = false;
             WarningObject.gameObject.SetActive(false);
         } else {
@@ -477,7 +480,7 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
     public long getPrizeMoney()
     {
         // 리마스터 원정: 클리어한 스테이지 처치 골드의 25%
-        return System.Math.Max(1, RemasterBalance.StageClearGold(Mathf.Max(1, CurrentStage - 1)));
+        return System.Math.Max(1, (long)(RemasterBalance.StageClearGold(Mathf.Max(1, CurrentStage - 1)) * (double)AugmentManager.AugGoldMul(false)));   // 증강 v3 금맥 (클리어 골드)
     }
 
     // to = 다시 시작할 스테이지 (보통 지금 스테이지, 추락이면 앞 스테이지)
