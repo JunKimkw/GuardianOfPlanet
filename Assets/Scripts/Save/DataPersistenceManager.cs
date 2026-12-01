@@ -67,6 +67,7 @@ public class DataPersistenceManager : MonoBehaviour
     }
 
     public bool IsDataLoaded => isDataLoaded && !isLoadFailed;
+    public bool IsLoading => isLoading;   // 시작 로딩 화면이 저장 불러오기를 기다릴 때 (2026-12-01)
 
     private void Start()
     {

@@ -152,7 +152,9 @@ public class StageManager : MonoBehaviour
         // (2026-11-25 사용자: 깰 때마다 같은 골드를 계속 주고 실패 골드를 줄이자. 반복도 노가다라) 골드는 반복해도 그대로 (planet_gold_repeat_decay 0, 예전 0.2).
         //  강화석은 장비 성장 재료라 반복할수록 줄어드는 걸 그대로 둬요
         gold = (long)(baseGold * rmul * PlanetDimension.RuleGold(PlanetDimension.Rules(p, m, dim)) * Mathf.Max(0.3f, 1f - (Tuning.Get("planet_gold_repeat_decay", 0f) * clears)));
-        stone = (int)(s.stonePriceAmount * rmul * Mathf.Max(0.3f, 1f - (0.5f * clears)));
+        // 2026-11-30 사용자 "행성 스테이지 전투에서는 강화석을 엄청 많이 주지 마" → planet_stone_mul (기본 0.3) · 맵에 강화석이 있으면 적어도 1개
+        stone = (int)(s.stonePriceAmount * rmul * Mathf.Max(0.3f, 1f - (0.5f * clears)) * Tuning.Get("planet_stone_mul", 0.3f));
+        if(s.stonePriceAmount > 0 && stone < 1) stone = 1;
         dia = Mathf.RoundToInt(s.DiamondPrice * rmul);
         first = abyss ? !aug.AbyssMapCleared(p, m) : !s.StageCleared;
     }
@@ -459,7 +461,7 @@ public class StageManager : MonoBehaviour
         BossSpawned = false;
         WarningObject.SetActive(false);
 
-        await Task.Delay(1500);
+        await Task.Delay(TransformTab.CoverMs(1500));   // 전환 화면이 다 덮인 뒤 (새 T2 = 약 0.35초)
 
         GridManager.instance.ToPlanet(currentPlanet.GridIndex);
         planetScreen = true;
@@ -501,7 +503,7 @@ public class StageManager : MonoBehaviour
         //게임 속도 (바탕 속도 = 표시 x1)
         Time.timeScale = GameManager.SpeedBase;
 
-        await Task.Delay(2000);
+        await Task.Delay(TransformTab.CoverMs(2000));   // 전환 화면이 다 덮인 뒤 (새 T2 = 약 0.35초)
 
         for(int i = 0; i < planets.Count; i++) {
             planets[i].checkPlanetState();

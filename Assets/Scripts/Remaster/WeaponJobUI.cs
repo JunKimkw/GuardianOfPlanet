@@ -35,21 +35,29 @@ public partial class RemasterUI
     float wjSeenT;
     void UpdateWeaponJob()
     {
-        if(traitsTab == null) {
+        // 2026-12-01 Hierarchy 정리: 특성 화면(Tabs/Traits)을 지워도 되게 강화 창(Canvas/Tabs/Upgrade Ship)을 직접 찾아요
+        if(upgradeTab == null) {
             var tm = TraitsManager.instance;
-            if(tm == null || tm.TraitsData == null || tm.TraitsData.Count == 0 || tm.TraitsData[0] == null) return;
-            for(var t = tm.TraitsData[0].transform; t != null; t = t.parent)
-                if(t.name == "Traits") { traitsTab = t.gameObject; break; }
-            if(traitsTab == null) return;
-            var up = traitsTab.transform.parent != null ? traitsTab.transform.parent.Find("Upgrade Ship") : null;
-            if(up != null) upgradeTab = up.gameObject;
+            if(traitsTab == null && tm != null && tm.TraitsData != null)
+                foreach(var td in tm.TraitsData) {
+                    if(td == null) continue;
+                    for(var t = td.transform; t != null; t = t.parent) if(t.name == "Traits") { traitsTab = t.gameObject; break; }
+                    break;
+                }
+            Transform up = traitsTab != null && traitsTab.transform.parent != null ? traitsTab.transform.parent.Find("Upgrade Ship") : null;
+            if(up == null) {
+                var sc = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+                foreach(var r in sc.GetRootGameObjects()) { if(r.name != "Canvas") continue; up = r.transform.Find("Tabs/Upgrade Ship"); if(up != null) break; }
+            }
+            if(up == null) return;
+            upgradeTab = up.gameObject;
         }
         bool on = Tuning.Get("job_ui_on", 0f) > 0f;   // 0 = 원래 강화 창 + 전직 줄 (2026-11-26 사용자), 1 = 새 파란 창
         // 아래 메뉴의 특성 버튼은 숨겨요 (강화 창 하나에서 전직까지, 2026-11-26 사용자). 메뉴가 자동 정렬이라 자리가 알아서 맞춰져요
         if(traitButton == null) { var bb = GameObject.Find("Bottom Buttons"); var t = bb != null ? bb.transform.Find("Trait Shop") : null; if(t != null) traitButton = t.gameObject; }
         if(traitButton != null && traitButton.activeSelf) traitButton.SetActive(false);   // 특성은 전직으로 바뀌어서 두 방식 모두 숨겨요
         UpdateOldUpgradeJob();   // 원래 강화 창에 전직 줄 (WeaponJobOldUI.cs)
-        GameObject tab = traitsTab.activeInHierarchy ? traitsTab : upgradeTab != null && upgradeTab.activeInHierarchy ? upgradeTab : null;
+        GameObject tab = traitsTab != null && traitsTab.activeInHierarchy ? traitsTab : upgradeTab != null && upgradeTab.activeInHierarchy ? upgradeTab : null;
         // 강화 창이 열려 있으면 지금 골드 · 광석을 '본 값'으로 (아래 메뉴 강화 점이 늘었을 때만 뜨게, WeaponManager.checkExclamationMark)
         if(tab != null) { wjSeenT -= Time.unscaledDeltaTime; if(wjSeenT <= 0f) { wjSeenT = 0.5f; WeaponManager.UpgradeSeen(); } }
         bool open = on && tab != null;
@@ -215,9 +223,9 @@ public partial class RemasterUI
             long cost = WeaponJob.LevelUpCost(w);
             Plate(row, "wj_btn_p", 226f, 10f, 84f, 46f, 5f);
             WText(row, "개조 Lv↑", 267.5f, 27.5f, 14f, Color.white, 1f, Hex("#3a0d66"));
-            WText(row, cost < 0 ? (jl >= WeaponJob.MaxLevel ? "MAX" : $"무기 Lv.{WeaponJob.OpenWeaponLv}") : "광석 " + GameManager.MoneyString(cost), 268f, 42f, 10f, Color.white, 1f, Hex("#3a0d66"));
+            WText(row, cost < 0 ? (jl >= WeaponJob.MaxLevel ? "MAX" : $"무기 Lv.{WeaponJob.OpenWeaponLv}") : "우주석 " + GameManager.MoneyString(cost), 268f, 42f, 10f, Color.white, 1f, Hex("#3a0d66"));
             JobHit(row, "JobUp", 226f, 10f, 84f, 46f, () => {
-                if(!WeaponJob.TryLevelUp(ww)) Toast(WeaponJob.LevelUpCost(ww) < 0 ? "아직 올릴 수 없어요" : "광석이 모자라요", new Color(1f, 0.6f, 0.5f));
+                if(!WeaponJob.TryLevelUp(ww)) Toast(WeaponJob.LevelUpCost(ww) < 0 ? "아직 올릴 수 없어요" : "우주석이 모자라요", new Color(1f, 0.6f, 0.5f));
                 BuildWeaponRows();
             });
 
@@ -244,7 +252,7 @@ public partial class RemasterUI
     void ShowOreShort(long need, string what)
     {
         // 메시지 창: 광석 배지 + 모은 정도 막대 (MessageBox.cs)
-        ShowMessage("광석이 모자라요", $"{what} 광석이 더 필요해요", icon: "OreGem", have: GameManager.GetOre(), need: need, hint: "광석은 광산에서 캐요");
+        ShowMessage("우주석이 모자라요", $"{what} 우주석이 더 필요해요", icon: "OreGem", have: GameManager.GetOre(), need: need, hint: "우주석은 우주 광산에서 모아요");   // 2026-12-01 사용자 "우주 광산으로 가자" (예전 소행성대)
     }
 
     static int FirstUnpicked(TraitsData.WeaponType w)
@@ -291,7 +299,7 @@ public partial class RemasterUI
         // 글씨는 원래 게임 한글 글꼴 (2026-11-26 사용자: "여기 글씨들도 바꿔 줘")
         GameFont(WText(box, $"{WeaponJob.WeaponName(w)} 개조!", 180f, 234f, 22f, Color.white, 2f, Navy), true);
         string sub = cur < 0 ? $"개조 Lv.{WeaponJob.SlotLv(s)} 에 새 칸이 열렸어요 · 하나를 골라요"
-                             : $"개조 Lv.{WeaponJob.SlotLv(s)} {WeaponJob.SlotName[s]} · 바꾸기 광석 {GameManager.MoneyString(WeaponJob.SwapCost(w))}";
+                             : $"개조 Lv.{WeaponJob.SlotLv(s)} {WeaponJob.SlotName[s]} · 바꾸기 우주석 {GameManager.MoneyString(WeaponJob.SwapCost(w))}";
         GameFont(WText(box, sub, 180f, 258.5f, 12.5f, Hex("#e6efff")), false);
         for(int c = 0; c < 2; c++) {
             int cc = c;

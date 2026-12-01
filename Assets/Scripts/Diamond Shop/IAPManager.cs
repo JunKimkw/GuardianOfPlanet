@@ -631,7 +631,7 @@ public class IAPManager : MonoBehaviour, IDataPersistence
         } 
         //***********************auto exchange Tab******************************
         else if(String.Equals(pid, autoExchangeProduct, StringComparison.Ordinal)){
-            GrantStep(() => Railmanager.Instance.autoExchangeBought());
+            GrantStep(() => { if(Railmanager.Instance != null) Railmanager.Instance.autoExchangeBought(); });   // 2026-12-01 광산 정리: 광산이 없어도 결제 처리가 멈추지 않게
 
             GrantStep(() => ShopManager.Instance.setisBoughtBool("b79f06b6-b9c9-4e52-afbb-ff19bed0d002"));
         }

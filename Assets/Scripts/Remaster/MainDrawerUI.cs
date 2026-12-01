@@ -339,9 +339,10 @@ public partial class RemasterUI
         bool towerDot = MdAlert("Tower") || tower == "완료";
         string towerState = tower == "완료" || tower == "대기" ? tower : "중";
         if(!force && mdTowerTag != null && towerState == "중" && mdTowerTag.text != tower) mdTowerTag.text = tower;   // 남은 시간만 바꿔요 (다시 만들지 않게 — 2026-11-28 점검: 1초마다 버튼이 새로 만들어져 누른 게 씹혔어요)
-        string key = planet + "|" + MdTickets() + MdDungeonDot() + "|" + towerState + "|" + MdQuestTag() + MdQuestDot() + "|" + MdAlert("Collection") + MdAlert("Buff") + MdAlert("Ranking") + MdAlert("Packages") + MdAlert("@menu");
-        if(!force && key == mdSheetKey) return;
+        string key = planet + "|" + MdTickets() + MdDungeonDot() + "|" + towerState + "|" + MdQuestTag() + MdQuestDot() + "|" + MdAlert("Collection") + MdAlert("Buff") + MdAlert("Ranking") + MdAlert("Packages") + MdAlert("@menu") + "|" + MdAstKind() + AstDot();
+        if(!force && key == mdSheetKey) { MdAstTick(); return; }
         mdSheetKey = key;
+        mdAstTx = null;
         foreach(Transform ch in mdSheet) Destroy(ch.gameObject);
         var s = mdSheet;
         // 높이 326 (2026-11-28 사용자: 올라오는 창 높이를 낮춰 줘, 버튼 크기·위치 바꿔도 돼요 → 500 에서 줄이고 칸을 가로형으로)
@@ -361,7 +362,7 @@ public partial class RemasterUI
             ? new (string btn, string title, string tag, string col, bool dot)[] {
                 ("Adventure", "행성 모험", planet, "gold_w", false),
                 ("Dungeon", "던전", "입장권 " + MdTicketText(), "purple", MdDungeonDot()),
-                ("Mine", "행성기지", "곧 열려요", "gray", false),
+                ("@asteroid", "우주 광산", AstTag(), "blue", AstDot()),   // 2026-11-30 '행성기지 · 곧 열려요' → 소행성대 (AsteroidUI.cs)
             }
             : new (string btn, string title, string tag, string col, bool dot)[] {
                 ("Adventure", "행성 모험", planet, "gold", false),
@@ -376,16 +377,21 @@ public partial class RemasterUI
             if(noTower) { cw = i == 0 ? 328f : 159f; x = i == 0 ? 16f : 16f + (i - 1) * 169f; y = y0 + 44f + (i == 0 ? 0f : 90f); }
             Plate(s, "md_card_" + c.col, x, y, cw, 80f, 4f);
             if(c.btn == "@quest") MnIconAt(s, "Button_Achievement", x + 34f, y + 40f, 48f);   // 원래 메뉴의 업적 아이콘
+            else if(c.btn == "@asteroid") AstImg(s, "ast_g3", x + 34f, y + 40f, 46f, 46f);   // 희귀 소행성 그림 (2026-12-01 새 B 그림 · 빛나는 균열 유니크 소행성, 예전 ast_rare)
             else MdIcon(s, c.btn, x + 34f, y + 40f, 48f);
             PxText(s, c.title, x + 64f, y + 28f, 17f, Color.white, 2f, Navy, TextAlignmentOptions.Left);
             bool isTimer = c.btn == "Tower" && tower != "완료" && tower != "대기";
-            float tw = Mathf.Max(MeasureG(c.tag, 11f), isTimer ? MeasureG("00:00:00", 11f) : 0f) + 14f;
-            Plate(s, "md_tag", x + 64f, y + 44f, tw, 18f, 0f);
-            var tagTx = PxText(s, c.tag, x + 64f + tw / 2f, y + 53f, 11f, Color.white);
-            if(c.btn == "Tower") mdTowerTag = isTimer ? tagTx : null;
+            if(c.btn == "@asteroid") MdAstChip(s, x, y, cw);   // 보석 + 숫자, 칸 안에 꼭 들어가게 (아래 MdAstTick)
+            else {
+                float tw = Mathf.Max(MeasureG(c.tag, 11f), isTimer ? MeasureG("00:00:00", 11f) : 0f) + 14f;
+                Plate(s, "md_tag", x + 64f, y + 44f, tw, 18f, 0f);
+                var tagTx = PxText(s, c.tag, x + 64f + tw / 2f, y + 53f, 11f, Color.white);
+                if(c.btn == "Tower") mdTowerTag = isTimer ? tagTx : null;
+            }
             if(c.dot) Plate(s, "md_dot", x + cw - 23f, y + 6f, 16f, 16f, 0f);
             string b = c.btn;
             if(b == "@quest") MdHit(s, x, y, cw, 80f, () => { MdClose(); MnPress("Button_Achievement"); });   // 원래 메뉴의 업적 버튼 = 퀘스트 A 판
+            else if(b == "@asteroid") MdHit(s, x, y, cw, 80f, () => { MdClose(); AstEnter(); });   // 전환 화면 → 소행성대 (AsteroidUI.AstEnter)
             else MdHit(s, x, y, cw, 80f, () => MdPress(b));
         }
         // 기지 4칸 (60, 양 끝 맞춤)
@@ -409,6 +415,50 @@ public partial class RemasterUI
             else MdHit(s, x, y, 60f, 60f, () => MdPress(b, false));
         }
         FullText(s);
+        if(mdAstTx != null) { mdAstBase = mdAstTx.fontSize; mdAstShown = null; MdAstTick(); }   // 글꼴을 바꾼 뒤 크기 · 자리를 맞춰요
+    }
+
+    // ---- 서랍 '우주 광산' 칩 A (2026-12-01 사용자 "A 로 하는데 숫자가 밖으로 안 나가게", previews/used/drawer_ast_abc.png)
+    //  우주석 보석(GradeIcon_Gem_Off) 높이 13 + "+189,038" 11 · 칩 = 여백 7 + 보석 + 사이 3 + 글 + 여백 7 · 칸 오른쪽 끝에서 8 안쪽까지만
+    //  넓으면 ① 게임 큰 숫자 줄임(BigNumber: 10만부터 Sk …) ② 그래도 넓으면 글자를 줄여요. 쌓인 게 없으면 "진열 n / m" (보석 없이)
+    //  숫자만 바뀌면 칩만 고쳐요 — 예전엔 숫자가 바뀔 때마다 서랍 전체를 다시 만들어 누른 버튼이 씹힐 수 있었어요
+    TextMeshProUGUI mdAstTx; Image mdAstChip, mdAstGem; float mdAstX, mdAstY, mdAstMaxW, mdAstBase; string mdAstShown;
+    const float MdGemW = 13f * 29f / 38f;   // 보석 그림 29 × 38 → 높이 13
+    string MdAstKind() { var z = AsteroidZone.Instance; return z == null || !z.Loaded ? "-" : z.PendingOre > 0 ? "ore" : AstTag(); }
+    void MdAstChip(Transform s, float x, float y, float cw)
+    {
+        mdAstX = x + 64f; mdAstY = y + 44f; mdAstMaxW = cw - 64f - 8f;
+        mdAstChip = Plate(s, "md_tag", mdAstX, mdAstY, 40f, 18f, 0f);
+        mdAstGem = PxIcon(s, "GradeIcon_Gem_Off", mdAstX + 7f + MdGemW / 2f, mdAstY + 9f, 13f);
+        mdAstTx = PxText(s, AstTag(), mdAstX + 20f, mdAstY + 9f, 11f, Color.white);
+        mdAstShown = null;
+    }
+    void MdAstTick()
+    {
+        if(mdAstTx == null || mdAstChip == null) return;
+        var z = AsteroidZone.Instance;
+        long n = z != null && z.Loaded ? z.PendingOre : 0;
+        bool gem = n > 0;
+        string t = gem ? "+" + n.ToString("N0") : AstTag();
+        if(t == mdAstShown) return;
+        mdAstShown = t;
+        float size = 11f, gw = gem ? MdGemW + 3f : 0f, pad = 14f;
+        float tw = MeasureN(t, size);
+        if(gem && gw + tw + pad > mdAstMaxW) { t = "+" + BigNumber.Format(n); tw = MeasureN(t, size); }
+        if(gw + tw + pad > mdAstMaxW) { size *= Mathf.Max(0.5f, (mdAstMaxW - gw - pad) / Mathf.Max(1f, tw)); tw = MeasureN(t, size); }
+        float w = Mathf.Min(mdAstMaxW, gw + tw + pad);
+        mdAstChip.rectTransform.sizeDelta = new Vector2(w * K, 18f * K);
+        float left = mdAstX + (w - (gw + tw)) / 2f;   // 보석 + 글 묶음을 칩 가운데로
+        mdAstGem.gameObject.SetActive(gem);
+        mdAstGem.rectTransform.anchoredPosition = new Vector2((left + MdGemW / 2f) * K, -(mdAstY + 9f) * K);
+        var trt = mdAstTx.rectTransform;
+        trt.sizeDelta = new Vector2((tw + 6f) * K, trt.sizeDelta.y);
+        trt.anchoredPosition = new Vector2((left + gw + tw / 2f) * K, -(mdAstY + 9f) * K);
+        mdAstTx.alignment = TextAlignmentOptions.Midline;
+        mdAstTx.text = t;
+        if(mdAstBase > 0f) mdAstTx.fontSize = mdAstBase * size / 11f;
+        float ls = Tuning.Get("ui_num_letter_space", 4f);
+        mdAstTx.characterSpacing = ls > 0f && System.Text.RegularExpressions.Regex.IsMatch(t, "[0-9]") ? ls : 0f;   // 숫자 사이 (MeasureN 과 같게)
     }
 }
 

@@ -634,6 +634,7 @@ public partial class RemasterUI : MonoBehaviour
     }
     void Update()
     {
+        UpdatePopupQueue();      // 창 줄 세우기: 공지 창 한 번에 하나 · 증강은 창이 다 닫힌 뒤 (PopupQueueUI.cs, 2026-12-01)
         UpdateNoticeRestyle();   // 게임 전체 안내 창 B안 (NoticeRestyleUI.cs)
         UpdateAdCard();          // 모든 광고 보기 = 광고 카드 A (AdCardUI.cs, 2026-11-28)
         UpdateGlobalStyle();     // 게임 전체 스크롤 흐림 · 회색 닫기 (GlobalStyleUI.cs, 2026-11-28)
@@ -645,6 +646,7 @@ public partial class RemasterUI : MonoBehaviour
             UpdateMainDrawer();     // 메인 화면 C안 끌어올리는 서랍 (MainDrawerUI.cs)
             UpdateBossHp();         // 보스 체력 L = 위쪽 굵은 막대 + 해골 메달 (BossHpUI.cs, 2026-11-30)
             UpdateBuffTree();       // 행성 버프 = 30칸 뿌리 트리 (BuffTreeUI.cs, 2026-11-30) — buff_tree 0 이면 예전 창
+            UpdateAsteroid();       // 소행성대 화면 (AsteroidUI.cs, 2026-11-30)
             UpdateDungeonSheet();   // 던전 B안 = 밑에서 올라오는 판 + 목록 + 입장 창 (DungeonSheetUI.cs)
             UpdateAttendGacha();    // 출석 A · 일일 뽑기 A = 밑에서 올라오는 판 (AttendGachaUI.cs, 2026-11-28)
             UpdateQuestSheet();     // 퀘스트 A = 밑에서 올라오는 판 (QuestSheetUI.cs, 2026-11-28)
@@ -796,6 +798,7 @@ public partial class RemasterUI : MonoBehaviour
     public void Toast(string text, Color color, bool big = false, int kind = -1)
     {
         if(!EnsureBuilt()) return;
+        if(AugmentManager.HoldPopups && AsteroidZone.ScreenOpen && !astToastReplay) { AstHoldToast(text, color, big, kind); return; }   // 소행성대를 보는 동안 전투 알림은 돌아오면 (AsteroidUI.cs)
         // 같은 문구가 이미 떠 있으면 새로 띄우지 않고 그 알림의 시간만 다시 (2026-11-28 사용자: 똑같은 문구가 줄줄이 쌓여요)
         foreach(var kv in toastText) {
             if(kv.Key == null || kv.Value != text) continue;

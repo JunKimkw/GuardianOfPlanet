@@ -40,6 +40,9 @@ public partial class RemasterUI
         return inf != null ? ExpeditionZones.ArtZone(ExpeditionZones.Zone(inf.CurrentStage)) : -1;
     }
 
+    // 그리드가 바뀐 그 자리에서 바로 (GridManager.ActiveGrid 가 불러요) — 옛 배경이 한 프레임도 안 보이게
+    public void PgNow() { if(mgr != null && mgr.Loaded) UpdatePixelGround(); }
+
     void UpdatePixelGround()
     {
         var gm = GridManager.instance;

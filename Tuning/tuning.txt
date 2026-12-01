@@ -828,8 +828,8 @@ job_exp = 0.006
 job_pen = 0.006
 job_cdmg = 0.02
 # 개조 비용 (임시, 2026-11-28) = base × growth^(레벨-1) × mul. growth 0 = 예전 표(마지막 5조). P4 채굴장 생산량에 맞춰 다시 정해요. 칸 바꾸기 = 그 레벨 가격 × swap
-job_cost_base = 5000
-job_cost_growth = 1.2
+job_cost_base = 10000      # [2026-12-01 sim/asteroid_zone_sim.py · 주력 2개 Lv.60 ~40일 · Lv.80 ~85일 · Lv.100 ~186일 · 예전 5000]
+job_cost_growth = 1.107    # [1.105 → 1.107 깰 때 우주석이 생겨서 (sim) · 예전 1.2]
 job_cost_mul = 1
 job_swap_mul = 0.25
 wj_text_scale = 0.75
@@ -994,7 +994,7 @@ upgrade_fx_burst=0.3
 upgrade_fx_reveal=0.35
 
 # Claude 의 스크린샷 요청 (에디터 플레이 중만). 숫자가 바뀌면 previews/shot_req_<번호>.png 를 찍어요 — 사용자는 손대지 않아도 돼요
-shot_request=140
+shot_request=153
 # 장비 강화 결과 창 바탕 진하기 (0 ~ 1)
 upgrade_result_dim=1
 # 우주선 강화 창 잠긴 무기 자물쇠와 글 사이 (단위, 클수록 위로)
@@ -1205,3 +1205,251 @@ bt_record_max = 3
 speed_fast = 2.5
 speed_legacy_hours = 100
 bt_speedtime_max = 0.2
+
+# ---- 소행성대 C안 (2026-11-30, AsteroidZone.cs · AsteroidUI.cs) — 깨면 강화석 · 광석(14종) · 노랑 우주석, 광석을 진열하면 초당 우주석. 숫자는 시뮬레이션 전 임시값이에요
+#  광석 번호: 0 철니켈 운석 · 1 레골리스 · 2 혜성 얼음 (일반) · 3 감람석 · 4 트로일라이트 · 5 테크타이트 (레어) · 6 팔라사이트 · 7 몰다바이트 · 8 백금 (에픽)
+#            9 이리듐 · 10 아르말콜라이트 (유니크) · 11 모이사나이트 · 12 헬륨-3 결정 (전설) · 13 론스달라이트 (고대)
+ast_ore_rate0 = 0.08        # 광석 하나가 진열하면 1초에 주는 우주석 (기본, 얻을 때 배율 x1 ~ x2 를 곱해요)
+ast_ore_rate1 = 0.10
+ast_ore_rate2 = 0.13
+ast_ore_rate3 = 0.35
+ast_ore_rate4 = 0.45
+ast_ore_rate5 = 0.6
+ast_ore_rate6 = 1.2
+ast_ore_rate7 = 1.6
+ast_ore_rate8 = 2.0
+ast_ore_rate9 = 4
+ast_ore_rate10 = 6
+ast_ore_rate11 = 10
+ast_ore_rate12 = 15
+ast_ore_rate13 = 30
+ast_mult_k = 2.2            # 배율 = 1 + 무작위^k (k 가 클수록 낮은 배율이 흔해요 · 광석 운이 k 를 낮춰요)
+ast_sell_hours = 0.5        # 광석을 팔면: 진열했을 때 몇 시간 치 우주석
+ast_inv_cap = 60            # 가방 칸 (가득 차면 더 낮은 광석을 자동으로 팔아요)
+ast_slots_start = 3         # 처음 진열대 칸 (상점 '진열대 칸'으로 6칸까지)
+ast_cap_hours = 10          # 쉬는 동안 쌓이는 한도 (시간 치)
+ast_idle_kills = 80        # 쉬는 동안 느린 채광: 1시간에 깨는 소행성 수 (상점 '쉬는 동안 채광'이 늘려요)  [2026-12-01 밸런스 sim/asteroid_zone_sim.py · 예전 120]
+# 깨면 나오는 것 (일반 소행성)
+ast_stone_drop = 0.09       # 강화석 평균 개수 (상점 '채광량'이 곱해져요, 1을 넘으면 여러 개)  [2026-12-01 밸런스 sim/asteroid_zone_sim.py · 예전 0.25]
+ast_stone_freq = 0.15       # 강화석이 나오는 횟수 최대 (깬 일반 소행성 중 이만큼만, 나머지는 한 번에 더 많이 — 평균 양은 그대로 · 2026-12-01 "너무 자주")
+ast_kill_ore_min = 3        # 일반 소행성을 깨면 우주석 = max(이 값, 진열대 수입 × ast_kill_ore_sec 초) × 큰 돌 1.6 × 소행성 강화 보상 (2026-12-01)
+ast_upicon_box = 1          # 상점 · 채굴선 줄 아이콘 뒤 남색 칸 (0 = 칸 없이) — 2026-12-01
+ast_upicon_glow = 0.35      # 칸 안 묶음 색 빛 진하기
+ast_upicon_size = 36        # 칸이 있을 때 아이콘 크기 (칸 42 · 그림은 이 칸의 83%) — 2026-12-01 "너무 꽉 채워" 44 → 36
+ast_kill_ore_sec = 2
+ast_big_mul = 1.6           # 큰 소행성은 강화석 × 이만큼
+ast_stone_w0 = 80           # 강화석 등급 비율 (일반 · 레어 · 에픽 · 유니크 · 전설 · 고대)
+ast_stone_w1 = 15
+ast_stone_w2 = 4
+ast_stone_w3 = 0.8
+ast_stone_w4 = 0.18
+ast_stone_w5 = 0.02
+ast_ore_drop = 0.03         # 광석이 나올 확률 (광석 운이 조금 올려요)
+ast_ore_g0 = 88             # 일반 소행성 광석 등급 비율 (%)
+ast_ore_g1 = 12
+ast_ore_g2 = 0
+ast_ore_g3 = 0
+ast_ore_g4 = 0
+ast_ore_g5 = 0
+ast_parts_drop = 0.0005      # 노랑 우주석 1개 확률  [2026-12-01 노랑 우주석은 결제 재화 → 적게 · 예전 0.01]
+ast_reveal_grade = 0        # 0 = 자동: 지금 깰 수 있는 가장 높은 등급 이상 광석만 '좋은 광석' 창 (2026-12-01) · 1 ~ 5 = 그 등급으로 고정
+ast_reveal_cap = 3          # 자동 기준의 최고 (3 = 유니크): 전설 · 고대를 깰 수 있어도 유니크 이상은 늘 창이 떠요
+# 희귀 소행성 (이 화면을 볼 때만 · 한 번 눌러 조준)
+ast_rare_g0 = 0             # 희귀 소행성 광석 등급 비율 (%)
+ast_rare_g1 = 24
+ast_rare_g2 = 30
+ast_rare_g3 = 24
+ast_rare_g4 = 16
+ast_rare_g5 = 6
+ast_rare_parts_min = 1      # 노랑 우주석 (최소 ~ 최대)  [2026-12-01 노랑 우주석은 결제 재화 → 적게 · 예전 3]
+ast_rare_parts_max = 2   # 2026-12-01 노랑 우주석은 결제 재화 → 적게 · 예전 6
+ast_rare_parts_chance = 0.08   # 등급 소행성에서 노랑 우주석이 나올 확률 (1 ~ 2개) — 2026-12-01
+ast_special_chance = 0.25   # (2026-12-01 부터 안 써요 — ast_special_g1~5)
+ast_special_need = 1        # 1 = 레어 ~ 고대 장비는 강화할 때마다 같은 등급 성운 광석 1개 필요 (0 = 필요 없음)
+ast_special_from = 2        # 성운 광석이 필요한 장비 등급 (2 = 에픽부터 · 2026-12-01 사용자 "에픽부터 필요하게") — 그 아래 등급 성운 광석은 안 나와요
+ast_rare_first = 15         # 처음 들어왔을 때 첫 희귀 소행성까지 (초, 희귀를 한 번도 안 깼을 때만)
+ast_rare_min = 45           # 희귀 소행성 간격 (초, 상점 '희귀 소행성'이 줄여요)
+ast_rare_max = 120
+ast_rare_speed = 42         # 희귀 소행성 내려오는 속도 (px/초) — 놓치면 그냥 지나가요
+ast_rare_glow = 1            # 희귀(등급) 소행성 빛 진하기 (0 = 끔) — 2026-12-01 "좀 빛나게"
+ast_rare_glow_size = 1.75     # 바깥 빛 크기 (소행성 칸의 배)
+ast_rare_glow_speed = 2.6     # 숨쉬기 빠르기
+ast_rsize_w0 = 50            # 희귀 소행성 크기 비율: 작음 · 보통 · 큼 · 거대 (2026-12-01 "크기에 따라 더 좋은 걸" · 큼 · 거대 줄임 18 · 7 → 8 · 2)
+ast_rsize_w1 = 40
+ast_rsize_w2 = 8
+ast_rsize_w3 = 2
+ast_rsize_s0 = 0.8           # 크기 (그림 · 체력)
+ast_rsize_s1 = 1
+ast_rsize_s2 = 1.25
+ast_rsize_s3 = 1.5
+ast_rsize_hp_pow = 2         # 체력 = 등급 체력 × (크기 ÷ ast_rsize_hp_base)^이 값 — 작은 것 = 예전 체력, 클수록 단단 (sim)
+ast_rsize_hp_base = 0.8
+ast_rsize_luck = 1.2         # 광석 배율 운 + 이 값 × (크기 − 1)
+ast_rsize_spec = 1           # 1 = 성운 광석 확률 × 크기
+ast_rsize_min0 = 1           # 광석 배율 최소 ~ 최대: 작음 · 보통 x1 ~ x2 · 큼 x2 ~ x3 · 거대 x3 ~ x5 (2026-12-01 "큼 x2 이상 무조건 · 거대 x3 이상 무조건")
+ast_rsize_max0 = 2
+ast_rsize_min1 = 1
+ast_rsize_max1 = 2
+ast_rsize_min2 = 2
+ast_rsize_max2 = 3
+ast_rsize_min3 = 3
+ast_rsize_max3 = 5
+ast_mult_span_pow = 1         # 배율 폭이 넓을수록 높은 배율이 드물게 (k × 폭^이 값) — 대부분 x1 ~ x2
+ast_special_g1 = 0.3         # 등급 소행성을 깨면 그 등급 성운 광석이 나올 확률 (레어 ~ 고대) × 상점 '성운 광석 탐지' — 2026-12-01 사용자 "무조건 말고 확률"
+ast_special_g2 = 0.25
+ast_special_g3 = 0.2
+ast_special_g4 = 0.15
+ast_special_g5 = 0.1
+ast_lock_time = 0.9         # (2026-12-01 부터 안 써요 — 등급 소행성은 체력을 총알로 깎아요)
+# 업그레이드 (2026-12-01 사용자: 채굴선 = 총알 수 · 공격력 · 공격 속도 · 채광 효율 / 상점 = 더 많은 능력 · 최대 레벨 훨씬 높게)
+#  번호 = 저장 자리. 가격 = cost × grow^단계 · 효과 = per × 단계 (최대 단계는 코드 UpMax). 시뮬레이션 전 임시값
+ast_up0_cost = 600        # 0 공격 속도 (최대 200)
+ast_up0_grow = 1.12
+ast_up0_per = 0.02
+ast_up1_cost = 600        # 1 채광량 (최대 1000)
+ast_up1_grow = 1.08
+ast_up1_per = 0.01   # 2026-12-01 밸런스 sim/asteroid_zone_sim.py · 예전 0.03
+ast_up2_cost = 1000        # 2 광석 운 (최대 300)
+ast_up2_grow = 1.1
+ast_up2_per = 0.01
+ast_up3_cost = 2000       # 3 등급 소행성 (최대 100)
+ast_up3_grow = 1.11
+ast_up3_per = 0.006
+ast_up4_cost = 10000       # 4 진열대 칸 (최대 17단계 = 20칸)
+ast_up4_grow = 2.2
+ast_up4_per = 1
+ast_up5_cost = 800        # 5 쉬는 동안 채광 (최대 300)
+ast_up5_grow = 1.09
+ast_up5_per = 0.05
+ast_up6_cost = 10000       # 6 총알 수 (최대 9 = 10발)
+ast_up6_grow = 8
+ast_up6_per = 1
+ast_up7_cost = 500        # 7 채굴력 (끝없이)
+ast_up7_grow = 1.12
+ast_up7_per = 0.1
+ast_up8_cost = 800        # 8 채광 효율 (최대 200)
+ast_up8_grow = 1.12
+ast_up8_per = 0.02
+ast_up9_cost = 1000        # 9 진열 효율 (최대 500)
+ast_up9_grow = 1.09
+ast_up9_per = 0.02
+ast_up10_cost = 4000       # 10 보관 시간 (최대 50)
+ast_up10_grow = 1.15
+ast_up10_per = 0.5
+ast_up11_cost = 2000       # 11 가방 칸 (최대 40)
+ast_up11_grow = 1.13
+ast_up11_per = 5
+ast_up12_cost = 1600        # 12 운석 탐지 (최대 200)
+ast_up12_grow = 1.1
+ast_up12_per = 0.01
+ast_up13_cost = 2000       # 13 강화석 등급 (최대 200)
+ast_up13_grow = 1.1
+ast_up13_per = 0.004   # 2026-12-01 밸런스 sim/asteroid_zone_sim.py · 예전 0.02
+ast_up14_cost = 1600        # 14 노랑 우주석 탐지 (최대 200)
+ast_up14_grow = 1.1
+ast_up14_per = 0.02
+ast_up15_cost = 600        # 15 소행성 유인 (최대 200)
+ast_up15_grow = 1.1
+ast_up15_per = 0.02
+ast_up16_cost = 1500       # 16 성운 광석 탐지 (끝없이)
+ast_up16_grow = 1.11
+ast_up16_per = 0.02
+ast_up17_cost = 5000       # 17 소행성 강화 (끝없이, 2026-12-01 사용자 "강화하면 소행성이 더 강해지고 보상은 좋아지게")
+ast_up17_grow = 1.15
+ast_hard_hp = 1.08          # 소행성 강화 단계마다 일반 소행성 체력 × (등급 소행성은 그대로 — sim/asteroid_hard_sim.py)
+ast_hard_rew = 1.04         # 소행성 강화 단계마다 보상 × (일반 소행성 강화석 · 노랑 우주석)
+# 등급 소행성 (레어 ~ 고대, 그림 ast_g1~5 — 2026-12-01 '희귀' 글자 대신 그림으로)
+ast_rg_w1 = 50               # 나올 등급 비율 (레어 · 에픽 · 유니크 · 전설 · 고대) — 광석 운이 높은 등급을 조금 올려요
+ast_rg_w2 = 28
+ast_rg_w3 = 14
+ast_rg_w4 = 6
+ast_rg_w5 = 2
+# 2026-12-01 사용자 "처음엔 힘들고 강해지면서 더 좋은 소행성을": 일반 소행성 광석은 일반 · 레어만 (위 ast_ore_g), 좋은 광석은 등급 소행성에서
+#  등급 소행성은 누르면 모든 총알이 그쪽으로 (조준 시간으로 깨지던 것 없앰) · 화면을 지나가는 약 10초 안에 체력을 다 깎아야 해요 (sim/asteroid_power_sim.py)
+ast_rhp_g1 = 300             # 등급 소행성 체력 (총알 1발 = 10 × 공격력): 레어 · 에픽 · 유니크 · 전설 · 고대
+ast_rhp_g2 = 1200
+ast_rhp_g3 = 4000
+ast_rhp_g4 = 12000
+ast_rhp_g5 = 20000   # 2026-12-01 밸런스 sim/asteroid_zone_sim.py · 예전 30000
+# 운석 (2026-12-01): 소행성을 깨면 가끔 → 가방에서 깨면 우주석 · 광석 · 노랑 우주석 중 하나
+ast_meteor_drop = 0.01       # 일반 소행성 운석 확률 (큰 소행성 × ast_big_mul)
+ast_meteor_grade_mul = 3     # 등급 소행성: 운석 확률 × 이 값 × 등급
+ast_met_w_ore = 65           # 운석에서 나올 것 비율: 우주석 · 광석 · 노랑 우주석
+ast_met_w_rock = 20            # [2026-12-01 사용자 "우주석 확률 올리고 광석 낮춰" 55/30 → 65/20]
+ast_met_w_parts = 4   # 2026-12-01 노랑 우주석은 결제 재화 → 적게 · 예전 15
+ast_met_w_special = 5        # 운석에서 성운 광석 (깰 수 있는 등급 소행성 안에서만 · 낮은 등급일수록 잘 나와요) — 2026-12-01
+ast_met_ore_min = 80         # 우주석: 진열대 수입 ast_met_ore_sec 초 치 (적어도 이만큼) × 0.6 ~ 1.6
+ast_met_ore_sec = 600         # [2026-12-01 사용자 "10분 치로" 예전 300]
+ast_met_g0 = 55              # 운석 광석 등급 비율 (일반 · 레어 · 에픽 · 유니크 · 전설 · 고대)
+ast_met_g1 = 30
+ast_met_g2 = 12
+ast_met_g3 = 3
+ast_met_g4 = 0
+ast_met_g5 = 0
+ast_met_parts_min = 1        # 노랑 우주석 (최소 ~ 최대)  [2026-12-01 노랑 우주석은 결제 재화 → 적게 · 예전 2]
+ast_met_parts_max = 2   # 2026-12-01 노랑 우주석은 결제 재화 → 적게 · 예전 6
+ast_met_sg2 = 70             # 운석 성운 광석 등급 비율 (에픽 · 유니크 · 전설 · 고대, 깰 수 있는 등급까지) — 2026-12-01 예전 1/등급
+ast_met_sg3 = 22
+ast_met_sg4 = 6.5
+ast_met_sg5 = 1.5
+# 화면 (위에서 보는 사냥)
+ast_ship_bottom = 572       # 채굴선 아래 끝 (판 px, 작을수록 위로 · 2026-12-01 587 → 572, 진열대와 안 붙게) — 소행성대에 다시 들어가면 바뀌어요
+ast_ship_speed = 240        # 채굴선 좌우 최고 속도 (px/초) — 노릴 소행성 밑으로 미끄러져 가서 위로 쏴요 (2026-12-01)
+ast_ship_accel = 900
+ast_ship_xmin = 44
+ast_ship_xmax = 316
+ast_ship_tilt = 8           # 움직일 때 기울기 (도)
+ast_spawn = 4               # 일반 소행성이 나오는 간격 (초, ±40%) — 2026-12-01 처음엔 드물게 (예전 1.6), 상점 '소행성 유인'으로 더 자주
+ast_speed_min = 22          # 일반 소행성 내려오는 속도 (px/초)
+ast_speed_max = 40
+ast_hp_mul = 1              # 일반 소행성 체력 배율 (작은 2 · 중간 3 · 큰 5 발)
+ast_fire = 0.9              # 자동 사격 간격 (초) — 2026-12-01 처음엔 느리게 (예전 0.32), 채굴선 '공격 속도'로 빨라져요
+ast_target_top = 0          # 자동 사격이 시작되는 높이 = 화면 위 끝 + 이만큼 (2026-12-01 사용자 "사격 범위 없애고 화면 끝으로" · 예전 위쪽 바 + 60)
+ast_hard_rec_eff = 0.6      # 소행성 강화 '권장 채굴력' 여유 (작을수록 권장값이 높아져요)
+ast_start_count = 4         # 들어가자마자 화면에 있는 소행성 수 (우주선이 바로 쏴요)
+ast_fade_in = 1             # 1 = 들어갈 때 전환 화면 "소행성대" (행성 · 던전과 같은 TransformTab)
+ast_fade_out = 1            # 1 = 나올 때 전환 화면 "지구" (행성에서 돌아올 때와 같아요)
+ast_fade_wait = 1.5         # 전환 화면이 다 덮인 뒤 화면을 바꾸는 때 (초, 던전 · 광산과 같아요)
+ast_fade_after = 1.5        # 나올 때: 화면을 바꾼 뒤 전환 화면이 걷힐 때까지 기다렸다가 쌓인 증강 뽑기 · 룰렛을 띄워요 (초)
+ast_bullet_speed = 380      # 총알 속도 (px/초) — 2026-12-01 처음엔 느리게 (예전 700), 공격 속도와 같이 빨라져요 (ast_bullet_speed_up)
+ast_bullet_speed_up = 0.5   # 공격 속도 +100% 마다 총알 속도 +50%
+ast_bullet_cap = 10         # 화면에 나가는 총알 최대 수 (총알 수는 최대 10발이라 지금은 그대로)
+ast_bullet_turn = 90        # 총알이 목표를 따라 꺾이는 정도 (도/초) — 2026-12-01 "총알이 휘어서 가" 720 → 90 (대신 앞을 내다보고 곧게 쏴요)
+
+# ---- 전투 강화석 줄이기 (2026-11-30 사용자 "원정이나 행성 스테이지 전투에서는 강화석을 엄청 많이 주지 마") — 임시값
+exp_stone_chance = 0.15         # 원정: 4스테이지마다 강화석을 굴릴 확률 (예전 1)
+exp_stone_ticket_chance = 0.15  # 원정: 5스테이지마다 강화석 뽑기권(1~4장)을 줄 확률 (예전 1)
+planet_stone_mul = 0.3          # 행성 맵 강화석 배율 (맵에 강화석이 있으면 적어도 1개)
+
+# ---- 창 줄 세우기 (2026-12-01, PopupQueueUI.cs)
+popup_queue = 1             # 1 = 접속할 때 공지 창은 한 번에 하나 · 증강 뽑기 · 룰렛은 위쪽 창이 다 닫힌 뒤 (0 = 예전처럼 한꺼번에)
+ast_test_meteor_req = 3      # [시험] 숫자를 올리면 소행성대에 운석 ast_test_meteor_n 개 (에디터 · 개발 빌드)
+ast_test_meteor_n = 1000
+ast_met_crack = 0.2           # 운석 깨기: 금 가는 시간 (초, 예전 0.3)
+ast_met_reveal_delay = 0.25   # 운석 깨기: 깨진 뒤 재료가 나올 때까지 (초, 예전 0.6) — 2026-12-01 사용자 "조금만 더 빨리"
+
+# ---- 전환 화면 T2 (2026-12-01 사용자 "T2 좋고", Remaster/TransitionUI.cs) — 게임 전체 공용: 목적지 그림 + 부제 + 이름 + 점 3개
+tr_new = 1                 # 1 = 새 전환 화면 · 0 = 예전 화면 (1 + 2 + 1 = 4초, 위 ast_fade_wait · ast_fade_after 를 다시 써요)
+tr_in = 0.3                # 어두워지기 (초) — 부르는 쪽은 tr_in + 0.05 초 뒤 장면을 바꿔요
+tr_hold = 0.7              # 다 덮인 채로 (초)
+tr_out = 0.45              # 걷히기 (초)  → 합 약 1.45초 (예전 4초)
+tr_sort = 1000             # 그리는 순서 (광고 카드 600 · 증강 500 보다 위)
+
+# ---- 시작 로딩 화면 L1 · D2 (2026-12-01 사용자 "L1 D2로 · 로딩이 너무 오래 걸려", Remaster/LoadingArtUI.cs · StartScreenScript)
+ld_new = 1                 # 1 = 새 로딩 화면 · 0 = 예전 화면 (지도 + 로고)
+ld_sort = 900              # 그리는 순서
+ld_bar_speed = 1.6         # 막대가 따라가는 빠르기 (1초에 몇 배)
+load_tab_wait = 0          # 창 미리 켜기: 0 = 한 프레임씩 (예전 0.2초씩 × 7창 = 1.4초). 창이 이상하면 0.2 로
+load_min_hold = 0.4        # 로딩 화면 최소 시간 (초) — 예전엔 무조건 3초
+load_end_hold = 0.35       # 100% 를 보여 주는 시간 (초)
+load_max_wait = 15         # 로그인 · 저장 불러오기를 기다리는 최대 (초)
+
+# ---- 행성 지도 위쪽 (2026-12-01 사용자 "행성 스테이지에서 저기 위에는 안 짤리게")
+map_top_full = 1           # 1 = 지도(배경 · 행성)를 노치 자리까지 · 0 = 예전처럼 안전선에서 잘라요
+map_res_stone = 0          # 1 = 행성 지도 위 재화 줄에 강화석 칸도 (2026-12-01 사용자 "강화석 없애 줘" → 0)
+
+# ---- 증강 정리 (2026-12-01 사용자 "무기랑 겹치는 증강들은 일단 없애 봐")
+aug_cut_weaponlike = 1     # 1 = 무기처럼 공격하는 일반 증강 12개를 뽑기에서 빼요 (AugmentDefs.CutIds) · 0 = 다시 나와요
+
+# ---- 환생 조건 (2026-12-01 사용자 결정): 최고 × 0.5 와 '이번 출발 스테이지 + 최고 × 이 값' 중 큰 값부터 환생할 수 있어요
+rebirth_after_start = 0.25 # 출발 가속으로 출발하자마자 다시 환생하던 것 막기 (최고 300 · 151 출발 → 226부터)

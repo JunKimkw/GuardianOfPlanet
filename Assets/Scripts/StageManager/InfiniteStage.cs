@@ -355,7 +355,8 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         AncientStoneReward_gameObject.SetActive(false);
         float ran = 0;
         //Stone
-        if((CurrentStage - 1) % 4 == 0) {
+        // 2026-11-30 사용자 "원정이나 행성 스테이지 전투에서는 강화석을 엄청 많이 주지 마" (강화석은 소행성대의 우주석으로) → 4스테이지마다 굴리던 걸 확률로 (exp_stone_chance)
+        if((CurrentStage - 1) % 4 == 0 && UnityEngine.Random.value < Tuning.Get("exp_stone_chance", 0.15f)) {
             ran = UnityEngine.Random.Range(0f, 100f);
             if(ran <= 0.3f) {
                 AncientStoneReward_gameObject.SetActive(true);
@@ -402,11 +403,12 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         }
 
         //Stone
-        if((CurrentStage - 1) % 5 == 0) {
+        // 강화석 뽑기권도 줄여요 (exp_stone_ticket_chance) · 보이는 장수 = 실제 장수 (예전엔 1~4장을 주면서 늘 'x1')
+        if((CurrentStage - 1) % 5 == 0 && UnityEngine.Random.value < Tuning.Get("exp_stone_ticket_chance", 0.15f)) {
             int ranNum = UnityEngine.Random.Range(1, 5);
             GachaManager.Instance.addTicket(GachaData.GachaType.UpgradeStone, ranNum);
             StoneChestReward_gameObject.SetActive(true);
-            StoneChestReward_gameObject.GetComponentInChildren<TextMeshProUGUI>().text = "x1";
+            StoneChestReward_gameObject.GetComponentInChildren<TextMeshProUGUI>().text = "x" + ranNum;
         } else {
             StoneChestReward_gameObject.SetActive(false);
         }

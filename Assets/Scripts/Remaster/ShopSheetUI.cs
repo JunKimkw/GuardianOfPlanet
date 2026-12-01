@@ -33,7 +33,7 @@ public partial class RemasterUI
     static readonly string[] SpResNames = { "Coin", "Gem", "Parts" };
     // 재화 + 를 누르면 그 재화 칸으로 바로 스크롤 (2026-11-30 사용자 "골드 + 누르면 골드가 있는 스크롤 위치 상점에, 다이아는 다이아 있는 곳으로")
     //  SpBuild 가 '골드' · '다이아' · '우주석' 칸(이 처음 나오는 구역 띠)의 y 를 적어 두고, 요청이 있으면 그 자리로 옮겨요 (2초 안에 못 찾으면 그만)
-    static readonly string[] SpJumpLbl = { "골드", "다이아", "우주석" };
+    static readonly string[] SpJumpLbl = { "골드", "다이아", "노랑 우주석" };
     readonly Dictionary<string, float> spJumpY = new Dictionary<string, float>();
     string spJumpTo;
     float spJumpUntil, spLastSecY = -1f;
@@ -247,7 +247,9 @@ public partial class RemasterUI
         return null;
     }
     // 예전 '자동 사냥' 이름 → '가속' (2026-11-30 사용자 "패키지 이름도 바꿔야지": 자동 사냥 시간이 이제 가속 시간이라서)
-    static string SpClean(string s) => (s ?? "").Replace("'", "").Replace("자동 사냥", "가속").Replace("자동사냥", "가속").Trim();
+    // 재화 이름 (2026-11-30 사용자): 회색 보석(광석) = 우주석 · 노란 보석(우주석) = 노랑 우주석 — 씬에 적힌 옛 이름을 화면에서만 바꿔요
+    static string SpClean(string s) => (s ?? "").Replace("'", "").Replace("자동 사냥", "가속").Replace("자동사냥", "가속")
+        .Replace("노랑 우주석", "\u0001").Replace("우주석", "\u0001").Replace("광석", "우주석").Replace("\u0001", "노랑 우주석").Trim();
     static bool SpActive(Transform t) { for(var p = t; p != null; p = p.parent) { if(!p.gameObject.activeSelf) { if(System.Array.IndexOf(SpPages, p.name) >= 0) return true; return false; } if(p.name == "Tabs") return true; } return true; }
 
     void SpBuild()
@@ -528,7 +530,7 @@ public partial class RemasterUI
                 PxTextG(c, tag, x - 3f + tw / 2f, cy - 3f + 9f, 10f, Color.white, 1.4f);
             }
             var b = it.GetComponent<Button>();
-            string lbl = spTab == 2 ? (num.Contains("속도") ? "게임 속도 2배" : SpDiaPrice(it) ? "2배 가속" : "2.5배 가속") : (icon != null && icon.sprite != null && (icon.sprite.name.Contains("Coin") || icon.sprite.name.Contains("Gold")) ? "골드" : icon != null && icon.sprite != null && (icon.sprite.name.Contains("Gem") || icon.sprite.name.Contains("Diamond")) ? "다이아" : "우주석");
+            string lbl = spTab == 2 ? (num.Contains("속도") ? "게임 속도 2배" : SpDiaPrice(it) ? "2배 가속" : "2.5배 가속") : (icon != null && icon.sprite != null && (icon.sprite.name.Contains("Coin") || icon.sprite.name.Contains("Gold")) ? "골드" : icon != null && icon.sprite != null && (icon.sprite.name.Contains("Gem") || icon.sprite.name.Contains("Diamond")) ? "다이아" : "노랑 우주석");
             if(!spJumpY.ContainsKey(lbl)) spJumpY[lbl] = spLastSecY >= 0f ? spLastSecY : cy - 20f;   // 그 재화 칸이 처음 나오는 구역 띠
             string amt = num.Contains("속도") ? "구매함" : "+" + num;
             string pr = SpDiaPrice(it) ? "다이아 " + price : price;

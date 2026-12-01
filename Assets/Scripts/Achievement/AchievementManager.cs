@@ -681,6 +681,8 @@ public class AchievementManager : MonoBehaviour, IDataPersistence
 
     public void openOrePrizeTab(int n)
     {
+        // 2026-12-01 광산 정리: 광산(미확인 광석 레일)이 없으면 우주석으로 바로 줘요 (이 보상 퀘스트는 quest_prune_mine 으로 이미 빠져 있어요)
+        if(Railmanager.Instance == null || OrePrizeTab == null) { GameManager.SetOre(n); return; }
         OrePrizeTab.SetActive(true);
         OrePrizeButton.interactable = false;
 

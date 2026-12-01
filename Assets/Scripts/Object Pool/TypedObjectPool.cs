@@ -33,6 +33,8 @@ public abstract class TypedObjectPool<TSelf, TEnum, TInfo> : Singleton<TSelf>
 
     void FillPool(TInfo info)
     {
+        // 2026-12-01 Hierarchy 정리: 지운 물건(예: 광산 채굴탄 부모 Stones(Mine))을 가리키는 칸은 건너뛰어요 — 한 칸 오류로 뒤 칸들이 안 만들어지면 안 돼요
+        if(info == null || info.prefab == null || info.Parent == null) return;
         for(int i = 0; i < info.amount; i++) {
             GameObject ob = Instantiate(info.prefab, info.Parent.transform);
             ob.SetActive(false);
@@ -58,6 +60,7 @@ public abstract class TypedObjectPool<TSelf, TEnum, TInfo> : Singleton<TSelf>
             ob = pool[pool.Count - 1];
             pool.RemoveAt(pool.Count - 1);
         } else {
+            if(info.prefab == null || info.Parent == null) { Debug.LogWarning($"[{typeof(TSelf).Name}] 풀 칸이 비었어요 (지운 물건): {type}"); return null; }
             ob = Instantiate(info.prefab, info.Parent.transform);
         }
         OnTake(type, ob);

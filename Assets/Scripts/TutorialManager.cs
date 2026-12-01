@@ -22,7 +22,7 @@ public class TutorialManager : MonoBehaviour
         WeaponManager.instance.mainWeapon.UpgradeWeapon();
 
         GameManager.SetOre(30);
-        shop.Upgrade();
+        if(shop != null) shop.Upgrade();   // 2026-12-01 광산 정리: 광산이 없으면 건너뛰어요
 
         InfiniteStage.Instance.SetStageBeforeEntering();
     }
@@ -51,24 +51,27 @@ public class TutorialManager : MonoBehaviour
     Enemy SpawnedEnemy;
     public GameObject RewardTab;
 
+    // 2026-12-01 Hierarchy 정리: 광산이 없으면(Railmanager 없음) 광산 안내(24~39)를 건너뛰고 23 에서 소행성대를 안내해요
+    static bool MineGone => Railmanager.Instance == null;
+
     public string scene1Texts(int index)
     {
         StartCoroutine(ButtonActive());
 
         for(int i = 0; i < tutorialHands.Length; i++) {
-            tutorialHands[i].SetActive(false);
+            if(tutorialHands[i]) tutorialHands[i].SetActive(false);
         }
 
         for(int i = 0; i < tutorialButtons.Length; i++) {
-            tutorialButtons[i].gameObject.SetActive(false);
+            if(tutorialButtons[i]) tutorialButtons[i].gameObject.SetActive(false);
         }
 
         for(int i = 0; i < tutorialUIs.Length; i++) {
-            tutorialUIs[i].gameObject.SetActive(false);
+            if(tutorialUIs[i]) tutorialUIs[i].gameObject.SetActive(false);
         }
 
         for(int i = 0; i < tutorialBubbles.Length; i++) {
-            tutorialBubbles[i].gameObject.SetActive(false);
+            if(tutorialBubbles[i]) tutorialBubbles[i].gameObject.SetActive(false);
         }
 
         switch(index) {
@@ -197,8 +200,9 @@ public class TutorialManager : MonoBehaviour
                 tutorialBubbles[0].gameObject.SetActive(true);
                 return "버프는 우주석으로 강화가 가능합니다. 하지만 우주석은 모험에서 구하는건 불가능해요.";
             case 23:
-                tutorialUIs[9].SetActive(true);
                 tutorialBubbles[0].gameObject.SetActive(true);
+                if(MineGone) return "우주석은 우주 광산에서 얻을 수 있어요! 아래 서랍에서 우주 광산으로 가 보세요.";
+                if(tutorialUIs[9]) tutorialUIs[9].SetActive(true);
                 return "지구에는 광산이 있는데 광산을 통해서 우주석을 제작하거나 획득할 수 있어요!";
             case 24:
                 setTutorialHandPosition(13);
@@ -242,7 +246,7 @@ public class TutorialManager : MonoBehaviour
                 return "드릴을 클릭해보세요.";
             case 33:
                 tutorialBubbles[2].gameObject.SetActive(true);
-                Railmanager.Instance.openRailInfoTab(Railmanager.Instance.currentRails[0]);
+                if(!MineGone && Railmanager.Instance.currentRails.Count > 0) Railmanager.Instance.openRailInfoTab(Railmanager.Instance.currentRails[0]);
                 return "드릴로 채굴한 광석은 온전한 광석으로 저장됩니다.";
             case 34:
                 tutorialBubbles[2].gameObject.SetActive(true);
@@ -286,6 +290,7 @@ public class TutorialManager : MonoBehaviour
 
     public void setTutorialHandPosition(int index)
     {
+        if(tutorialHandsPosition[index] == null || tutorialHands[index] == null) return;   // 가리키던 옛 물건을 지웠으면 손가락은 그대로
         tutorialHands[index].transform.position = new Vector3(tutorialHandsPosition[index].position.x, tutorialHandsPosition[index].position.y, tutorialHandsPosition[index].position.z);
     }
 
@@ -356,6 +361,7 @@ public class TutorialManager : MonoBehaviour
         tutorialScene2_Text.text = tutorialScene1_Text.text;
         tutorialScene3_Text.text = tutorialScene2_Text.text;
         ind++;
+        if(MineGone && ind >= 24 && ind <= 39) ind = 40;   // 광산 안내 건너뛰기
         if(ind == 43) {
             RewardTab.SetActive(true);
             GameManager.SetMoney(5000);

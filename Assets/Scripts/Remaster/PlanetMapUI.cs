@@ -655,6 +655,7 @@ public partial class RemasterUI
 
     // 안전 영역 (2026-11-28 사용자: 아이폰에서 위가 다 잘려요 → 지금부터 모든 화면) — 노치·카메라 자리만큼 위를, 홈 막대만큼 아래를 비워요. 배경은 화면 끝까지
     float planetSafeBot;
+    float planetSafeTop;   // 지도가 노치 자리까지 올라간 만큼 (map_top_full) — 지도 내용을 그만큼 길게 해서 위 끝 자리는 예전과 같아요
     void PlanetSafe()
     {
         if(mapFrame == null || mapTop == null || mapScroll == null) return;
@@ -664,7 +665,11 @@ public partial class RemasterUI
         var vp = (RectTransform)mapScroll.viewport;
         float gap = Tuning.Get("quick_bar_gap", -2f);   // 아래 바와 화면 아래 사이 (2026-11-28 사용자: 조금 더 낮춰도 돼요 16 → 4, 더 밑으로 → -2: 바 그림자만 화면 밖)
         vp.offsetMin = new Vector2(0f, (NavHEff + gap) * K + b);
-        vp.offsetMax = new Vector2(0f, -t);
+        // 2026-12-01 사용자 "행성 스테이지에서 저기 위에는 안 짤리게": 지도(배경 · 행성)는 노치 자리까지 그려요 (위 재화 · 탭은 그대로 안전선 아래). map_top_full 0 이면 예전처럼 안전선에서 잘라요
+        float extra = Tuning.Get("map_top_full", 1f) > 0f ? t : 0f;
+        vp.offsetMax = new Vector2(0f, -(t - extra));
+        if(mapContent != null && Mathf.Abs(extra - planetSafeTop) > 0.5f) mapContent.sizeDelta = new Vector2(mapContent.sizeDelta.x, mapContent.sizeDelta.y - planetSafeTop + extra);
+        planetSafeTop = extra;
         if(mapQuick != null) mapQuick.anchoredPosition = new Vector2(0f, (NavHEff + gap) * K + b);
         if(mapNav != null) mapNav.anchoredPosition = new Vector2(0f, b);
     }
@@ -721,8 +726,9 @@ public partial class RemasterUI
         var res = new List<(string icon, float size, string text)> {
             ("ItemIcon_Money_Coin", 24f, GameManager.instance != null ? GameManager.instance.MoneyStringForInfiniteStage(GameManager.GetMoney()) : "0"),
             ("ItemIcon_Gem_Diamond_Purple", 24f, GameManager.GetDiamond().ToString("N0")),
-            ("Ore", 22f, (stone != null ? stone.StoneAmount : 0).ToString("N0")),
         };
+        // 강화석 칸은 뺐어요 (2026-12-01 사용자 "맨 오른쪽 강화석 없애 줘") — map_res_stone 1 이면 다시 보여요
+        if(Tuning.Get("map_res_stone", 0f) > 0f) res.Add(("stone_core0", 22f, (stone != null ? stone.StoneAmount : 0).ToString("N0")));   // 일반 강화석 (유리 코어 큐브)
         foreach(var r in res) {
             float tw = MeasureG(r.text, 15f);
             float w = 2f + 3f + 24f + 4f + tw + 10f + 2f;   // 테두리·안쪽 여백·아이콘·사이·글자
@@ -948,7 +954,7 @@ public partial class RemasterUI
         shipRt = null; curRing = null;
         int n = DimCount(dim);
         float ch = MapBottomPad + Mathf.Max(0, n - 1) * NodeGap + MapTopPad;   // px
-        mapContent = Rect("Content", mapScroll.viewport, new Vector2(1080, ch * K), Vector2.zero);
+        mapContent = Rect("Content", mapScroll.viewport, new Vector2(1080, ch * K + planetSafeTop), Vector2.zero);   // + 노치 자리 (PlanetSafe)
         mapContent.anchorMin = mapContent.anchorMax = new Vector2(0.5f, 0f);
         mapContent.pivot = new Vector2(0.5f, 0f);
         mapContent.anchoredPosition = Vector2.zero;
@@ -984,7 +990,7 @@ public partial class RemasterUI
         float viewH = mapScroll.viewport.rect.height;
         // (2026-11-25 사용자: 첫 행성이 지금 행성이면 지구 아래 '출발'이 잘려요 → 살짝 내려서) 지금 행성을 화면 아래에서 planet_map_focus(55%) 높이에
         float target = (MapBottomPad + cur * NodeGap) * K - viewH * Mathf.Clamp(Tuning.Get("planet_map_focus", 0.55f), 0.2f, 0.8f);
-        float range = Mathf.Max(1f, ch * K - viewH);
+        float range = Mathf.Max(1f, ch * K + planetSafeTop - viewH);
         mapScroll.verticalNormalizedPosition = Mathf.Clamp01(target / range);
     }
 
@@ -1516,6 +1522,7 @@ public partial class RemasterUI
     readonly Dictionary<UpgradeStone.TypeOfStone, Sprite> stoneSprites = new Dictionary<UpgradeStone.TypeOfStone, Sprite>();
     Sprite StoneSprite(UpgradeStone.TypeOfStone type)
     {
+        StoneIconSwap.Apply();   // 강화석 그림 = 유리 코어 큐브 (시작할 때 못 바꿨으면 여기서, 한 번만)
         if(stoneSprites.TryGetValue(type, out var s)) return s;
         var sm = StageManager.instance;
         int i = (int)type;
@@ -1525,7 +1532,7 @@ public partial class RemasterUI
             // 유니크 강화석만 그림 칸 이름이 'EquipImage' 예요 (2026-11-28 뽑기 결과 화면 비교 shot_req_38: 유니크가 기본 돌 그림으로 나왔어요)
             if(s == null) foreach(var img in imgs) if(img.name == "EquipImage") { s = img.sprite; break; }
         }
-        if(s == null) s = Skin("Ore");
+        if(s == null) s = StoneIconSwap.Core(5 - (int)type);   // 못 찾으면 유리 코어 큐브 (예전 Skin("Ore"))
         stoneSprites[type] = s;
         return s;
     }

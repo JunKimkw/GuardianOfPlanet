@@ -33,8 +33,12 @@ public class GridManager : MonoBehaviour
     {
         if(index > grids.Length-1) index = grids.Length-1;
         for(int i = 0; i < grids.Length; i++) {
-            grids[i].SetActive(i == index);
+            if(grids[i]) grids[i].SetActive(i == index);
         }
+        // 픽셀 바닥을 같은 프레임에 바로 깔아요 (2026-12-01 사용자 "처음 들어가면 옛날 배경이 잠깐 나와": 바닥은 다음 프레임 Update 에서야 바뀌어서
+        //  그 사이 새 그리드의 옛 그림이 보였어요. 첫 프레임이 무거우면 0.5~2초) — PixelGround.cs PgNow
+        var am = AugmentManager.Instance;
+        if(am != null && am.UI != null) am.UI.PgNow();
 
         //Check
         StageManager.instance.checkAllPlanetState();
@@ -44,11 +48,11 @@ public class GridManager : MonoBehaviour
     {
         //Check
         StageManager.instance.checkAllPlanetState();
-        Railmanager.Instance.isInMine = false;
+        if(Railmanager.Instance) Railmanager.Instance.isInMine = false;   // 2026-12-01 광산 정리: 광산이 없어도 돼요
         //Camear
         Camera.main.transform.position = new Vector3(Camera.main.transform.position.x, 0, Camera.main.transform.position.z);
 
-        Bullets.SetActive(true);
+        if(Bullets) Bullets.SetActive(true);
         MineGUI(false);
         AdventureGUI(false);
         DungeonGUI(false);
@@ -56,25 +60,25 @@ public class GridManager : MonoBehaviour
         VillageGUI(true);
 
         //Grid
-        DungeonGrid.SetActive(false);
-        LabGrid.SetActive(false);
-        MineGrid.SetActive(false);
+        if(DungeonGrid) DungeonGrid.SetActive(false);
+        if(LabGrid) LabGrid.SetActive(false);
+        if(MineGrid) MineGrid.SetActive(false);
         ActiveGrid(InfiniteStage.Instance.CurrentStage / 80);
     }
 
     public void ToMine()
     {
-        Railmanager.Instance.isInMine = true;
+        if(Railmanager.Instance) Railmanager.Instance.isInMine = true;
         AdventureGUI(false);
         VillageGUI(false);
         DungeonGUI(false);
         LabGUI(false);
         MineGUI(true);
-        Bullets.SetActive(false);
+        if(Bullets) Bullets.SetActive(false);
 
-        DungeonGrid.SetActive(false);
-        LabGrid.SetActive(false);
-        MineGrid.SetActive(true);
+        if(DungeonGrid) DungeonGrid.SetActive(false);
+        if(LabGrid) LabGrid.SetActive(false);
+        if(MineGrid) MineGrid.SetActive(true);
         ActiveGrid(-1);
         Time.timeScale = GameManager.SpeedBase;   // 바탕 속도 (표시 x1)
     }
@@ -97,9 +101,9 @@ public class GridManager : MonoBehaviour
         LabGUI(false);
         DungeonGUI(true);
 
-        DungeonGrid.SetActive(true);
-        LabGrid.SetActive(false);
-        MineGrid.SetActive(false);
+        if(DungeonGrid) DungeonGrid.SetActive(true);
+        if(LabGrid) LabGrid.SetActive(false);
+        if(MineGrid) MineGrid.SetActive(false);
         ActiveGrid(-1);
     }
 
@@ -111,43 +115,22 @@ public class GridManager : MonoBehaviour
         MineGUI(false);
         LabGUI(true);
 
-        DungeonGrid.SetActive(false);
-        LabGrid.SetActive(true);
-        MineGrid.SetActive(false);
+        if(DungeonGrid) DungeonGrid.SetActive(false);
+        if(LabGrid) LabGrid.SetActive(true);
+        if(MineGrid) MineGrid.SetActive(false);
         ActiveGrid(-1);
         Time.timeScale = GameManager.SpeedBase;   // 바탕 속도 (표시 x1)
     }
 
-    public void MineGUI(bool a)
+    // 2026-12-01 Hierarchy 정리 (연구소 · 광산 물건을 지워요): 지운 칸(null · Missing)은 건너뛰어요
+    static void SetAll(GameObject[] arr, bool a)
     {
-        for(int i = 0; i < MineGUIs.Length; i++) {
-            MineGUIs[i].SetActive(a);
-        }
+        if(arr == null) return;
+        for(int i = 0; i < arr.Length; i++) if(arr[i]) arr[i].SetActive(a);
     }
-    public void VillageGUI(bool a)
-    {
-        for(int i = 0; i < VillageGUIs.Length; i++) {
-            VillageGUIs[i].SetActive(a);
-        }
-    }
-    public void AdventureGUI(bool a)
-    {
-        for(int i = 0; i < AdventureGUIs.Length; i++) {
-            AdventureGUIs[i].SetActive(a);
-        }
-    }
-
-    public void DungeonGUI(bool a)
-    {
-        for(int i = 0; i < DungeonGUIs.Length; i++) {
-            DungeonGUIs[i].SetActive(a);
-        }
-    }
-
-    public void LabGUI(bool a)
-    {
-        for(int i = 0; i < LabGUIs.Length; i++) {
-            LabGUIs[i].SetActive(a);
-        }
-    }
+    public void MineGUI(bool a) => SetAll(MineGUIs, a);
+    public void VillageGUI(bool a) => SetAll(VillageGUIs, a);
+    public void AdventureGUI(bool a) => SetAll(AdventureGUIs, a);
+    public void DungeonGUI(bool a) => SetAll(DungeonGUIs, a);
+    public void LabGUI(bool a) => SetAll(LabGUIs, a);
 }

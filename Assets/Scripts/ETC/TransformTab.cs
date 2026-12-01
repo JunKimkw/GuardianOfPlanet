@@ -44,7 +44,7 @@ public class TransformTab : MonoBehaviour
                 TipText.text = "*Tip 1인 개발 게임이다";
                 break;
             case 5:
-                TipText.text = "*Tip 광산을 통해 부족한 능력치를 향상 시킬 수 있다";
+                TipText.text = "*Tip 우주 광산에서 강화석과 광석을 모을 수 있다";   // 2026-11-30 광산 → 소행성대
                 break;
             case 6:
                 TipText.text = "*Tip 자동사냥은 보스보다 가까운 적부터 공격한다";
@@ -98,8 +98,22 @@ public class TransformTab : MonoBehaviour
     }
 
 
+    // 새 전환 화면 T2 (2026-12-01 사용자 "T2 좋고", Remaster/TransitionUI.cs) — tr_new 0 이면 예전 화면 (4초)
+    //  부르는 쪽은 CoverMs / CoverSec 만큼 기다렸다가 장면을 바꿔요 (새 화면이면 약 0.35초, 예전이면 원래 값)
+    static bool usedNew;
+    public static int CoverMs(int oldMs) => usedNew ? Mathf.RoundToInt(RemasterUI.TrCover * 1000f) : oldMs;
+    public static float CoverSec(float oldSec) => usedNew ? RemasterUI.TrCover : oldSec;
+    public static float AfterSec(float oldSec) => usedNew ? RemasterUI.TrAfter : oldSec;
+
     public void startFading(string text)
     {
+        var am = AugmentManager.Instance;
+        usedNew = Tuning.Get("tr_new", 1f) > 0f && am != null && am.UI != null && am.UI.ShowTransition(text);
+        if(usedNew) {
+            if(fadeTween != null) fadeTween.Kill(false);
+            canvasGroup.alpha = 0f; canvasGroup.interactable = false; canvasGroup.blocksRaycasts = false;   // 예전 판은 숨겨 둬요
+            return;
+        }
         instance.text1.text = text;
         instance.RandomTips();
         StartCoroutine(FadeInandOut());

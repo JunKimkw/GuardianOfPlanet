@@ -99,7 +99,7 @@ public class PlanetBuff : MonoBehaviour
             case BuffType.DamageIncrease: return "오프라인 보상 " + v + "% 증가";
             case BuffType.AttackSpeedIncrease: return "오프라인 최대 시간 +" + value.ToString("0.#") + "시간";
             case BuffType.CritDamageIncrease: return "환생 별의 먼지 " + v + "% 증가";
-            case BuffType.StunIncrease: return "광석 획득 " + v + "% 증가";
+            case BuffType.StunIncrease: return "우주석 획득 " + v + "% 증가";
             case BuffType.CritChanceIncrease: return "강화석 획득 " + v + "% 증가";
             case BuffType.BulletSpeedIncrease: return "탐험 시간 " + v + "% 단축";
         }

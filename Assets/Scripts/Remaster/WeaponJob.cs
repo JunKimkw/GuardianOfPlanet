@@ -80,14 +80,15 @@ public static class WeaponJob
         return (long)(PriceAt(l) * (double)Tuning.Get("job_cost_mul", 1f));
     }
     public static long SwapCost(TraitsData.WeaponType w) => (long)(PriceAt(Level(w)) * (double)Tuning.Get("job_swap_mul", 0.25f));
-    // 임시 가격 (2026-11-28 사용자: "임시로 x3 넣어 줘") = job_cost_base × job_cost_growth^(지금 레벨 − 1) → Lv.1→2 5천, 마지막 Lv.19→20 약 1.9조
+    // 2026-12-01 사용자 "그 추천대로": 10000 × 1.105^(레벨−1) — 소행성대 우주석과 같이 sim/asteroid_zone_sim.py (하루 30분 · 주력 2개: Lv.60 약 40일 · Lv.80 약 85일 · Lv.100 약 186일)
+    // (예전) 임시 가격 (2026-11-28 사용자: "임시로 x3 넣어 줘") = job_cost_base × job_cost_growth^(지금 레벨 − 1) → Lv.1→2 5천, 마지막 Lv.19→20 약 1.9조
     //  예전 표(Price, 레벨마다 약 ×4.6, 마지막 5조)는 광산으로 끝까지 못 올려요. 진짜 값은 P4 행성 기지 채굴장 생산량에 맞춰 다시 정해요
     //  job_cost_growth 를 0 으로 하면 예전 표로 돌아가요
     static double PriceAt(int l)
     {
-        float g = Tuning.Get("job_cost_growth", 1.2f);
+        float g = Tuning.Get("job_cost_growth", 1.107f);
         if(g <= 0f) return Price[Mathf.Clamp(l, 0, Price.Length - 1)];
-        double v = Tuning.Get("job_cost_base", 5000f) * System.Math.Pow(g, Mathf.Max(0, l - 1));
+        double v = Tuning.Get("job_cost_base", 10000f) * System.Math.Pow(g, Mathf.Max(0, l - 1));
         return System.Math.Min(v, 9e17);
     }
 
@@ -301,7 +302,7 @@ public static class WeaponJob
         picks = NewPicks();
         if(d.jobLevels != null) for(int i = 0; i < WeaponCount && i < d.jobLevels.Count; i++) levels[i] = Mathf.Clamp(d.jobLevels[i], 0, MaxLevel);
         if(d.jobPicks != null) for(int i = 0; i < picks.Length && i < d.jobPicks.Count; i++) picks[i] = Mathf.Clamp(d.jobPicks[i], -1, 1);
-        if(d.jobLevels == null) RefundOldTraits();
+        if(d.jobLevels == null) RefundOldTraits(d);
     }
     public static void Save(GameData d)
     {
@@ -310,17 +311,22 @@ public static class WeaponJob
     }
 
     // 예전 특성에 쓴 광석을 돌려주고 특성은 0으로 (한 번만: jobLevels 가 저장되면 다시 안 해요)
-    static void RefundOldTraits()
+    //  2026-12-01 Hierarchy 정리: 특성 화면(TraitsData)이 없어도 되게 저장 레벨(d.TraitLevel) + 가격표(TraitsData.totalPrice 와 같은 값)로 계산해요
+    static readonly long[] TraitPrice = { 1000, 5000, 10000, 50000, 100000, 500000, 1000000, 5000000, 10000000, 50000000, 100000000, 500000000, 1000000000, 5000000000, 10000000000, 50000000000, 100000000000, 500000000000, 1000000000000, 5000000000000 };
+    static void RefundOldTraits(GameData d)
     {
-        var tm = TraitsManager.instance;
-        if(tm == null || tm.TraitsData == null) return;
         long refund = 0;
-        foreach(var t in tm.TraitsData) {
-            if(t == null) continue;
-            for(int k = 0; k < t.Trait_Level && k < t.totalPrice.Length; k++) refund += t.totalPrice[k];
-            t.Trait_Level = 0;
-            t.SetTraitData();
+        if(d != null && d.TraitLevel != null) {
+            var keys = new List<string>(d.TraitLevel.Keys);
+            foreach(var k in keys) {
+                int lv = d.TraitLevel[k];
+                for(int i = 0; i < lv && i < TraitPrice.Length; i++) refund += TraitPrice[i];
+                d.TraitLevel[k] = 0;
+            }
         }
+        var tm = TraitsManager.instance;   // 화면이 아직 있으면 같이 0으로
+        if(tm != null && tm.TraitsData != null)
+            foreach(var t in tm.TraitsData) { if(t == null) continue; t.Trait_Level = 0; t.SetTraitData(); }
         if(refund > 0) {
             GameManager.SetOre(refund);
             Debug.Log($"[개조] 예전 특성 광석 {refund:N0} 돌려줌");

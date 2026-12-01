@@ -44,6 +44,13 @@ public partial class RemasterUI
         }
         cfRoot.SetAsLastSibling();
         cfRoot.gameObject.SetActive(true);
+        // 전설 · 고대 장비: 성운 광석 줄 (2026-11-30, 소행성대) → 창을 26 늘리고 버튼을 내려요
+        var mgrG = euPage != null ? euPage.GetComponent<EquipUpgradeManager>() : null;
+        bool needSp = mgrG != null && AsteroidZone.NeedsSpecial(mgrG.UpgradingGrade);
+        int spG = mgrG != null ? (int)mgrG.UpgradingGrade : 0;
+        int haveSp = AsteroidZone.Instance != null ? AsteroidZone.Instance.Special(spG) : 0;
+        float ex = needSp ? 26f : 0f;
+        cfWin.sizeDelta = new Vector2(300f * K, (330f + ex) * K);
         GenSafe(euPanel.rect.height, out float st, out _);
         cfWin.anchoredPosition = new Vector2(0f, -(st + 200f * K));
         foreach(Transform ch in cfWin) Destroy(ch.gameObject);
@@ -57,7 +64,7 @@ public partial class RemasterUI
         if(pc != null) { var m = CfPctRe.Match(pc.text); if(m.Success) { float.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out ok); float.TryParse(m.Groups[2].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out no); } }
         bool risky = n > 10;
 
-        var bg = Plate(w, "cf_win", 0f, 0f, 300f, 330f, 8f); bg.raycastTarget = true;   // 창을 눌러도 안 닫혀요
+        var bg = Plate(w, "cf_win", 0f, 0f, 300f, 330f + ex, 8f); bg.raycastTarget = true;   // 창을 눌러도 안 닫혀요
         PxTextG(w, "강화할까요?", 150f, 26f, 20f, Color.white, 2f);
         // 아이콘: 강화 창의 장비 칸을 복사 (64)
         var src = euPanel.Find("Middle/Equip Image/Equip Frame") as RectTransform;
@@ -120,12 +127,23 @@ public partial class RemasterUI
             PxTextG(w, "×" + su.SelectedAmount, x + cs - 2f, y + cs - 6f, 10f, Color.white, 1.6f, TextAlignmentOptions.Right);
             x -= gap;
         }
+        // 성운 광석 줄 (전설 · 고대만)
+        if(needSp) {
+            bool okSp = haveSp > 0;
+            string spn = AsteroidZone.SpecialName(spG);
+            string sp = okSp ? $"{spn} 1개 사용 · 보유 {haveSp}" : $"{spn}이 없어요 · 우주 광산에서 얻어요";   // 2026-12-01 사용자 "우주 광산으로 가자" (예전 소행성대)
+            float tw2 = MeasureG(sp, 11f), x2 = 150f - (16f + 4f + tw2) / 2f;
+            var spi = AstImg(w, "ast_special" + spG, x2 + 8f, 270f, 16f, 16f); spi.preserveAspect = true;
+            PxTextG(w, sp, x2 + 20f, 270f, 11f, okSp ? Hex("#7dff9a") : Hex("#ff8a8a"), 1.2f, TextAlignmentOptions.Left);
+        }
         // [취소] [강화]
-        Plate(w, "eur_btn_gray", 18f, 272f, 127f, 42f, 4f);
-        PxTextG(w, "취소", 81.5f, 293f, 15f, Color.white, 2f);
-        MdHit(w, 18f, 272f, 127f, 42f, CfClose);
-        Plate(w, "eur_btn_gold", 155f, 272f, 127f, 42f, 4f);
-        PxTextG(w, "강화", 218.5f, 293f, 17f, Color.white, 2f);
-        MdHit(w, 155f, 272f, 127f, 42f, () => { CfClose(); if(mgrU != null) mgrU.UpgradeEquip(); });
+        float by = 272f + ex;
+        bool canUp = !needSp || haveSp > 0;
+        Plate(w, "eur_btn_gray", 18f, by, 127f, 42f, 4f);
+        PxTextG(w, "취소", 81.5f, by + 21f, 15f, Color.white, 2f);
+        MdHit(w, 18f, by, 127f, 42f, CfClose);
+        Plate(w, canUp ? "eur_btn_gold" : "eur_btn_gray", 155f, by, 127f, 42f, 4f);
+        PxTextG(w, "강화", 218.5f, by + 21f, 17f, Color.white, 2f);
+        MdHit(w, 155f, by, 127f, 42f, () => { CfClose(); if(mgrU != null) mgrU.UpgradeEquip(); });   // 성운 광석이 없으면 UpgradeEquip 이 안내 창을 띄워요
     }
 }

@@ -331,4 +331,62 @@ public partial class RemasterUI
             MdHit(s, px, y, 168f, 44f, AdPress);
         }
     }
+
+    // ---- 재료가 모자랄 때 카드 (2026-12-01 사용자 "광고 같은 데서 재료 부족하면 쓰는 UI 그거 써 줘") — 광고 카드 A 와 같은 판 · 칸 · 배지 · 칩 · 버튼 자리
+    //  제목 18 · ✕ · 가운데 칸 76 (그림 50) + 금색 배지 (가진 / 필요) · 설명 12 · 칩 (작은 그림 13 + 얻는 곳 10.5) · [확인] 금색 258
+    RectTransform lackLayer;
+    public void ShowLackCard(string title, Sprite icon, string badge, string desc, Sprite chipIcon, string chip)
+    {
+        MapFont();
+        if(lackLayer != null) Destroy(lackLayer.gameObject);
+        lackLayer = Stretch("LackCard", modalRoot);
+        var cv = lackLayer.gameObject.AddComponent<Canvas>(); cv.overrideSorting = true; cv.sortingOrder = Mathf.RoundToInt(Tuning.Get("ad_card_sort", 600f));
+        lackLayer.gameObject.AddComponent<GraphicRaycaster>();
+        Stretch("Dim", lackLayer).gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.55f);
+        var fit = lackLayer.gameObject.AddComponent<RemasterWidthFit>();
+        var frame = Rect("Frame", lackLayer, new Vector2(1080, 2340), Vector2.zero);
+        fit.target = frame; fit.Apply();
+        var s = PxBox("Card", frame, 0f, 0f, 360f, 780f);
+        s.anchorMin = s.anchorMax = new Vector2(0.5f, 0.5f); s.pivot = new Vector2(0.5f, 0.5f); s.anchoredPosition = Vector2.zero;
+        System.Action close = () => { if(lackLayer != null) Destroy(lackLayer.gameObject); lackLayer = null; };
+        var hit = PxBox("Block", s, 0, 0, 360, 780);
+        hit.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0.001f);
+        MdHit(s, 0f, 0f, 360f, 780f, () => close());   // 바깥을 눌러도 닫혀요 (알림 창이라)
+        Plate(s, "adc_panel", 30f, 259f, 300f, 262f, 6f);
+        MdHit(s, 30f, 259f, 300f, 262f, () => { });     // 카드 안은 막기만
+        PxTextG(s, title, 180f, AdY + 25.5f, 18f, Color.white, 2f);
+        Plate(s, "ex_close", AdX + 254f, AdY + 10f, 30f, 30f, 4f);
+        MdHit(s, AdX + 250f, AdY + 6f, 38f, 38f, () => close());
+        float bx = AdX + 109f, by = AdY + 50f;
+        Plate(s, "adc_box", bx, by, 76f, 76f, 4f);
+        var im = PxAt("Icon", s, bx + 38f, by + 38f, 50f, 50f).gameObject.AddComponent<Image>();
+        im.sprite = icon; im.preserveAspect = true; im.raycastTarget = false; if(icon == null) im.color = Color.clear;
+        if(!string.IsNullOrEmpty(badge)) {
+            float bw = MeasureN(badge, 12f) + 18f;
+            Plate(s, "adc_badge", bx + 2.5f + 50f, by + 2.5f + 58f, bw, 21f, 0f);
+            PxTextG(s, badge, bx + 2.5f + 50f + bw / 2f, by + 2.5f + 58f + 10.5f, 12f, Hex("#3a2400"));
+        }
+        PxTextG(s, desc, 180f, AdY + 149.5f, 12f, Color.white, 1.2f);
+        if(!string.IsNullOrEmpty(chip)) {
+            float tw = MeasureN(chip, 10.5f), cw = 9f + (chipIcon != null ? 13f + 4f : 0f) + tw + 9f, cx0 = 180f - cw / 2f, cy = AdY + 164f + 8.5f;
+            Plate(s, "adc_chip", cx0, AdY + 164f, cw, 17f, 0f);
+            if(chipIcon != null) { var ci = PxAt("ChipIcon", s, cx0 + 9f + 6.5f, cy, 13f, 13f).gameObject.AddComponent<Image>(); ci.sprite = chipIcon; ci.preserveAspect = true; ci.raycastTarget = false; }
+            PxTextG(s, chip, cx0 + 9f + (chipIcon != null ? 17f : 0f), cy, 10.5f, Hex("#cfd8ff"), 0f, TextAlignmentOptions.Left);
+        }
+        float y = AdY + 198f;
+        Plate(s, "ad_btn_gold", AdX + 18f, y, 258f, 44f, 4f);
+        PxTextG(s, "확인", 180f, y + 22f, 15f, Color.white, 2f);
+        MdHit(s, AdX + 18f, y, 258f, 44f, () => close());
+        NumLetterSpace(lackLayer);   // 숫자 글자 사이 (배지 "0 / 1")
+    }
+
+    // 성운 광석이 모자랄 때 (장비 강화 EquipUpgradeManager 에서)
+    public void ShowNebulaLack(int g)
+    {
+        var z = AsteroidZone.Instance;
+        string gn = AsteroidZone.GradeName[Mathf.Clamp(g, 0, 5)];
+        ShowLackCard(AsteroidZone.SpecialName(g) + "이 모자라요", Resources.Load<Sprite>("Asteroid/ast_special" + g),
+            (z != null ? z.Special(g) : 0) + " / 1", gn + " 장비는 강화할 때마다 1개씩 써요",
+            Resources.Load<Sprite>("Asteroid/ast_g" + g), "우주 광산 " + gn + " 소행성에서 얻어요");   // 2026-12-01 사용자 "우주 광산으로 가자" (예전 소행성대)
+    }
 }

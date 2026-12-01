@@ -241,4 +241,7 @@ public static class DungeonNames
             : string.Join(" ", toks);
         return Map.TryGetValue(n, out var v) ? v : n;
     }
+    // 보이는 이름 → 던전 번호 (0~4, 차원문 색 DsCol 순서와 같아요). 없으면 -1 (전환 화면 T2 그림 고르기, 2026-12-01)
+    static readonly string[] ShownOrder = { "별먼지 평원", "유령 성운", "초록 위성", "태양 화산", "블랙홀 미궁" };
+    public static int ShownIndex(string shown) => System.Array.IndexOf(ShownOrder, shown);
 }

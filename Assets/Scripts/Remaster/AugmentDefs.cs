@@ -735,6 +735,15 @@ public static class AugmentDefs
     public const int ComboThunderHammer = 0, ComboReaper = 1, ComboDeepSleep = 2, ComboRainbow = 3, ComboFear = 4,
                      ComboDiscord = 5, ComboVictory = 6, ComboBlizzard = 7, ComboFate = 8;
 
+    // ---- 무기처럼 공격하는 일반 증강은 뽑기에서 빼요 (2026-12-01 사용자 "증강 중에 무기랑 겹치는 증강들은 일단 없애 봐" → '무기처럼 공격하는 일반 증강')
+    //  블랙홀(중력 우물 · 중력 붕괴) = 블랙홀 무기 · 독(감염탄 · 독구름 확장) = 독 비행기 · 추가 발사(다중 사격 · 쌍둥이탄) = 쌍발총
+    //  반사(반사 파편) = 튕김총 · 굴절 = 레이저 · 폭발(점화탄 · 연쇄 폭발) = 폭격기 · 낙뢰(뇌운 · 축전) = 운석
+    //  지우지 않아요: 이미 가진 판은 효과 그대로 (저장 그대로) · 계열 창에선 가진 것만 보여요 · aug_cut_weaponlike 0 이면 다시 나와요
+    static readonly HashSet<string> CutIds = new HashSet<string> {
+        "horizon", "collapse", "infect", "cloud", "multishot", "twin", "ricochet", "refract", "ignite", "chain", "storm", "capacitor",
+    };
+    public static bool Cut(string id) => id != null && CutIds.Contains(id) && Tuning.Get("aug_cut_weaponlike", 1f) > 0f;
+
     static Dictionary<string, AugmentDef> byId;
     public static AugmentDef Get(string id)
     {

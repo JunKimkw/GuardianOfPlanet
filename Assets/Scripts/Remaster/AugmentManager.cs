@@ -45,6 +45,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     long migrationGift;
     bool pendingRebirthStart;
     int rebirthStartStage;
+    int expStartStage = 1;   // 이번 원정을 출발한 스테이지 (환생 조건에 써요, 2026-12-01)
     bool debugAllBlessings;
 
     // ---- 원정 상태 (저장)
@@ -101,8 +102,10 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             return;
         }
         Instance = this;
+        HoldPopups = false;   // 에디터에서 플레이를 다시 시작해도 남지 않게 (소행성대)
         ui = gameObject.AddComponent<RemasterUI>();
         gameObject.AddComponent<OfflineProgress>();
+        gameObject.AddComponent<AsteroidZone>();   // 소행성대 (강화석 부가 요소, 2026-11-30)
         DataPersistenceManager.Register(this);
     }
     #endregion
@@ -318,10 +321,12 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             EnsureLoadout();
             if(EffectsActive && pauseCount == 0) ApplyJobStart();   // 전직 '시작 증강' (무기가 판에 들어오면)
             if(EffectsActive && pauseCount == 0 && !pullShowing && planetSnap != null) TryPlanetLevelUp();   // 행성 한 판 (PlanetRun.cs)
-            else if(EffectsActive && pauseCount == 0 && !pullShowing) {
+            else if(EffectsActive && pauseCount == 0 && !pullShowing && !HoldPopups && !ui.WindowOpen) {   // 소행성대에 있거나 위쪽 창(공지 · 출석 등)이 열려 있으면 기다려요 — 한 번에 한 창씩 (PopupQueueUI.cs)
                 ResumeEmptyFusionSlot();   // 흡수된 B 칸이 비어 있으면 다시 고르게
                 TryWeaponSlotPick();       // 무기 칸이 열렸으면 고르게 (증강 뽑기보다 먼저 나오면 새 무기 증강도 그 뽑기에 나와요)
-                TryShowRoulette();         // 기본총 룰렛
+                // 쌓아 둔 증강 뽑기 (소행성대에서 돌아왔을 때 · 저장에서 불러왔을 때) — 하나 고르면 AcceptShown 이 다음 것을 이어서 띄워요
+                if(pendingPulls > 0 && !weaponPickShowing && pauseCount == 0 && !ui.Busy) ShowNextPull();
+                if(!pullShowing && !weaponPickShowing && pauseCount == 0) TryShowRoulette();   // 기본총 룰렛
             }
         }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -391,8 +396,12 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     public void QueuePull(int n)
     {
         pendingPulls += n;
-        if(!pullShowing) ShowNextPull();
+        if(!pullShowing && !HoldPopups && !ui.WindowOpen) ShowNextPull();   // 소행성대에 있거나 다른 창이 열려 있으면 쌓아만 둬요 (LateUpdate 가 이어서 띄워요)
     }
+
+    // 원정 위를 덮는 화면(소행성대)에 있는 동안: 증강 뽑기 · 기본총 룰렛 · 무기 칸 고르기를 띄우지 않고 쌓아 둬요. 원정은 계속 돌아요.
+    //  전투로 돌아오면(false) LateUpdate 가 쌓인 것을 하나씩 이어서 띄워요 (2026-11-30 사용자 "원정을 멈추지는 말고, 다시 전투로 돌아가면 밀렸던 증강 뽑기 · 룰렛을 한번에")
+    public static bool HoldPopups;
 
     void ShowNextPull()
     {
@@ -507,7 +516,8 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             if((d.tag == AugTag.Treasure) != treasure) continue;
             if(grade.HasValue && d.grade != grade.Value) continue;
             if(Level(d.id) >= d.maxLevel) continue;
-            if(rollExcludes.Contains(d.id)) continue;   // 같은 뽑기의 다른 카드 · 리롤 전에 본 카드는 빼요 (2026-11-25 사용자)
+            if(rollExcludes.Contains(d.id)) continue;
+            if(AugmentDefs.Cut(d.id)) continue;   // 무기처럼 공격하는 일반 증강은 빼요 (AugmentDefs.CutIds, 2026-12-01)   // 같은 뽑기의 다른 카드 · 리롤 전에 본 카드는 빼요 (2026-11-25 사용자)
             if(planetSnap == null ? d.planetOnly : !PlanetCardFits(d)) continue;   // 행성: 무기 증강 또는 능력치 카드만 (PlanetRun.cs)
             if(!AugPrereqMet(d)) continue;   // 키울 효과가 아직 없으면 안 나와요 (예: 번개가 없는데 '과부하')
             if(d.requiredWeapon != SideWeapon.None && !d.fusionCard && !IsEquipped(d.requiredWeapon)) continue;   // 합체 카드는 B 로도 나와요 (FusionCardAvailable)
@@ -755,7 +765,11 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     static float TreeDustPer => Tuning.Get("tree_dust_per", 0.1f);
     // 강화석 얻을 때 배율 (UpgradeStoneManager.addStone)
     public static float TreeStoneMul => Instance != null && Instance.loaded ? 1f + TreeStonePer * Instance.T(7) : 1f;
-    public int RebirthThreshold => rebirthCount == 0 ? RemasterBalance.FirstRebirthStage : Mathf.Max(40, Mathf.FloorToInt(bestStage * 0.5f));   // 가벼운 환생은 없앴어요 (2026-11-28)
+    // 환생 조건 = 최고 × 0.5 와 '출발 스테이지 + 최고 × 0.25' 중 큰 값 (2026-12-01 사용자 결정).
+    // 예전엔 출발 가속 5레벨이면 출발(최고 300 → 151)이 조건(150) 이상이라 출발하자마자 다시 환생 → 별의 먼지가 끝없이 나왔어요
+    static float RebirthAfterStart => Tuning.Get("rebirth_after_start", 0.25f);
+    public int RebirthThreshold => rebirthCount == 0 ? RemasterBalance.FirstRebirthStage
+        : Mathf.Max(40, Mathf.FloorToInt(bestStage * 0.5f), expStartStage + Mathf.FloorToInt(bestStage * RebirthAfterStart));   // 가벼운 환생은 없앴어요 (2026-11-28)
     public bool CanRebirth => loaded && CurrentStage >= RebirthThreshold;
 
     public static long StardustFor(int stage)
@@ -860,6 +874,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         ResetRoulette();
         ResetEffectState();
         jobGranted.Clear();   // 전직 시작 증강 (새 원정)
+        expStartStage = 1;
         OnAugmentsChanged();
     }
 
@@ -883,6 +898,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             start = Mathf.Max(1, start);
         }
         rebirthStartStage = start;
+        expStartStage = start;
         pendingRebirthStart = true;
         pendingSetup = true;
         if(InfiniteStage.Instance != null) InfiniteStage.Instance.JumpToStage(1);
@@ -976,7 +992,6 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
                 if(InfiniteStage.Instance != null) InfiniteStage.Instance.CurrentStage = 1;
             }
             data.expeditionVersion = 1;
-        data.clearedGates = new List<int>(clearedGates);
         } else {
             LoadExpeditionFields(data);
             freeRerollDate = data.freeRerollDate ?? "";
@@ -1016,6 +1031,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         data.bestExpeditionStage = bestStage;
         data.rebirthCount = rebirthCount;
         data.rankRewardClaimed = new List<int>(RankRewardClaimed);
+        data.clearedGates = new List<int>(clearedGates);   // 처음 이긴 신의 관문 (2026-12-01 고침: 예전엔 저장하는 줄이 LoadData 에 잘못 들어가 있어서 앱을 다시 켜면 사라졌어요)
         SavePlanetRuns(data);   // 행성마다 모은 증강 (PlanetRun.cs)
     }
 
@@ -1042,6 +1058,9 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         data.expLoadoutRight = (int)loadoutRight;
         data.expPendingSetup = pendingSetup || migrationGift > 0;
         data.expPendingStartStage = pendingRebirthStart ? rebirthStartStage : 0;
+        data.expStartStage = expStartStage;
+        data.expPendingPulls = pendingPulls;          // 소행성대에서 쌓아 둔 것 (앱을 꺼도 남게)
+        data.expPendingRoulettes = pendingRoulettes;
     }
 
     static void CopyExpeditionFields(GameData from, GameData to)
@@ -1066,6 +1085,9 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         to.expLoadoutRight = from.expLoadoutRight;
         to.expPendingSetup = from.expPendingSetup;
         to.expPendingStartStage = from.expPendingStartStage;
+        to.expStartStage = from.expStartStage;
+        to.expPendingPulls = from.expPendingPulls;
+        to.expPendingRoulettes = from.expPendingRoulettes;
     }
 
     void LoadExpeditionFields(GameData data)
@@ -1093,6 +1115,8 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         extraWeapon = (SideWeapon)data.expExtraWeapon;
         LoadFusionSlots(data.expFusionSlots);
         LoadRoulette(data.expRoulette);
+        pendingPulls = Mathf.Max(0, data.expPendingPulls);           // 안 띄운 증강 뽑기 · 룰렛 → LateUpdate 가 띄워요
+        pendingRoulettes = Mathf.Max(0, data.expPendingRoulettes);
         loadoutSet = data.expLoadoutSet;
         loadoutLeft = (SideWeapon)data.expLoadoutLeft;
         loadoutRight = (SideWeapon)data.expLoadoutRight;
@@ -1100,6 +1124,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         // 환생 직후 출발 전에 저장된 경우: 원정 준비 화면과 출발 보너스를 다시 이어서 진행
         pendingRebirthStart = data.expPendingStartStage > 0;
         rebirthStartStage = Mathf.Max(1, data.expPendingStartStage);
+        expStartStage = Mathf.Max(1, data.expStartStage);   // 예전 저장(0) = 1
         if(pendingRebirthStart) pendingSetup = true;
     }
     #endregion
@@ -1111,6 +1136,13 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         if(!loaded) return;
         if(Input.GetKeyDown(KeyCode.F1)) QueuePull(1);
         if(Input.GetKeyDown(KeyCode.R)) pendingRoulettes++;   // [개발] 기본총 룰렛 바로 (2026-11-28, F10 은 녹화 키와 겹쳐서 R)
+        if(Input.GetKeyDown(KeyCode.I)) {   // [개발] 접속 몰림 시험 (2026-12-01): 공지 창 3개 + 증강 2 + 룰렛 1 을 한꺼번에 → 한 번에 한 창씩 나오는지 (PopupQueueUI.cs)
+            var nt = GameObject.Find("Canvas/Tabs Above Buttons/Notification");
+            if(nt != null) foreach(Transform t in nt.transform) t.gameObject.SetActive(true);   // 보상은 안 줘요 (창만 켜요)
+            pendingPulls += 2;     // QueuePull 은 바로 띄울 수 있어서, 쌓아만 두고 LateUpdate 가 창이 다 닫힌 뒤 띄워요
+            pendingRoulettes++;
+            Debug.Log("[창 줄 시험] 공지 창 3개 + 증강 뽑기 2 + 룰렛 1 을 한꺼번에 쌓았어요");
+        }
         if(Input.GetKeyDown(KeyCode.F2) && InfiniteStage.Instance != null) {
             InfiniteStage.Instance.JumpToStage(InfiniteStage.Instance.CurrentStage + 20);
             ui.Toast($"[개발] {InfiniteStage.Instance.CurrentStage}스테이지로 이동", Color.white);

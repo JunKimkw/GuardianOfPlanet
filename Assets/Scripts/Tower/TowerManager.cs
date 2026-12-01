@@ -75,6 +75,31 @@ public class TowerManager : MonoBehaviour, IDataPersistence
     int adsPerDay;
     int myTime = DateTime.Now.DayOfYear;
 
+    // ── 2026-12-01 Hierarchy 정리: 타워(탐험) 화면을 지워요 → '쉬는 모드' ──
+    //  화면(Towers 목록 · TowerTab)이 없으면 아무 화면도 건드리지 않아요.
+    //  예전 저장에 여행 중 · 받을 보상이 있으면 원래 보상(아래 표 = 장면 TowerData 14개 값)을 한 번 주고 끝내요 (사용자 2026-12-01 "차근차근 오류 안 나게" → 원래 보상 그대로)
+    public bool Retired => Towers == null || Towers.Count == 0 || Towers[0] == null || TowerTab == null;
+    static readonly long[] RtGold = { 10000, 30000, 25000, 150000, 1000000, 5000000, 30000000, 75000000, 250000000, 350000000, 450000000, 500000000, 750000000, 3000000000 };
+    static readonly UpgradeStone.TypeOfStone[] RtStone = { UpgradeStone.TypeOfStone.Normal, UpgradeStone.TypeOfStone.Normal, UpgradeStone.TypeOfStone.Rare, UpgradeStone.TypeOfStone.Rare, UpgradeStone.TypeOfStone.Rare,
+        UpgradeStone.TypeOfStone.Epic, UpgradeStone.TypeOfStone.Epic, UpgradeStone.TypeOfStone.Epic, UpgradeStone.TypeOfStone.Unique, UpgradeStone.TypeOfStone.Unique, UpgradeStone.TypeOfStone.Unique,
+        UpgradeStone.TypeOfStone.Legendary, UpgradeStone.TypeOfStone.Ancient, UpgradeStone.TypeOfStone.Ancient };
+    static readonly int[] RtStoneN = { 50, 100, 30, 60, 90, 20, 40, 60, 15, 25, 35, 5, 3, 10 };
+    static readonly TowerData.TicketType[] RtTicket = { TowerData.TicketType.Normal, TowerData.TicketType.Normal, TowerData.TicketType.Normal, TowerData.TicketType.Normal, TowerData.TicketType.Normal, TowerData.TicketType.Normal, TowerData.TicketType.Normal,
+        TowerData.TicketType.Speical, TowerData.TicketType.Speical, TowerData.TicketType.Speical, TowerData.TicketType.Speical, TowerData.TicketType.Speical, TowerData.TicketType.Speical, TowerData.TicketType.Speical };
+    static readonly int[] RtTicketN = { 1, 1, 2, 2, 3, 4, 5, 1, 2, 3, 4, 5, 7, 10 };
+    bool rtPay; float rtPayT;
+    void RetiredPay()
+    {
+        int i = Mathf.Clamp(lastTravelTower, 0, RtGold.Length - 1);
+        GameManager.SetMoney(RtGold[i]);
+        if(GachaManager.Instance != null) {
+            if(RtTicket[i] == TowerData.TicketType.Normal) GachaManager.Instance.NormalGachaTicket += RtTicketN[i];
+            else GachaManager.Instance.SpecialGachaTicket += RtTicketN[i];
+        }
+        if(UpgradeStoneManager.instance != null) UpgradeStoneManager.instance.addStone(RtStone[i], RtStoneN[i]);
+        Debug.Log($"[타워 정리] 예전 탐험 보상 지급: 탐험지 {i} · 골드 {RtGold[i]:N0} · 강화석 {RtStone[i]} {RtStoneN[i]} · 뽑기표 {RtTicket[i]} {RtTicketN[i]}");
+    }
+
     private void Awake()
     {
         Instance = this;
@@ -84,6 +109,10 @@ public class TowerManager : MonoBehaviour, IDataPersistence
 
     void Update()
     {
+        if(Retired) {   // 화면이 없어요: 밀린 보상만 (불러오기가 다 끝나게 3초 뒤)
+            if(rtPay) { rtPayT += Time.unscaledDeltaTime; if(rtPayT > 3f) { rtPay = false; RetiredPay(); } }
+            return;
+        }
         if(Time.timeScale > 0.5f) {
             if(isTraveling) {
                 TimeForAdventure -= Time.unscaledDeltaTime;
@@ -110,6 +139,7 @@ public class TowerManager : MonoBehaviour, IDataPersistence
 
     public void openTowerTab()
     {
+        if(Retired) return;
         if(StageManager.instance.planets[0].PlanetCleared) {
             TowerTab.SetActive(true);
         } else {
@@ -163,6 +193,7 @@ public class TowerManager : MonoBehaviour, IDataPersistence
 
     public void checkTowerExclamationMark()
     {
+        if(ExclamationMark == null || RewardTab == null) return;
         ExclamationMark.SetActive(RewardTab.activeSelf);
     }
 
@@ -252,6 +283,7 @@ public class TowerManager : MonoBehaviour, IDataPersistence
 
     public void ReduceTimeByAds()
     {
+        if(Retired) return;
         TimeForAdventure -= 1800;
         adsPerDay++;
     }
@@ -271,6 +303,7 @@ public class TowerManager : MonoBehaviour, IDataPersistence
 
     public void DoubleTowerRewardAds()
     {
+        if(Retired || selectedTower == null) return;
         hasToReward = false;
         GameManager.SetMoney(selectedTower.goldReward*2);
         switch(selectedTower.ticketType) {
@@ -294,6 +327,7 @@ public class TowerManager : MonoBehaviour, IDataPersistence
 
     public void lockActive()
     {
+        if(Retired) return;
         selectPlanet(selectedTower);
         tabgroup.SelectTabbyIndex(selectedTower.gameObject.GetComponent<TabButton>());
         SnapTo(selectedTower.gameObject.GetComponent<RectTransform>());
@@ -357,11 +391,16 @@ public class TowerManager : MonoBehaviour, IDataPersistence
     public void LoadData(GameData data)
     {
         lastTravelTower = data.lastTravelTower;
-        selectedTower = Towers[lastTravelTower];
         isTraveling = data.isTraveling;
         hasToReward = data.playerRewarded;
         myTime = data.towerAdsTime;
         adsPerDay = data.towerAdsPerDay;
+        if(Retired) {   // 화면이 없으면: 밀린 탐험(여행 중 · 받기 전)은 원래 보상을 한 번 주고 끝 (Update 에서 3초 뒤)
+            if(isTraveling || hasToReward) rtPay = true;
+            isTraveling = false; hasToReward = false; TimeForAdventure = 0f;
+            return;
+        }
+        selectedTower = Towers[Mathf.Clamp(lastTravelTower, 0, Towers.Count - 1)];
         if(hasToReward) {
             RewardPlayerOnlyUI(Towers[lastTravelTower]);
         }
@@ -385,7 +424,7 @@ public class TowerManager : MonoBehaviour, IDataPersistence
         data.LeftTravelTime = TimeForAdventure;
         data.lastTravelTower = lastTravelTower;
         data.isTraveling = isTraveling;
-        data.playerRewarded = hasToReward;
+        data.playerRewarded = hasToReward || rtPay;   // 쉬는 모드에서 아직 안 준 보상은 다음에 다시 줘요
         data.towerAdsPerDay = adsPerDay;
         data.towerAdsTime = myTime;
     }

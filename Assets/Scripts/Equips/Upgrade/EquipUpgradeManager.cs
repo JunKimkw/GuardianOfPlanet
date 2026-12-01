@@ -614,11 +614,30 @@ public class EquipUpgradeManager : MonoBehaviour
             WantToUpgradeTab.SetActive(true);
     }
 
+    // 강화하는 장비 등급 (확인 창이 성운 광석 줄을 보여 줄 때)
+    public Equips.MaterialClass UpgradingGrade => UpgradingEquip != null && UpgradingEquip.equipData != null ? UpgradingEquip.equipData.Grade : Equips.MaterialClass.Normal;
+
     public void UpgradeEquip()
     {
+        // 전설 · 고대 장비는 강화할 때마다 성운 광석 1개 (소행성대에서만 얻어요, 2026-11-30 사용자 "전설 강화는 소행성대에서 주는 특별한 광석이 있어야지만")
+        // 2026-12-01 사용자 "강화는 각 등급에 맞는 광석": 레어 ~ 고대 장비 = 같은 등급 성운 광석 1개
+        if(AsteroidZone.NeedsSpecial(UpgradingGrade)) {
+            var z = AsteroidZone.Instance;
+            int g = (int)UpgradingGrade;
+            if(z == null || !z.UseSpecial(g)) {
+                if(AugmentManager.Instance != null && AugmentManager.Instance.UI != null)
+                    // 2026-12-01 사용자 "광고 같은 데서 재료 부족하면 쓰는 UI 써 줘" → 광고 카드 A 모양 (AdCardUI.ShowNebulaLack: 성운 광석 그림 · 가진 / 필요 · 얻는 곳)
+                    AugmentManager.Instance.UI.ShowNebulaLack(g);
+                return;
+            }
+        }
+        // 성공 확률 = 표의 확률 × 채운 경험치 비율 (2026-11-30 점검: 예전엔 채운 양과 상관없이 표의 확률로 굴려서 강화석 1개만 넣어도 최대 확률이었어요.
+        //  화면에 보이는 확률 = SuccessPercent × 채운 비율 (위 UI) 과 같게 · 사용자 "고쳐 줘")
+        float need = UpgradingEquip != null ? UpgradingEquip.equipData.getUpgradeXP() : 0f;
+        float fill = need > 0f ? Mathf.Clamp01(CurrentEXPAdded / need) : 1f;
         float random = Random.Range(0.0f, 100.0f);
         UpgradeResultTab.SetActive(true);
-        if(random <= SuccessPercent) {
+        if(random <= SuccessPercent * fill) {
             UpgradeSuccessed();
         } else {
             UpgradeFailed();

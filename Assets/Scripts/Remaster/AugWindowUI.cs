@@ -388,7 +388,7 @@ public partial class RemasterUI
         if(awTagRoot != null) Destroy(awTagRoot.gameObject);
         if(awBase == null) return;
         if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX();
-        var all = AugmentDefs.All.FindAll(d => d.tag == tag && d.fusion < 0);
+        var all = AugmentDefs.All.FindAll(d => d.tag == tag && d.fusion < 0 && (!AugmentDefs.Cut(d.id) || mgr.Level(d.id) > 0));   // 뺀 증강은 가진 것만 (2026-12-01)
         all.Sort((a, b) => a.grade != b.grade ? ((int)a.grade).CompareTo((int)b.grade) : 0);
         var own = all.FindAll(d => mgr.Level(d.id) > 0);
         var rest = all.FindAll(d => mgr.Level(d.id) <= 0);
@@ -502,7 +502,7 @@ public partial class RemasterUI
         bse.anchoredPosition = new Vector2(0f, sb);
         var s = PxBox("Sheet", bse, 0, 0, 360, 780);
 
-        var all = AugmentDefs.All.FindAll(d => d.tag == tag && d.fusion < 0);
+        var all = AugmentDefs.All.FindAll(d => d.tag == tag && d.fusion < 0 && (!AugmentDefs.Cut(d.id) || mgr.Level(d.id) > 0));   // 뺀 증강은 가진 것만 (2026-12-01)
         all.Sort((a, b) => ((int)a.grade).CompareTo((int)b.grade));
         var own = all.FindAll(d => mgr.Level(d.id) > 0);
         var rest = all.FindAll(d => mgr.Level(d.id) <= 0);

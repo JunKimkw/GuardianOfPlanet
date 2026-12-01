@@ -50,18 +50,18 @@ public partial class RemasterUI
         Bk(Bn(0, 2, 1, "스테이지 보너스", "ItemIcon_Chest_Gold", "스테이지를 깨면 그 스테이지에서 번 골드를 더 받아요", "+10%", null, "환생 2"), "stagebonus", 0.1f),
         Bn(1, 0, 0, "경험치 획득", "PictoIcon_Potion_1", "몬스터를 잡을 때 얻는 경험치가 늘어요", "+100%", PlanetBuff.BuffType.EXPIncrease),
         Bk(Bn(1, 1, 0, "보스 경험치", "ItemIcon_Skull", "보스를 잡을 때 얻는 경험치가 늘어요", "+30%"), "bossexp", 0.3f),
-        Bk(Bn(1, 1, 1, "레벨 업 우주석", "GradeIcon_Gem_On", "레벨이 오를 때마다 우주석을 받아요 (평균)", "+2"), "lvparts", 2f, false),
+        Bk(Bn(1, 1, 1, "레벨 업 노랑 우주석", "GradeIcon_Gem_On", "레벨이 오를 때마다 노랑 우주석을 받아요 (평균)", "+2"), "lvparts", 2f, false),
         Bk(Bn(1, 2, 0, "행운의 경험치", "ItemIcon_Book_1_Purple", "처치 경험치가 두 배가 될 확률", "5%", null, "관문 5"), "exp2x", 0.05f),
         Bk(Bn(1, 2, 1, "쉬는 동안 경험치", "ItemIcon_Battle", "자리를 비운 동안 경험치가 늘어요", "+20%", null, "행성 3"), "offexp", 0.2f),
-        Bn(2, 0, 0, "광석 획득", "GradeIcon_Gem_Off", "광석을 더 많이 얻어요", "+100%", PlanetBuff.BuffType.StunIncrease),
-        Bn(2, 1, 0, "강화석 획득", "ore_001", "강화석을 더 많이 얻어요", "+50%", PlanetBuff.BuffType.CritChanceIncrease),
-        Bk(Bn(2, 1, 1, "우주석 획득", "GradeIcon_Gem_On", "우주석을 더 많이 얻어요 (상점 구매 제외)", "+10%"), "parts", 0.1f),
+        Bn(2, 0, 0, "우주석 획득", "GradeIcon_Gem_Off", "우주석을 더 많이 얻어요", "+100%", PlanetBuff.BuffType.StunIncrease),
+        Bn(2, 1, 0, "강화석 획득", "stone_core1", "강화석을 더 많이 얻어요", "+50%", PlanetBuff.BuffType.CritChanceIncrease),
+        Bk(Bn(2, 1, 1, "노랑 우주석 획득", "GradeIcon_Gem_On", "노랑 우주석을 더 많이 얻어요 (상점 구매 제외)", "+10%"), "parts", 0.1f),
         Bk(Bn(2, 2, 0, "보스 강화석", "ItemIcon_Damage", "보스를 잡을 때 강화석을 받아요 (평균)", "+1", null, "관문 6"), "bossmat", 1f, false),   // 원정 보스는 재료를 안 줘서 +30% 대신 (2026-11-30)
-        Bk(Bn(2, 2, 1, "행운의 광석·강화석", "ItemIcon_Gem_Diamond_Purple", "광석 · 강화석이 두 배가 될 확률 (상점 구매 제외)", "5%", null, "환생 3"), "matx2", 0.05f),
+        Bk(Bn(2, 2, 1, "행운의 우주석·강화석", "ItemIcon_Gem_Diamond_Purple", "우주석 · 강화석이 두 배가 될 확률 (상점 구매 제외)", "5%", null, "환생 3"), "matx2", 0.05f),
         Bn(3, 0, 0, "오프라인 최대 시간", "ItemIcon_Calendar", "자리를 비운 동안 쌓이는 시간이 늘어요", "+6시간", PlanetBuff.BuffType.AttackSpeedIncrease),
         Bn(3, 1, 0, "오프라인 보상", "ItemIcon_Chest_Gold", "자리를 비운 동안 받는 보상이 늘어요", "+100%", PlanetBuff.BuffType.DamageIncrease),
-        Bn(3, 1, 1, "쉬는 동안 광석", "GradeIcon_Gem_Off", "자리를 비운 동안 광석도 받아요", "+20%"),
-        Bk(Bn(3, 2, 0, "쉬는 동안 강화석", "ore_001", "자리를 비운 1시간마다 강화석 (평균)", "+1", null, "관문 3"), "offstone", 1f, false),
+        Bn(3, 1, 1, "쉬는 동안 우주석", "GradeIcon_Gem_Off", "자리를 비운 동안 우주석도 받아요", "+20%"),
+        Bk(Bn(3, 2, 0, "쉬는 동안 강화석", "stone_core1", "자리를 비운 1시간마다 강화석 (평균)", "+1", null, "관문 3"), "offstone", 1f, false),
         Bk(Bn(3, 2, 1, "돌아오면 선물", "ItemIcon_Gift_Red", "8시간 넘게 쉬고 오면 일반 뽑기권 (Lv × 10% 확률)", "+1", null, "환생 1"), "retgift", 1f, false),
         Bn(4, 0, 0, "별의 먼지", "ItemIcon_Star_Purple", "환생할 때 받는 별의 먼지가 늘어요", "+50%", PlanetBuff.BuffType.CritDamageIncrease),
         Bk(Bn(4, 1, 0, "관문 먼지", "ItemIcon_Earth", "관문을 돌파할 때 별의 먼지를 받아요 (평균)", "+1"), "gatedust", 1f, false),
@@ -296,7 +296,7 @@ public partial class RemasterUI
         if(BtState(n) != 0 || BtLevel(n) >= 10) return;
         var b = BtBuff(n);
         long price = BtPrice(n, b, BtLevel(n));
-        if(GameManager.GetParts() < price) { ShowMessage("우주석이 부족해요", $"우주석 {price}개가 필요해요"); return; }
+        if(GameManager.GetParts() < price) { ShowMessage("노랑 우주석이 부족해요", $"노랑 우주석 {price}개가 필요해요"); return; }
         if(n.key != null) {
             GameManager.SetParts(-price);
             PlanetBuffManager.TreeLv[n.key] = BtLevel(n) + 1;

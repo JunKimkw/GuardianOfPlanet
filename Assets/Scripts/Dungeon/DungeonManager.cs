@@ -166,7 +166,7 @@ public class DungeonManager : MonoBehaviour, IDataPersistence
         DungeonHealth.text = playerHealth.ToString();
 
 
-        await Task.Delay(1500);
+        await Task.Delay(TransformTab.CoverMs(1500));   // 전환 화면이 다 덮인 뒤 (새 T2 = 약 0.35초)
 
         GridManager.instance.ToDungeon();
         await Task.Delay(2000);

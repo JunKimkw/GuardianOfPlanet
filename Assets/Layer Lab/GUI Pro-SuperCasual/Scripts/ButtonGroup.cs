@@ -48,6 +48,7 @@ public class ButtonGroup : MonoBehaviour
         button.background.color = tabActive;
         int index = button.transform.GetSiblingIndex();
         for(int i = 0; i < objectsToSwap.Count; i++) {
+            if(objectsToSwap[i] == null) continue;   // 2026-12-01 Hierarchy 정리: 지운 창 칸은 건너뛰어요 (버튼과 창 칸은 에디터 메뉴가 같이 빼요)
             if(i == index) {
                 objectsToSwap[i].SetActive(true);
             } else {
@@ -59,6 +60,7 @@ public class ButtonGroup : MonoBehaviour
     public void ResetTabs()
     {
         foreach(ButtonData button in tabButtons) {
+            if(button == null) continue;
             if(selectedTab != null && button == selectedTab) { continue; }
             button.setGUI(false);
             button.background.color = tabIdle;
@@ -68,6 +70,7 @@ public class ButtonGroup : MonoBehaviour
     public void resetAllTabs()
     {
         foreach(ButtonData button in tabButtons) {
+            if(button == null) continue;
             button.setGUI(false);
             button.background.color = tabIdle;
         }

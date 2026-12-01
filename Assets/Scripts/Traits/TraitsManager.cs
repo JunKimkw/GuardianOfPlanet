@@ -23,7 +23,10 @@ public class TraitsManager : MonoBehaviour, IDataPersistence
 
     public float GetStats(TraitsData.WeaponType WeaponType, TraitsData.TraitsType traitsType)
     {
+        // 2026-12-01 Hierarchy 정리: 특성 화면(Tabs/Traits)을 지워도 돼요 — 지운 칸은 건너뛰고, 없으면 0 (리마스터 저장은 특성이 이미 0 · 광석은 돌려줬어요)
+        if(TraitsData == null) return 0;
         for(int i = 0; i < TraitsData.Count; i++) {
+            if(TraitsData[i] == null) continue;
             if(TraitsData[i].Weapon_Type == WeaponType && TraitsData[i].Trait_Type == traitsType)
                 return TraitsData[i].getTraitStat();
         }
@@ -32,7 +35,8 @@ public class TraitsManager : MonoBehaviour, IDataPersistence
 
     void checkCondition()
     {
-        for(int i = 0; i < TraitsData.Count; i++) {
+        for(int i = 0; TraitsData != null && i < TraitsData.Count; i++) {
+            if(TraitsData[i] == null) continue;
             if(TraitsData[i].Weapon_Type == global::TraitsData.WeaponType.MainWeapon) {
                 TraitsData[i].gameObject.SetActive(WeaponManager.instance.mainWeapon.UpgradeLevel > 0);
             } else if(TraitsData[i].Weapon_Type == global::TraitsData.WeaponType.DoubleGun) {
@@ -57,6 +61,7 @@ public class TraitsManager : MonoBehaviour, IDataPersistence
         }
 
         // 2026-11-26 무기 전직: 특성 대신 "고를 칸이 있거나 전직 Lv 을 올릴 수 있으면" 느낌표
+        if(ExclamationMark == null) return;   // 아래 특성 버튼을 지웠으면 느낌표도 없어요
         ExclamationMark.SetActive(false);
         for(int i = 0; i < WeaponJob.WeaponCount; i++) {
             var w = (global::TraitsData.WeaponType)i;
@@ -81,7 +86,8 @@ public class TraitsManager : MonoBehaviour, IDataPersistence
 
     public void LoadData(GameData data)
     {
-        for(int i = 0; i < TraitsData.Count; i++) {
+        for(int i = 0; TraitsData != null && i < TraitsData.Count; i++) {
+            if(TraitsData[i] == null) continue;
             data.TraitLevel.TryGetValue(TraitsData[i].id, out int level);
             TraitsData[i].Trait_Level = level;
 
@@ -91,7 +97,8 @@ public class TraitsManager : MonoBehaviour, IDataPersistence
 
     public void SaveData(GameData data)
     {
-        for(int i = 0; i < TraitsData.Count; i++) {
+        for(int i = 0; TraitsData != null && i < TraitsData.Count; i++) {
+            if(TraitsData[i] == null) continue;   // 화면이 없으면 저장 값(data.TraitLevel)은 그대로 둬요
             if(data.TraitLevel.ContainsKey(TraitsData[i].id))
                 data.TraitLevel.Remove(TraitsData[i].id);
 

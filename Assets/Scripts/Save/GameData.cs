@@ -254,6 +254,8 @@ public class GameData
     public List<PurchaseRecord> purchaseLog;   // 결제 기록 (IAPManager, 2026-11-29~)   // 랭킹 등급 첫 도달 보상을 받은 등급 (0 은하 ~ 3 행성, 2026-11-29)
     public long pendingMigrationStardust;
     public int expPendingStartStage;   // 환생 후 출발 대기 중이면 출발 스테이지 (0 = 없음)
+    public int expStartStage;          // 이번 원정을 출발한 스테이지 (환생 조건, 2026-12-01). 0 = 예전 저장 → 1
+    public int expPendingPulls, expPendingRoulettes;   // 아직 안 띄운 증강 뽑기 · 기본총 룰렛 (2026-11-30 소행성대에 있는 동안 쌓아 둬요)
     public List<PlanetRunSave> planetRuns;
     public List<int> abyssCleared;       // 깬 심연 맵 (행성 × 1000 + 맵) (2026-11-25 차원)
     public List<int> abyssClearKeys, abyssClearVals;   // 심연 맵마다 깬 횟수 (반복 보상 줄이기)
@@ -262,6 +264,15 @@ public class GameData
     public List<EquipItemSave> equipItems;   // 장비 가방 (2026-11-25, 장비 하나씩). null = 예전 저장 → EquipBag.Load 가 종류별 개수에서 만들어요
     public List<int> jobLevels, jobPicks;   // 무기 전직 (2026-11-26, WeaponJob). null = 예전 저장 → 특성 광석을 돌려줘요
     public List<int> clearedGates;      // 처음 이긴 신의 관문 번호 (스테이지/50). null = 아직 기록 없음(예전 세이브)
+    // 소행성대 (2026-11-30, AsteroidZone): 진열대 · 보관함 (광석 코드 = 종류 × 1000 + 배율 × 100) · 상점 단계 · 받을 것 [우주석, 강화석 6등급] · 마지막 계산 시각(UTC) · 기록
+    public List<int> astOreSlots, astOreInv, astUp;
+    public List<double> astPend;
+    public long astLastUtc, astBroken, astRare;
+    public List<int> astSpecialG;   // 등급별 성운 광석 (2026-12-01)
+    public int astMeteor;
+    public int astHardUse;   // 소행성 강화: 지금 쓰는 단계 (2026-12-01, 산 단계 안에서 ◀ ▶ 로 낮추고 올려요)
+    public List<int> astMetLogKind, astMetLogCode; public List<long> astMetLogAmt;   // 운석 '최근 얻은 것' (2026-12-01 사용자 "껐다 켜도 표시되게")    // 운석 (2026-12-01, 가방에서 깨요)
+    public int astSpecial;   // 성운 광석 (전설 · 고대 장비 강화 재료, 소행성대에서만)
 
     //Default values
     public GameData()

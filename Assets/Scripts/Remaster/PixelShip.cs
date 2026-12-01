@@ -68,6 +68,16 @@ public class PixelShip : MonoBehaviour
         return s;
     }
 
+    // 소행성대 화면(AsteroidUI)이 쓰는 우주선 그림: 지금 진화 단계의 위쪽(0번) 그림 + 불꽃 두 장 (2026-11-30)
+    public static bool UiSprites(out Sprite ship, out Sprite flame1, out Sprite flame2)
+    {
+        var s = LoadSet(StageNow());
+        ship = s != null ? s.ship[0] : null;
+        flame1 = s != null ? s.flame1[0] : null;
+        flame2 = s != null ? s.flame2[0] : null;
+        return ship != null;
+    }
+
     // 위에서부터 row 번째 줄 · col 번째 칸 (텍스처 좌표는 아래가 0)
     static Sprite Cut(Texture2D tex, int col, int row)
     {
