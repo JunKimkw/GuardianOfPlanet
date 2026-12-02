@@ -577,6 +577,9 @@ public partial class RemasterUI
         AwayAdd(d, from);
     }
 
+    // 오프라인으로 자동으로 받은 고르기도 같은 요약 카드에 (AugmentManager.AutoResolvePending, 2026-12-02)
+    public void AwayAddAuto(AugmentDef d, int from) => AwayAdd(d, from);
+
     void AwayAdd(AugmentDef d, int from)
     {
         if(d == null || Tuning.Get("aug_away_card", 1f) <= 0f) return;
@@ -590,7 +593,8 @@ public partial class RemasterUI
         while(true) {
             yield return null;
             var am = AdmobManager.Instance;
-            if(apLayer != null || CostConfirmOpen || awayLayer != null || (am != null && am.AdShowing)) continue;
+            // + 위쪽 창(접속 때 공지 · 출석 등, PopupQueueUI)이 열려 있으면 다 닫힌 뒤 (한 번에 한 창씩 — 오프라인 자동 받기 2026-12-02)
+            if(apLayer != null || CostConfirmOpen || awayLayer != null || (am != null && am.AdShowing) || WindowOpen) continue;
             if(Input.GetMouseButtonDown(0)) break;
         }
         awayWait = null;
@@ -599,7 +603,7 @@ public partial class RemasterUI
 
     void ShowAwayCard(bool all)
     {
-        if(awayAugs.Count == 0) return;
+        if(awayAugs.Count == 0 || !EnsureBuilt()) return;
         MapFont();
         if(awayLayer != null) Destroy(awayLayer.gameObject);
         awayLayer = Stretch("AwayAugCard", modalRoot);

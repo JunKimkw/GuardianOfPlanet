@@ -63,8 +63,16 @@ public partial class RemasterUI
             default: return Hex("#8a93b8");
         }
     }
+    // 건너뛰기 알림 한 줄: "공격력 +20%" · "대박 (공격력 +40% · 연사 +20%)"
+    static string RlOneLine(string id)
+    {
+        var p = AugmentManager.RouletteName(id).Replace("!", "").Split('\n');
+        return p.Length >= 3 ? $"{p[0]} ({p[1]} · {p[2]})" : string.Join(" ", p);
+    }
+    // 여러 결과 → 오른 능력치 한 줄 "공격력 +40% · 탄 +1" (자리 비운 동안 룰렛, OfflineProgress 알림)
+    public string RlSummary(List<string> got) => string.Join(" · ", RlStats(got, null).ConvertAll(r => r.name + " " + r.val));
     // 칩 글 (한 줄): "공격력 +20%"
-    static string RlChipText(string id) => AugmentManager.RouletteName(id).Split('\n')[0] + (id == "jackpot" ? "" : " " + (AugmentManager.RouletteName(id).Split('\n').Length > 1 ? AugmentManager.RouletteName(id).Split('\n')[1] : ""));
+    static string RlChipText(string id) =>AugmentManager.RouletteName(id).Split('\n')[0] + (id == "jackpot" ? "" : " " + (AugmentManager.RouletteName(id).Split('\n').Length > 1 ? AugmentManager.RouletteName(id).Split('\n')[1] : ""));
 
     // 그림 하나 (가운데 cx, cy, 크기 s px)
     void RlSym(Transform parent, string id, float cx, float cy, float s, float alpha = 1f)
@@ -129,13 +137,14 @@ public partial class RemasterUI
         var spinImg = Plate(s, "rl_btn_gold", 105f, 319f, 150f, 32f, 4f);
         var spinTx = PxTextG(s, "돌리기!", 180f, 335f, 15f, Color.white, 1.6f);
         RlBold(spinTx, AugBtnOl);   // 굵기 = 증강 화면 버튼과 같게 0.6 (2026-12-02 사용자 "돌리기 선이 너무 굵어")
-        bool started = false;
+        bool started = false, finished = false, resultShown = false;
+        Action finish = () => { if(finished) return; finished = true; close(); onDone?.Invoke(); };   // [확인] · 건너뛰기 · 저절로 닫힘 중 한 번만
         Action go = null;
         go = () => {
             if(started || layer == null) return;
             started = true;
             spinImg.sprite = MapSprite("ap_btn_gray"); spinTx.text = "돌리기!"; spinTx.color = Hex("#c8d0e6");
-            StartCoroutine(RlSpin(ids, result, strips, bulbs, s, close, onDone));
+            StartCoroutine(RlSpin(ids, result, strips, bulbs, s, finish, () => resultShown = true));
         };
         MdHit(s, 105f, 319f, 150f, 32f, () => go());
         // 지금까지 받은 것 (아직 이번 결과 없이)
@@ -143,6 +152,20 @@ public partial class RemasterUI
         var resEmpty = Plate(s, "rl_res_dud", 16f, 386f, 328f, 40f, 0f); resEmpty.gameObject.name = "ResEmpty";
         GameFontAll(s);
         RlGotPanel(s, null);   // GameFontAll 뒤에 (능력치 판 글 외곽선이 지워졌어요, 2026-12-02)
+        // 건너뛰기 (2026-12-02 사용자 "접속 중일 때 룰렛이 좋은데 스킵이 필요할 것 같아 너무 귀찮아") — rl_skip 0 = 없음
+        //  오른쪽 위 회색 알약 q_pill_gray (272, 92, 72 × 26 · 제목 줄 가운데 y 105) · "건너뛰기" 11 흰색 외곽선 2 (퀘스트 [모두 받기] 와 같은 알약 · 글)
+        //  누르면 돌리기 · 멈춤 연출 없이 결과를 바로 받고 닫아요 + 알림 한 줄 (결과가 이미 보이면 알림 없이 닫기만)
+        if(Tuning.Get("rl_skip", 1f) > 0f) {
+            const float skW = 72f, skH = 26f, skX = 344f - skW, skY = 92f;
+            Plate(s, "q_pill_gray", skX, skY, skW, skH, 4f);
+            PxTextG(s, "건너뛰기", skX + skW / 2f, skY + skH / 2f, 11f, Color.white, 2f);
+            MdHit(s, skX - 6f, skY - 6f, skW + 12f, skH + 12f, () => {
+                if(finished) return;
+                bool tell = !resultShown;
+                finish();
+                if(tell) Toast($"기본총 룰렛 · {RlOneLine(result)}", Color.white, false, 1);
+            });
+        }
         RlBold(spinTx, AugBtnOl);   // GameFontAll 이 재질을 다시 바꿔서 그 뒤에 (외곽선이 안 보였어요)
         StartCoroutine(RlAuto(spinTx, () => started, () => go()));
         return true;
@@ -235,7 +258,8 @@ public partial class RemasterUI
         return L;
     }
 
-    IEnumerator RlSpin(string[] ids, string result, RectTransform[] strips, List<Image> bulbs, RectTransform s, Action close, Action onDone)
+    // close = 닫고 결과 받기 (한 번만) · onResult = 결과 띠가 보인 순간
+    IEnumerator RlSpin(string[] ids, string result, RectTransform[] strips, List<Image> bulbs, RectTransform s, Action close, Action onResult)
     {
         int n = ids.Length;
         var stops = new string[] { result, result, result };
@@ -293,8 +317,19 @@ public partial class RemasterUI
         float by = Mathf.Max(564f, gb + 16f);
         Plate(s, "ap_btn_green", 105f, by, 150f, 42f, 4f);
         var okTx = PxTextG(s, "확인", 180f, by + 21f, 18f, Color.white, 1.6f);
-        MdHit(s, 105f, by, 150f, 42f, () => { close(); onDone?.Invoke(); });
+        MdHit(s, 105f, by, 150f, 42f, () => close());
         // 여기선 GameFontAll 을 부르지 않아요: 판 전체에 다시 걸려 [돌리기!] · 능력치 판 글 외곽선이 지워졌어요 (2026-12-02 사용자 "돌리기 두 개가 좀 달라") — 새 글은 모두 PxTextG
         RlBold(okTx, AugBtnOl);   // [확인] 도 같게 (사용자 "확인 버튼도 너무 굵어")
+        onResult?.Invoke();
+        // 안 눌러도 rl_ok_seconds 뒤 저절로 닫혀요 — [돌리기! (5)] 처럼 [확인 (4)] (2026-12-02: 켜 둔 채 자리를 비우면 원정이 멈춘 채 [확인] 만 기다렸어요) · 0 = 안 닫힘
+        float left = Tuning.Get("rl_ok_seconds", 4f);
+        if(left <= 0f) yield break;
+        while(left > 0f) {
+            if(s == null || okTx == null) yield break;
+            okTx.text = $"확인 ({Mathf.CeilToInt(left)})";
+            left -= Time.unscaledDeltaTime;
+            yield return null;
+        }
+        if(s != null) close();
     }
 }

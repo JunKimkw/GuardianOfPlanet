@@ -441,6 +441,40 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         if(!pullShowing && !HoldPopups && !ui.WindowOpen) ShowNextPull();   // 소행성대에 있거나 다른 창이 열려 있으면 쌓아만 둬요 (LateUpdate 가 이어서 띄워요)
     }
 
+    // 오프라인 (앱을 껐다 켰을 때) 쌓인 고르기 · 룰렛을 창 없이 바로 받아요 (2026-12-02 사용자 "자동으로 받기로 해 줘 그리고 룰렛도 자동으로 다 되게")
+    //  고르기 = 굴려서 가장 좋은 카드 (BestChoice — 켜 둔 채 자리 비움 30초 자동 받기와 같은 규칙) → '자동으로 받은 증강' 요약 카드 (돌아와서 처음 누를 때)
+    //  룰렛 = 결과만 (GrantSkippedRoulettes 처럼) → 돌려주는 한 줄을 '자리를 비운 동안' 알림에 붙여요 (OfflineProgress)
+    //  규칙 카드 · 무기 칸 고르기 · 다시 쓰기는 그대로 창으로 · offline_auto 0 = 예전 (돌아와서 하나씩 직접)
+    public static bool OfflineAutoOn => Tuning.Get("offline_auto", 1f) > 0f;
+    public string AutoResolvePending()
+    {
+        if(!OfflineAutoOn || planetSnap != null || !loaded) return "";
+        int guard = 0, auto = 0;
+        while(pendingPulls > 0 && guard++ < 300) {   // 풍년으로 늘어난 고르기도 이 고리에서
+            if(AugmentDefs.V3) BeginPullV3(); else pullFreeRerolls = RerollFreePerPick;
+            var choices = RollChoices(null);
+            if(choices.Count == 0) { pendingPulls = 0; stardust += 5; break; }   // 다 최대 레벨 = ShowNextPull 과 같게 (별의 먼지 +5)
+            pendingPulls--;
+            var def = choices[Mathf.Clamp(BestChoice(choices), 0, choices.Count - 1)];
+            int from = Level(def.id);
+            Apply(def, true);
+            if(AugmentDefs.V3) AfterAcceptV3(def);
+            ui.AwayAddAuto(def, from);
+            auto++;
+        }
+        pullFreeRerolls = 0;
+        if(auto > 0) { Debug.Log($"[증강] 자리 비운 동안 자동으로 {auto}개 받음 (가장 좋은 카드)"); ui.AwRefreshIfOpen(); }
+        var got = new List<string>();
+        while(pendingRoulettes > 0) {
+            pendingRoulettes--;
+            string id = SpinRoulette();
+            rouletteResults.Add(id);
+            got.Add(id);
+        }
+        ui.RefreshHUD();
+        return got.Count > 0 ? $"기본총 룰렛 {got.Count}번 · {ui.RlSummary(got)}" : "";
+    }
+
     // 원정 위를 덮는 화면(소행성대)에 있는 동안: 증강 뽑기 · 기본총 룰렛 · 무기 칸 고르기를 띄우지 않고 쌓아 둬요. 원정은 계속 돌아요.
     //  전투로 돌아오면(false) LateUpdate 가 쌓인 것을 하나씩 이어서 띄워요 (2026-11-30 사용자 "원정을 멈추지는 말고, 다시 전투로 돌아가면 밀렸던 증강 뽑기 · 룰렛을 한번에")
     public static bool HoldPopups;
