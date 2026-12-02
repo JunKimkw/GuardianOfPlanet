@@ -13,8 +13,9 @@ using TMPro;
 public partial class RemasterUI
 {
     const float IfT = 410f, IfH = 2048f, IfBot = 180f;
-    // 레벨 보너스 (2026-12-02 사용자 B안): 능력치 8칸(제목 줄 + 2줄 = 382) → 레벨 보너스 한 칸(166) — 줄어든 216 만큼 창 위 끝을 내려요
-    const float IfLvSaved = 216f;
+    // 레벨 보너스 (2026-12-02 사용자 B안): 예전 능력치 8칸(제목 줄 + 2줄 = 382) → '다 더한 능력치' 2 × 4 줄 (46 + 84 × 4 + 10 × 3 = 412)
+    //  — 30 길어진 만큼 창 위 끝을 올려요 (음수 = 위로). 예전 '레벨 공격력' 한 칸(166)일 땐 216 내렸어요
+    const float IfLvSaved = -30f;
     float ifTop = IfT;   // 이번에 연 창의 위 끝 (열 때 정해요 — 열린 동안 Tuning 이 바뀌어도 자리가 안 어긋나게)
     GameObject ifPage;
     RectTransform ifLayer, ifRoot;
@@ -145,6 +146,24 @@ public partial class RemasterUI
         }
         return null;
     }
+    // 정보 창 아래 '능력치' = 다 더한 지금 값 (2026-12-02 사용자 B) — 공격력 = 최종 공격력 × 장비 공격력% (EquipBalance.DamageMul, 최종 피해에 곱하는 값)
+    //  방어 관통 · 보스 피해 = 옛 총알 속도 · 스턴 칸 (EquipBalance.Pen · BossMul, 게임 글자도 이 이름) · 골드 · 경험치 = 장비 + 행성 버프 (0.05 = +5%)
+    static (string icon, string name, string val)[] IfTotals()
+    {
+        var p = Player.instance;
+        if(p == null) return new (string, string, string)[0];
+        double atk = p.FinalAttack_Damage * EquipBalance.DamageMul;
+        return new[] {
+            ("IconV3_Stat_Dmg", "공격력", BigNumber.Format(atk)),
+            ("IconV3_Stat_Rate", "공격 속도", "+" + (p.FinalAttack_SpeedPercent * 100f).ToString("0.#") + "%"),
+            ("IconV3_Stat_CritP", "치명타 확률", Mathf.Clamp(p.FinalCriticalChance, 0f, 100f).ToString("0.#") + "%"),
+            ("IconV3_Stat_CritD", "치명타 피해", "+" + (p.FinalCriticalDamage * 100f + 100f).ToString("0.#") + "%"),
+            ("IconV3_Pierce", "방어 관통", (EquipBalance.Pen * 100f).ToString("0.#") + "%"),
+            ("IconV3_Boss", "보스 피해", "+" + ((EquipBalance.BossMul - 1.0) * 100.0).ToString("0.#") + "%"),
+            ("IconV3_Stat_Gold", "골드 획득", "+" + (p.FinalExtraGold * 100f).ToString("0.#") + "%"),
+            ("IconV3_Stat_Exp", "경험치 획득", "+" + (p.FinalExtraEXP * 100f).ToString("0.#") + "%"),
+        };
+    }
     Sprite IfStatPic(StatsData.TypeofStat t, string oldPath)
     {
         string v3 = IconV3On ? StatIconV3(t) : null;
@@ -206,7 +225,7 @@ public partial class RemasterUI
         var eq = IfEquipped();
         string key = $"{p.PlayerName}|{p.PlayerID}|{p.Lvl}|{p.exp}|{p.TotalDamagePower}|{(InfiniteStage.Instance != null ? InfiniteStage.Instance.CurrentStage : 0)}|{(EnemyManager.Instance != null ? EnemyManager.Instance.totalKilledEnemy : 0)}|{(GameManager.instance != null ? (int)(GameManager.instance.totalPlayedTime / 60) : 0)}"
             + $"|{(mgr != null ? mgr.RebirthCount + "," + mgr.Stardust + "," + mgr.BestStage : "")}|{string.Join(",", eq.Select(e => e != null ? e.GetInstanceID() : 0))}|{(sm != null ? sm.statPoint + ":" + string.Join(",", IfStats.Select(s => sm.getStatLevel(s.type))) : "")}"
-            + $"|{string.Join(",", IfWeapons().Select(w => w.name + w.lv))}|{IfFinal(StatsData.TypeofStat.Damage)}|{IfCollection()}";
+            + $"|{string.Join(",", IfWeapons().Select(w => w.name + w.lv))}|{IfFinal(StatsData.TypeofStat.Damage)}|{IfCollection()}|{string.Join(",", IfTotals().Select(t => t.val))}";
         if(key == ifKey) return;
         ifKey = key;
         for(int i = ifRoot.childCount - 1; i >= 0; i--) Destroy(ifRoot.GetChild(i).gameObject);
@@ -308,20 +327,21 @@ public partial class RemasterUI
 
         float hy = wy + 140f;
         if(StatsManager.LevelBonusOn) {
-            // 레벨 공격력 (2026-12-02 사용자 B안 — 능력치 8칸 · 포인트 · 초기화 대신 한 칸, 창은 그만큼 짧아져요 ifTop)
-            //  사용자 "그냥 공격력만 주고 싶은데 잘 해 봐 밸런스": 레벨이 주는 건 공격력 하나 = 기본 공격력(레벨마다 오름) × (1 + 레벨 보너스)
-            //  → 그 값과 '다음 레벨 +N' 을 보여 줘요 (예전 칸은 보너스 % 만 보여서 레벨당 +0.1% 로 작아 보였어요 — 실제로는 레벨마다 +1 ~ 3%)
-            //  제목 줄(다른 묶음과 같은 30 · 오른쪽 흐린 설명 24) + 칸 1000 × 120 (기록 칸과 같은 판 · 색): 데미지 그림 88 · '공격력 4,463' 40 · '기본 2,610 · 보너스 +71%' 24 · 오른쪽 '다음 레벨 +38' 26
-            int lvl = p.Lvl;
-            float lbNow = StatsManager.LevelBonusAt(lvl), lbNext = StatsManager.LevelBonusAt(lvl + 1);
-            float baseNow = Player.LevelAttackAt(lvl), atkNow = baseNow * (1f + lbNow), atkNext = Player.LevelAttackAt(lvl + 1) * (1f + lbNext);
-            IfTx("레벨 공격력", 60f, hy + 26f, 30f, W, 1);
-            IfTx("레벨이 오를 때마다 올라요", 1020f, hy + 26f, 24f, dimText, 2);
-            IfBox(frame, 40f, hy + 46f, 1000f, 120f, frameBlue);
-            IfPic(IfStatPic(StatsData.TypeofStat.Damage, IfStats[0].icon), 62f, hy + 62f, 88f, 88f, W);
-            IfTx($"공격력 <color=#7dff9a>{atkNow:N0}</color>", 172f, hy + 92f, 40f, W, 1);
-            IfTx(lbNow > 0f ? $"기본 {baseNow:N0} · 보너스 +{lbNow * 100f:0.#}%" : $"기본 {baseNow:N0} · 30레벨부터 보너스", 172f, hy + 138f, 24f, dimText, 1);
-            if(atkNext > atkNow + 0.5f) IfTx($"다음 레벨 <color=#ffe14a>+{atkNext - atkNow:N0}</color>", 1012f, hy + 106f, 26f, W, 2);
+            // 능력치 = 다 더한 지금 값 8개, 읽기만 (2026-12-02 사용자 "레벨 공격력 말고 총합한 현재 공격력 · 공격 속도 · 치명타 확률 · 치명타 피해량 등등" → 미리보기 B 2 × 4 줄
+            //  previews/used/info_stats_abc.png · tools/ui_preview/info_stats_preview.js 와 같은 단위 좌표). 레벨 공격력은 공격력에 들어 있어요
+            //  제목 줄 (30 · 오른쪽 흐린 설명 24) + 줄 490 × 84 (기록 칸과 같은 판 · 색, 사이 20 · 10): 그림 60 (14, 12) · 이름 26 흐린 글 (88) · 값 34 초록 오른쪽 끝 (470)
+            IfTx("능력치", 60f, hy + 26f, 30f, W, 1);
+            IfTx("장비 · 증강 · 버프를 모두 더한 값", 1020f, hy + 26f, 24f, dimText, 2);
+            var tot = IfTotals();
+            for(int i = 0; i < tot.Length; i++) {
+                float x = 40f + (i % 2) * 510f, y = hy + 46f + (i / 2) * 94f;
+                IfBox(frame, x, y, 490f, 84f, frameBlue);
+                IfPic(Skin(tot[i].icon), x + 14f, y + 12f, 60f, 60f, W);
+                IfTx(tot[i].name, x + 88f, y + 42f, 26f, dimText, 1);
+                var vt = IfTx(tot[i].val, x + 470f, y + 42f, 34f, Hex("#7dff9a"), 2);
+                float vw = NsPrefW(vt, vt.text);
+                if(vw > 230f) vt.fontSize *= 230f / vw;   // 긴 값은 줄여서 이름과 안 겹치게
+            }
             return;
         }
         // 능력치 4 × 2 (level_bonus 0 = 예전 능력치 포인트)

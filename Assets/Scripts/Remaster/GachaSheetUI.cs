@@ -279,8 +279,15 @@ public partial class RemasterUI
                 float x = 40f + k * (cs + gap);
                 var st = UpgradeStoneManager.instance != null ? UpgradeStoneManager.instance.getStone(t6[k]) : null;
                 GsPic(MapSprite("mg_cell_" + g6[k]), x, cyc, cs, cs, W);
-                GsTx(GsGrade[g6[k]].name, x + cs / 2f, cyc + 44f, 28f, W);
-                GsTx((st != null ? st.StoneAmount : 0).ToString("N0"), x + cs / 2f, cyc + 94f, 34f, W);
+                if(Tuning.Get("gacha_stone_pics", 1f) > 0f) {
+                    // 가진 강화석 A (2026-12-02 사용자 "강화석 A" — previews/used/gacha_stones_abc.png · tools/ui_preview/gacha_stones_preview.js):
+                    //  등급 칸 + 강화석 그림 (유리 코어 큐브, 칸의 72% · 왼쪽 14% · 위 10%) + 오른쪽 아래 개수 30 (칸 오른쪽 끝 −12 · 아래 −22). 등급 이름은 칸 색으로 (장비 가방 칸과 같은 모양)
+                    GsPic(StoneSprite(t6[k]), x + cs * 0.14f, cyc + cs * 0.1f, cs * 0.72f, cs * 0.72f, W, true);
+                    GsTx((st != null ? st.StoneAmount : 0).ToString("N0"), x + cs - 12f, cyc + cs - 22f, 30f, W, 2);
+                } else {   // gacha_stone_pics 0 = 예전 (등급 이름 + 개수 글자)
+                    GsTx(GsGrade[g6[k]].name, x + cs / 2f, cyc + 44f, 28f, W);
+                    GsTx((st != null ? st.StoneAmount : 0).ToString("N0"), x + cs / 2f, cyc + 94f, 34f, W);
+                }
             }
         } else {
             GsTx("최근 뽑은 장비", 60f, ry + 16f, 30f, GsC("#e6f4ff"), 1);
