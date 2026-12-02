@@ -292,12 +292,42 @@ public partial class RemasterUI
         float sortDown = Tuning.Get("equip_sort_down", 12f);
         float chipBottom = 4f * 1.709f + sortDown + SoChipH * K;
         float inset = chipBottom - SoRowH + Tuning.Get("equip_bag_under_sort", 0f);
-        foreach(var v in soViews) if(v != null && Mathf.Abs(v.offsetMax.y + inset) > 0.01f) v.offsetMax = new Vector2(v.offsetMax.x, -inset);
+        // 스크롤해도 장비가 정렬 줄에 붙지 않게 (2026-12-02 사용자 "스크롤하면 등급 · 강화 · 잠재력 UI 에 너무 가까워져, 지금 이미지만큼 딱 되게"):
+        //  예전 = 보는 칸 위 끝이 칩 바로 아래 + 격자 위 여백 30 (흐림 30 안) → 스크롤하면 장비가 흐려지면서 칩 바로 밑까지 올라왔어요
+        //  지금 = 보는 칸 위 끝을 '맨 위일 때 첫 줄 자리 − 흐림' 까지 내리고, 격자 위 여백 · 흐림을 equip_bag_fade (6) 로 줄여요
+        //  → 맨 위일 때 모습은 그대로, 스크롤하면 그 선에서 잘려요 (equip_bag_clip 0 = 예전)
+        float bagFade = Mathf.Max(1f, Tuning.Get("equip_bag_fade", 6f));
+        foreach(var v in soViews) {
+            if(v == null) continue;
+            float want = -(inset + SoClipExtra(v, bagFade));
+            if(Mathf.Abs(v.offsetMax.y - want) > 0.01f) v.offsetMax = new Vector2(v.offsetMax.x, want);
+        }
         // 정렬 줄(등급·강화·잠재력·세트·최신): 탭 줄 아래 4px + equip_sort_down 단위 더 아래 (2026-11-28 사용자 "얘네 조금만 내려 줘")
         if(soRow != null) {
             float sy = -(soMenuH + 4f * 1.709f + sortDown);
             if(Mathf.Abs(soRow.anchoredPosition.y - sy) > 0.01f) soRow.anchoredPosition = new Vector2(soRow.anchoredPosition.x, sy);
         }
+    }
+
+    // 보는 칸 하나: 처음 격자 위 여백(원래 30, 처음 본 값 기억)을 흐림 폭만 남기고 보는 칸 위 끝으로 옮겨요
+    //  돌려주는 값 = 보는 칸 위 끝을 더 내릴 양 (칸 부모 단위 · 격자 배율 반영). 흐림은 위아래 같이 바뀌어요 (아래는 여백 30 이 그대로라 끝 줄은 안 흐려요)
+    readonly System.Collections.Generic.Dictionary<RectTransform, int> soPadTop0 = new System.Collections.Generic.Dictionary<RectTransform, int>();
+    float SoClipExtra(RectTransform v, float fade)
+    {
+        var sr = v.GetComponentInParent<ScrollRect>();
+        var content = sr != null ? sr.content : null;
+        var lg = content != null ? content.GetComponent<LayoutGroup>() : null;
+        if(lg == null) return 0f;
+        if(!soPadTop0.TryGetValue(v, out int p0)) { p0 = Mathf.Max(lg.padding.top, 30); soPadTop0[v] = p0; }   // 30 = 원래 여백 (GlobalStyleUI 흐림 30 과 같아요)
+        bool on = Tuning.Get("equip_bag_clip", 1f) > 0f;
+        int f = on ? Mathf.RoundToInt(fade) : p0;
+        if(lg.padding.top != f) { lg.padding.top = f; LayoutRebuilder.MarkLayoutForRebuild(content); }
+        var rm = v.GetComponent<RectMask2D>();
+        int soft = on ? f : Mathf.RoundToInt(Tuning.Get("scroll_fade", 30f));
+        if(rm != null && rm.softness.y != soft) rm.softness = new Vector2Int(rm.softness.x, soft);
+        if(!on) return 0f;
+        float k = v.parent != null && v.parent.lossyScale.y > 0f ? content.lossyScale.y / v.parent.lossyScale.y : 1f;
+        return (p0 - f) * k;
     }
 
     bool SetupEquipSortBar()

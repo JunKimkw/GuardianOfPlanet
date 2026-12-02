@@ -34,6 +34,7 @@ public partial class RemasterUI
         var cg = tab.GetComponent<CanvasGroup>(); if(cg == null) cg = tab.AddComponent<CanvasGroup>();
         bool on = Tuning.Get("result_new", 1f) > 0f;
         cg.alpha = on ? 0f : 1f;
+        cg.blocksRaycasts = !on; cg.interactable = !on;   // 숨긴 예전 결과 창이 열린 창의 터치를 막지 않게 (2026-12-02)
         if(!on) return;
         if(rsInst == null) rsInst = FindAnyObjectByType<RemasterUI>();
         if(rsInst == null) { cg.alpha = 1f; return; }
@@ -52,8 +53,13 @@ public partial class RemasterUI
         yield return null;   // 원래 코드가 같은 프레임에 보상 칸을 채운 뒤에 읽어요
         if(tab == null || !tab.activeInHierarchy) yield break;
         MapFont();
-        rsLayer = Stretch("ResultA", modalRoot);
-        var cv = rsLayer.gameObject.AddComponent<Canvas>(); cv.overrideSorting = true; cv.sortingOrder = Mathf.RoundToInt(Tuning.Get("result_sort", 450f));   // 증강 고르기(500) 아래
+        // 모든 창 뒤에 (2026-12-02 사용자 "승리랑 패배 창은 무조건 창들 뒤에 뜨게 · 뜨는 건 상관없는데 가려지면 안 되니까")
+        //  우리 아래 캔버스(정렬 0) = 전투 화면 위 · 옛 창(상점 · 장비 · 랭킹 … 1 · 2) 과 우리 창(증강 창 · 환생 … 20) 아래. 누르는 곳이 없어서 아래에 둬도 돼요
+        //  result_under 0 = 예전 (우리 창 위 result_sort 450)
+        bool under = Tuning.Get("result_under", 1f) > 0f && underRoot != null;
+        rsLayer = Stretch("ResultA", under ? underRoot : modalRoot);
+        if(!under) { var cv = rsLayer.gameObject.AddComponent<Canvas>(); cv.overrideSorting = true; cv.sortingOrder = Mathf.RoundToInt(Tuning.Get("result_sort", 450f)); }   // 증강 고르기(500) 아래
+        rsLayer.SetAsLastSibling();
         var fit = rsLayer.gameObject.AddComponent<RemasterWidthFit>();
         var dim = Stretch("Dim", rsLayer).gameObject.AddComponent<Image>(); dim.color = new Color(5f / 255f, 7f / 255f, 26f / 255f, 0.45f); dim.raycastTarget = false;
         var frame = Rect("Frame", rsLayer, new Vector2(1080, 2340), Vector2.zero);

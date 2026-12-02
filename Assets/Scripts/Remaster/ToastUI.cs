@@ -66,7 +66,7 @@ public partial class RemasterUI
         float dy = (h - dot) / 2f;
         Plate(holder, "tt_dot", 5f, dy, dot, dot, 0f).color = kc;
         var ic = PxAt("Icon", holder, 5f + dot / 2f, h / 2f, dot * 0.62f, dot * 0.62f).gameObject.AddComponent<Image>();
-        ic.sprite = Skin(icon); ic.preserveAspect = true; ic.raycastTarget = false;
+        ic.sprite = SkinRaw(icon); ic.preserveAspect = true; ic.raycastTarget = false;   // 색 점 위 흰 체크 그대로 (새 초록 체크는 초록 점에 묻혀요)
         var tx = PxTextG(holder, text, 5f + dot + 8f, h / 2f, fs * k, Color.white, 1.4f, TextAlignmentOptions.Left);
         var trt = tx.rectTransform; trt.sizeDelta = new Vector2((tw + 8f) * K, lines.Length * lineH * K + 4f * K);
         trt.anchoredPosition = new Vector2((5f + dot + 8f + (tw + 8f) / 2f) * K, trt.anchoredPosition.y);

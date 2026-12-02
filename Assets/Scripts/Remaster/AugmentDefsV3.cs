@@ -386,6 +386,23 @@ public static partial class AugmentDefs
 
     static string TagPicV3(AugTag t)
     {
+        // 키워드 아이콘 새로 (2026-12-02 사용자 고름: 단련 = 모루 + 달군 쇠 · 규칙 = 카드 두 장 + ! · 무기 = 우리 우주선 + 탄)
+        //  그림 = tools/ui_preview/aug_icons_v3.js kwexport → Resources/RemasterUI/KwV3_* · kw_icon_v3 0 = 예전 그림
+        if(Tuning.Get("kw_icon_v3", 1f) > 0f) {
+            switch(t) {
+                case AugTag.Crit: return "KwV3_Crit";
+                case AugTag.Thunder: return "KwV3_Thunder";
+                case AugTag.Frost: return "KwV3_Frost";
+                case AugTag.Chain: return "KwV3_Forge";
+                case AugTag.Guard: return "KwV3_Guard";
+                case AugTag.Curse: return "KwV3_Soul";
+                case AugTag.Gravity: return "KwV3_Chrono";
+                case AugTag.Split: return "KwV3_Hunt";
+                case AugTag.Treasure: return "KwV3_Bounty";
+                case AugTag.Rule: return "KwV3_Rule";
+                case AugTag.Weapon: return "KwV3_Weapon";
+            }
+        }
         switch(t) {
             case AugTag.Gravity: return "PictoIcon_Clock_1";
             case AugTag.Rule: return "ItemIcon_Star_Purple";

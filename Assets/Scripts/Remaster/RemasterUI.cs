@@ -127,7 +127,21 @@ public partial class RemasterUI : MonoBehaviour
 
     // ---- 스킨 이미지
     readonly Dictionary<string, Sprite> skinCache = new Dictionary<string, Sprite>();
+    // 게임 UI 아이콘 새 그림 (2026-12-02 사용자 고름: 체크 B (끝 별 뺌) · 보스 D = 게임 해골 ItemIcon_Skull + 금 왕관 · 불꽃 A · 자물쇠 B · 관통 C — previews/used/ui_icons_abc.png)
+    //  그림 = tools/ui_preview/ui_icons_v3.js export → Resources/RemasterUI/IconV3_* (증강 아이콘과 같은 만화풍)
+    //  원래 이름으로 불러도 새 그림을 줘요 (새 그림이 없으면 원래 그림) · ui_icon_v3 0 = 예전 흰 그림
+    //  (23 Ore · 34 시계 · 60 던전은 지금 화면에 안 나와서 안 바꿨어요 — 광산 상점은 upi_ 그림, 던전 광고는 입장권 고르기 카드)
+    static readonly Dictionary<string, string> IconV3Map = new Dictionary<string, string> {
+        { "PictoIcon_Check_1", "IconV3_Check" }, { "PictoIcon_Boss", "IconV3_Boss" }, { "PictoIcon_Fire", "IconV3_Fire" },
+        { "PictoIcon_Lock_1", "IconV3_Lock" }, { "Icon_Arrow_Next2", "IconV3_Pierce" } };
+    static bool IconV3On => Tuning.Get("ui_icon_v3", 1f) > 0f;
     Sprite Skin(string name)
+    {
+        if(name != null && IconV3On && IconV3Map.TryGetValue(name, out var v3)) { var n = SkinRaw(v3); if(n != null) return n; }
+        return SkinRaw(name);
+    }
+    // 원래 그림 그대로 — 색 판 위에 흰 표시로 얹는 체크 (알림 점 · 구매 완료 동그라미 · 광산 고르기 칸): 초록 체크면 같은 색 판에 묻혀요
+    Sprite SkinRaw(string name)
     {
         if(skinCache.TryGetValue(name, out var s)) return s;
         s = Resources.Load<Sprite>("RemasterUI/" + name);
@@ -1023,6 +1037,12 @@ public partial class RemasterUI : MonoBehaviour
 
     static string SlotIcon(string id)
     {
+        // 공격력 · 연사 · 치명 = 퀘스트 · 정보 창과 같은 능력치 그림 (2026-12-02 사용자 "정보나 다른 창에서도 똑같은 아이콘으로") · ui_icon_v3 0 = 예전
+        if(IconV3On) switch(id) {
+            case "dmg": return "IconV3_Stat_Dmg";
+            case "speed": return "IconV3_Stat_Rate";
+            case "crit": return "IconV3_Stat_CritP";   // 치명 +%p = 치명타 확률
+        }
         switch(id) {
             case "dmg": return "Icon_Sword01";
             case "speed": return "ItemIcon_Energy_Blue";
@@ -1059,7 +1079,7 @@ public partial class RemasterUI : MonoBehaviour
             img.sprite = Skin(SlotIcon(id));
             img.preserveAspect = true;
             if(img.sprite == null) img.color = Color.clear;
-            else if(id == "pierce") img.color = new Color(1f, 0.55f, 0.15f);   // 흰 화살표라 주황으로
+            else if(id == "pierce" && !IconV3On) img.color = new Color(1f, 0.55f, 0.15f);   // 흰 화살표라 주황으로 (새 관통 그림은 색이 있어서 그대로)
         }
         Label(cell, SlotShort(id), new Vector2(190, 38), new Vector2(0, -56), 28, new Color(0.28f, 0.18f, 0.4f), FontStyles.Bold);
     }
@@ -1784,8 +1804,9 @@ public partial class RemasterUI : MonoBehaviour
     public void ShowRebirth()
     {
         if(!EnsureBuilt() || mgr == null || !mgr.Loaded) return;
-        mgr.PauseForUI();
+        // 환생 창 A 는 원정을 멈추지 않아요 (2026-12-02 사용자 "밑에서 어떤 창을 켜도 원정 스테이지는 멈추지 마" — 증강 · 룰렛은 닫힌 뒤에, PopupQueueUI)
         if(ShowRebirthA()) return;   // 환생 창 A + 영원한 힘 B (RebirthUI.cs)
+        mgr.PauseForUI();            // 예전 창 (rb_ui_a 0) 만 멈춰요
         var p = OpenModal(new Vector2(980, 1600), out Action close);
         BuildRebirth(p, close);
     }

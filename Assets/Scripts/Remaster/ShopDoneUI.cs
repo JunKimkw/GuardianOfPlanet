@@ -204,7 +204,7 @@ public partial class RemasterUI
         float tw = MeasureG("구매 완료", 19f), x0 = 180f - (30f + 8f + tw) / 2f;
         Plate(s, "sh_check", x0, 16f, 30f, 30f, 0f);
         var ck = PxAt("Check", s, x0 + 15f, 31f, 18f, 18f).gameObject.AddComponent<Image>();   // 글꼴에 ✓ 가 없을 수 있어서 게임 체크 그림
-        ck.sprite = Skin("PictoIcon_Check_1"); ck.preserveAspect = true; ck.raycastTarget = false; if(ck.sprite == null) ck.color = Color.clear;
+        ck.sprite = SkinRaw("PictoIcon_Check_1"); ck.preserveAspect = true; ck.raycastTarget = false; if(ck.sprite == null) ck.color = Color.clear;   // 동그라미 위 흰 체크 그대로
         PxTextG(s, "구매 완료", x0 + 38f, 31f, 19f, Color.white, 2f, TextAlignmentOptions.Left);
         string sub = d.title + (string.IsNullOrEmpty(d.price) ? "" : " · " + d.price);
         PxTextG(s, sub, 180f, 61.5f, 11.5f, Hex("#cfd8ff")).characterSpacing = Tuning.Get("shop_price_cspace", 4f) * 0.5f;

@@ -96,7 +96,7 @@ public partial class RemasterUI
             Plate(s, "ap_chip_bg", ix, chipY, chipW, 19f, 0f);
             Plate(s, "ap_chip_ring", ix, chipY, chipW, 19f, 0f).color = tcol;
             var tic = PxAt("TagIcon", s, ix + 5.5f + 6.5f, chipY + 9.5f, 13f, 13f).gameObject.AddComponent<Image>();
-            tic.sprite = Skin(weaponCard ? "ItemIcon_Gear_Sword" : AugmentDefs.TagPic(tag)); tic.preserveAspect = true; tic.raycastTarget = false;
+            tic.sprite = Skin(weaponCard ? AugmentDefs.TagPic(AugTag.Weapon) : AugmentDefs.TagPic(tag)); tic.preserveAspect = true; tic.raycastTarget = false;
             PxTextG(s, tname, ix + 5.5f + 13f + 3f, chipY + 9.5f, 10f, Color.white, 1f, TextAlignmentOptions.Left);
             string gname = AugmentDefs.GradeName(d.grade);
             PxTextG(s, gname, ix + chipW + 6f, chipY + 9.5f, 10f, AugmentDefs.GradeColor(d.grade), 1f, TextAlignmentOptions.Left);
@@ -106,7 +106,7 @@ public partial class RemasterUI
             // 줄 2: 그림 칸 · 이름 · NEW/★ · 설명
             float ry = iy + 30f + 7f;
             Plate(s, "ap_tile_" + gk, ix, ry, 62f, 62f, 0f);
-            var sp = weaponCard ? Skin("ItemIcon_Gear_Sword") : AwIcon(d);
+            var sp = weaponCard ? Skin(AugmentDefs.TagPic(AugTag.Weapon)) : AwIcon(d);
             if(sp == null) sp = Skin(AugmentDefs.TagPic(tag));
             var ic = PxAt("Icon", s, ix + 31f, ry + 31f, 41f, 41f).gameObject.AddComponent<Image>();
             ic.sprite = sp; ic.preserveAspect = true; ic.raycastTarget = false;
@@ -335,34 +335,53 @@ public partial class RemasterUI
             MdHit(cr, cx, cy, 332f, 86f, () => pick(idx));
             // 그림 칸
             Plate(cr, "ap2_tile_" + gk, cx + 14.5f, cy + 17f, 52f, 52f, 0f);
-            var sp = weaponCard ? Skin("ItemIcon_Gear_Sword") : AwIcon(d);
+            var sp = weaponCard ? Skin(AugmentDefs.TagPic(AugTag.Weapon)) : AwIcon(d);
             if(sp == null) sp = Skin(AugmentDefs.TagPic(d.tag));
             var ic = PxAt("Icon", cr, cx + 14.5f + 26f, cy + 17f + 26f, 36.4f, 36.4f).gameObject.AddComponent<Image>();
             ic.sprite = sp; ic.preserveAspect = true; ic.raycastTarget = false;
             // 키워드 문장 (오른쪽 아래) · 켜지는 시너지
             var embs = new List<(string pic, Color col)>();
+            var embNm = new List<string>();   // 키워드 이름 (알약 F)
             syns[i] = new List<(AugTag t, int to)>();
-            if(weaponCard) embs.Add(("ItemIcon_Gear_Sword", new Color(1f, 0.45f, 0.12f)));
-            else if(d.tag == AugTag.Weapon || d.planetOnly) embs.Add(("ItemIcon_Gear_Sword", AugmentDefs.TagColor(AugTag.Weapon)));
+            if(weaponCard) { embs.Add((AugmentDefs.TagPic(AugTag.Weapon), new Color(1f, 0.45f, 0.12f))); embNm.Add("무기"); }
+            else if(d.tag == AugTag.Weapon || d.planetOnly) { embs.Add((AugmentDefs.TagPic(AugTag.Weapon), AugmentDefs.TagColor(AugTag.Weapon))); embNm.Add("무기"); }
             else {
                 var tags = new List<AugTag> { d.tag };
                 if(d.tag2.HasValue && d.tag2.Value != d.tag) tags.Add(d.tag2.Value);
                 foreach(var t in tags) {
-                    embs.Add((AugmentDefs.TagPic(t), AugmentDefs.TagColor(t)));
+                    embs.Add((AugmentDefs.TagPic(t), AugmentDefs.TagColor(t))); embNm.Add(AugmentDefs.TagName(t));
                     if(!isNew || !AugmentDefs.IsMain(t) || !AugmentDefs.SynergyReady(t)) continue;
                     int to = mgr.TagCount(t) + 1;
                     if(Array.IndexOf(AugmentDefs.SetTiers, to) >= 0) syns[i].Add((t, to));
                 }
             }
             embList[i] = embs;
-            float embW = embs.Count * 17f + (embs.Count - 1) * 2f;
-            float ex = cx + 317.5f - embW, ey = cy + 56.5f;
-            for(int k = 0; k < embs.Count; k++) {
-                float x = ex + k * 19f;
-                Plate(cr, "ap2_emb_bg", x, ey, 17f, 17f, 0f);
-                Plate(cr, "ap2_emb_ring", x, ey, 17f, 17f, 0f).color = embs[k].col;
-                var ei = PxAt("Emb", cr, x + 8.5f, ey + 8.5f, 11.2f, 11.2f).gameObject.AddComponent<Image>();
-                ei.sprite = Skin(embs[k].pic); ei.preserveAspect = true; ei.raycastTarget = false;
+            float ey = cy + 56.5f, embW, ex;
+            if(Tuning.Get("kw_pill", 1f) > 0f) {
+                // 키워드 이름 알약 F (2026-12-02 사용자 "F 이름 알약으로" = previews/new/keyword_badge_more.png F · tools/ui_preview/aug_icons_v3.js kw3)
+                //  높이 18 (위 ey - 0.5) · ap5_pill_bg (rgba(11,16,48,.85)) + ap5_pill_ring (테두리 1.5, 키워드색) · 왼 2 + 아이콘 14.45 + 2 + 이름 9.5 외곽선 + 오른 6 · 알약 사이 3
+                var pw = new float[embs.Count]; embW = 0f;
+                for(int k = 0; k < embs.Count; k++) { pw[k] = 2f + 14.45f + 2f + MeasureG(embNm[k], 9.5f) + 6f; embW += pw[k] + (k > 0 ? 3f : 0f); }
+                ex = cx + 317.5f - embW;
+                float px = ex;
+                for(int k = 0; k < embs.Count; k++) {
+                    Plate(cr, "ap5_pill_bg", px, ey - 0.5f, pw[k], 18f, 0f);
+                    Plate(cr, "ap5_pill_ring", px, ey - 0.5f, pw[k], 18f, 0f).color = embs[k].col;
+                    var ei = PxAt("Emb", cr, px + 2f + 7.225f, ey + 8.5f, 14.45f, 14.45f).gameObject.AddComponent<Image>();
+                    ei.sprite = Skin(embs[k].pic); ei.preserveAspect = true; ei.raycastTarget = false;
+                    apRrTexts.Add(PxTextG(cr, embNm[k], px + 18.45f, ey + 8.5f, 9.5f, Color.white, 1f, TextAlignmentOptions.Left));   // 외곽선은 GameFontAll 뒤에 (리롤 알약 글과 같이)
+                    px += pw[k] + 3f;
+                }
+            } else {
+                embW = embs.Count * 17f + (embs.Count - 1) * 2f;
+                ex = cx + 317.5f - embW;
+                for(int k = 0; k < embs.Count; k++) {
+                    float x = ex + k * 19f;
+                    Plate(cr, "ap2_emb_bg", x, ey, 17f, 17f, 0f);
+                    Plate(cr, "ap2_emb_ring", x, ey, 17f, 17f, 0f).color = embs[k].col;
+                    var ei = PxAt("Emb", cr, x + 8.5f, ey + 8.5f, 11.2f, 11.2f).gameObject.AddComponent<Image>();
+                    ei.sprite = Skin(embs[k].pic); ei.preserveAspect = true; ei.raycastTarget = false;
+                }
             }
             // 리롤 = 알약 버튼 A (2026-12-02 사용자 "A 좋다" = previews/used/aug_pick12_abc_A선택.png · tools/ui_preview/aug_pick12_preview.js A)
             //  높이 26 · 오른쪽 14.5 · 위 12.5 · 테두리 2 + 왼 여백 7 + [↻ ap4_rr_glyph 13 | ▶ ItemIcon_Video 14 | 다이아 14] + 4 + 글 10.5 외곽선 1.2 + 오른 여백 9 + 테두리 2
@@ -651,14 +670,14 @@ public partial class RemasterUI
         string gk = d.grade == AugGrade.Gold ? "gold" : d.grade == AugGrade.Prism ? "prism" : "silver";
         Plate(p, "aws_row", x, y, 264f, 32f, 0f);
         Plate(p, "aws_tile_" + gk, x + 5f, y + 4f, 24f, 24f, 0f);
-        var sp = weaponCard ? Skin("ItemIcon_Gear_Sword") : AwIcon(d);
+        var sp = weaponCard ? Skin(AugmentDefs.TagPic(AugTag.Weapon)) : AwIcon(d);
         if(sp == null) sp = Skin(AugmentDefs.TagPic(d.tag));
         var ic = PxAt("Icon", p, x + 17f, y + 16f, 17f, 17f).gameObject.AddComponent<Image>();
         ic.sprite = sp; ic.preserveAspect = true; ic.raycastTarget = false; if(sp == null) ic.color = Color.clear;
         // 키워드 문장 (오른쪽)
         var embs = new List<(string pic, Color col)>();
-        if(weaponCard) embs.Add(("ItemIcon_Gear_Sword", new Color(1f, 0.45f, 0.12f)));
-        else if(d.tag == AugTag.Weapon || d.planetOnly) embs.Add(("ItemIcon_Gear_Sword", AugmentDefs.TagColor(AugTag.Weapon)));
+        if(weaponCard) embs.Add((AugmentDefs.TagPic(AugTag.Weapon), new Color(1f, 0.45f, 0.12f)));
+        else if(d.tag == AugTag.Weapon || d.planetOnly) embs.Add((AugmentDefs.TagPic(AugTag.Weapon), AugmentDefs.TagColor(AugTag.Weapon)));
         else {
             embs.Add((AugmentDefs.TagPic(d.tag), AugmentDefs.TagColor(d.tag)));
             if(d.tag2.HasValue && d.tag2.Value != d.tag) embs.Add((AugmentDefs.TagPic(d.tag2.Value), AugmentDefs.TagColor(d.tag2.Value)));

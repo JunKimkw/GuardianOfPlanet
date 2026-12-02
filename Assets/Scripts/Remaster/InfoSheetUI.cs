@@ -13,6 +13,9 @@ using TMPro;
 public partial class RemasterUI
 {
     const float IfT = 410f, IfH = 2048f, IfBot = 180f;
+    // 레벨 보너스 (2026-12-02 사용자 B안): 능력치 8칸(제목 줄 + 2줄 = 382) → 레벨 보너스 한 칸(166) — 줄어든 216 만큼 창 위 끝을 내려요
+    const float IfLvSaved = 216f;
+    float ifTop = IfT;   // 이번에 연 창의 위 끝 (열 때 정해요 — 열린 동안 Tuning 이 바뀌어도 자리가 안 어긋나게)
     GameObject ifPage;
     RectTransform ifLayer, ifRoot;
     CanvasGroup ifPageCg;
@@ -55,11 +58,12 @@ public partial class RemasterUI
         dim.offsetMin = new Vector2(0f, IfBot);
         dim.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.45f);
         dim.gameObject.AddComponent<Button>().onClick.AddListener(IfClose);
-        ifRoot = Rect("Sheet", ifLayer, new Vector2(1080f, IfH - IfT), Vector2.zero);
+        ifTop = IfT + (StatsManager.LevelBonusOn ? IfLvSaved : 0f);
+        ifRoot = Rect("Sheet", ifLayer, new Vector2(1080f, IfH - ifTop), Vector2.zero);
         ifRoot.anchorMin = ifRoot.anchorMax = new Vector2(0.5f, 0f);
         ifRoot.pivot = new Vector2(0.5f, 0f);
         float hc = host.rect.height > 0f ? host.rect.height : IfH, wc = host.rect.width > 0f ? host.rect.width : 1080f;
-        float s = Mathf.Min(1f, (hc - 20f) / (IfH - IfT), wc / 1080f);
+        float s = Mathf.Min(1f, (hc - 20f) / (IfH - ifTop), wc / 1080f);
         ifKey = null;
         StartCoroutine(SlideIn(ifRoot, s));   // 아래에서 올라와요 (모든 창)
     }
@@ -79,7 +83,7 @@ public partial class RemasterUI
         var rt = Rect("E", ifRoot, new Vector2(w, h), Vector2.zero);
         rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
         rt.pivot = new Vector2(0f, 1f);
-        rt.anchoredPosition = new Vector2(x, -(y - IfT));
+        rt.anchoredPosition = new Vector2(x, -(y - ifTop));
         return rt;
     }
     Image IfBox(Sprite s, float x, float y, float w, float h, Color c)
@@ -125,6 +129,28 @@ public partial class RemasterUI
         ("골드 획득", StatsData.TypeofStat.ExtraMoney, "Stat Point/Stats Upgrade/Viewport/contents/Extra Gold/Stat UI/Icon"),
         ("경험치 획득", StatsData.TypeofStat.ExtraEXP, "Stat Point/Stats Upgrade/Viewport/contents/Extra EXP/Stat UI/Icon"),
     };
+    // 능력치 그림 = 퀘스트 스탯 그림과 같게 (2026-12-02 사용자 "퀘스트 아이콘에 들어가는 데미지 · 공격 속도 이런 거 정보나 다른 창에서도 똑같은 아이콘으로")
+    //  예전 = 원래 능력치 창 그림 (데미지 · 공격 속도 = 검, 총알 속도 = 활, 치명 둘 = 같은 폭발, 스턴 = 시계, 경험치 = 해골) · ui_icon_v3 0 = 예전 · 새 그림이 없으면 예전
+    static string StatIconV3(StatsData.TypeofStat t)
+    {
+        switch(t) {
+            case StatsData.TypeofStat.Damage: return "IconV3_Stat_Dmg";
+            case StatsData.TypeofStat.Attack_Speed: return "IconV3_Stat_Rate";
+            case StatsData.TypeofStat.Attack_Bullet_Speed: return "IconV3_Stat_BSpeed";
+            case StatsData.TypeofStat.CritChance: return "IconV3_Stat_CritP";
+            case StatsData.TypeofStat.CritDamage: return "IconV3_Stat_CritD";
+            case StatsData.TypeofStat.StunPercent: return "IconV3_Stat_Stun";
+            case StatsData.TypeofStat.ExtraMoney: return "IconV3_Stat_Gold";
+            case StatsData.TypeofStat.ExtraEXP: return "IconV3_Stat_Exp";
+        }
+        return null;
+    }
+    Sprite IfStatPic(StatsData.TypeofStat t, string oldPath)
+    {
+        string v3 = IconV3On ? StatIconV3(t) : null;
+        var s = v3 != null ? Skin(v3) : null;
+        return s != null ? s : IfS(oldPath);
+    }
     static string IfFinal(StatsData.TypeofStat t)
     {
         var p = Player.instance; var sm = StatsManager.instance;
@@ -194,7 +220,7 @@ public partial class RemasterUI
         // 색: 원래 창의 밝은 파랑 → 다른 창(원정·증강·서랍)과 같은 남색 계열 (2026-11-28 사용자 "정보 창이 다른 창에 비해 너무 밝아")
         //  예전 값: 판 #0796f8 · 지붕 #0e7ff2 · 칸 #056dd8 · 사진 #0e69f2 · 무기 칸 #0b4fb0 · 흐린 글 #cfe4ff
         Color W = Color.white, dimText = Hex("#cfd8ff"), frameBlue = Hex("#323d7c");
-        const float T = IfT;
+        float T = ifTop;
         float sh = IfH - IfBot - 24f - T;
         // 판 · 지붕 · 제목 · 닫기
         IfBox(IfS("Bg"), 0f, T, 1080f, sh, Hex("#232b62")).raycastTarget = true;
@@ -280,8 +306,25 @@ public partial class RemasterUI
             IfTx("Lv." + ws[i].lv, x + 300f, wy + 81f, 28f, Hex("#ffe14a"), 2);
         }
 
-        // 능력치 4 × 2
         float hy = wy + 140f;
+        if(StatsManager.LevelBonusOn) {
+            // 레벨 공격력 (2026-12-02 사용자 B안 — 능력치 8칸 · 포인트 · 초기화 대신 한 칸, 창은 그만큼 짧아져요 ifTop)
+            //  사용자 "그냥 공격력만 주고 싶은데 잘 해 봐 밸런스": 레벨이 주는 건 공격력 하나 = 기본 공격력(레벨마다 오름) × (1 + 레벨 보너스)
+            //  → 그 값과 '다음 레벨 +N' 을 보여 줘요 (예전 칸은 보너스 % 만 보여서 레벨당 +0.1% 로 작아 보였어요 — 실제로는 레벨마다 +1 ~ 3%)
+            //  제목 줄(다른 묶음과 같은 30 · 오른쪽 흐린 설명 24) + 칸 1000 × 120 (기록 칸과 같은 판 · 색): 데미지 그림 88 · '공격력 4,463' 40 · '기본 2,610 · 보너스 +71%' 24 · 오른쪽 '다음 레벨 +38' 26
+            int lvl = p.Lvl;
+            float lbNow = StatsManager.LevelBonusAt(lvl), lbNext = StatsManager.LevelBonusAt(lvl + 1);
+            float baseNow = Player.LevelAttackAt(lvl), atkNow = baseNow * (1f + lbNow), atkNext = Player.LevelAttackAt(lvl + 1) * (1f + lbNext);
+            IfTx("레벨 공격력", 60f, hy + 26f, 30f, W, 1);
+            IfTx("레벨이 오를 때마다 올라요", 1020f, hy + 26f, 24f, dimText, 2);
+            IfBox(frame, 40f, hy + 46f, 1000f, 120f, frameBlue);
+            IfPic(IfStatPic(StatsData.TypeofStat.Damage, IfStats[0].icon), 62f, hy + 62f, 88f, 88f, W);
+            IfTx($"공격력 <color=#7dff9a>{atkNow:N0}</color>", 172f, hy + 92f, 40f, W, 1);
+            IfTx(lbNow > 0f ? $"기본 {baseNow:N0} · 보너스 +{lbNow * 100f:0.#}%" : $"기본 {baseNow:N0} · 30레벨부터 보너스", 172f, hy + 138f, 24f, dimText, 1);
+            if(atkNext > atkNow + 0.5f) IfTx($"다음 레벨 <color=#ffe14a>+{atkNext - atkNow:N0}</color>", 1012f, hy + 106f, 26f, W, 2);
+            return;
+        }
+        // 능력치 4 × 2 (level_bonus 0 = 예전 능력치 포인트)
         IfTx("능력치", 60f, hy + 26f, 30f, W, 1);
         var gray = IfS("Stat Point/Stats UI/Stats Point");
         IfBox(gray, 600f, hy, 210f, 56f, W);
@@ -297,7 +340,7 @@ public partial class RemasterUI
             float x = 40f + (i % 4) * (tw + 20f), y = y0 + (i / 4) * (th + 12f);
             int lv = sm != null ? sm.getStatLevel(sd.type) : 0, cost = sm != null ? sm.NextCost(sd.type) : -1;
             IfBox(frame, x, y, tw, th, frameBlue);
-            IfPic(IfS(sd.icon), x + 10f, y + 10f, 48f, 48f, W);
+            IfPic(IfStatPic(sd.type, sd.icon), x + 10f, y + 10f, 48f, 48f, W);
             var vt = IfTx(IfFinal(sd.type), x + 66f, y + 34f, 28f, Hex("#7dff9a"), 1);
             float vw = NsPrefW(vt, vt.text);
             if(vw > 160f) vt.fontSize *= 160f / vw;

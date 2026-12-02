@@ -47,6 +47,20 @@ public class AchievementData : MonoBehaviour
 
     private bool isClaiming = false;
 
+    // 모두 받기 중 (QuestSheetUI.QsClaimAll): 받을 때마다 저장(클라우드까지)하고 소리 내지 않고, 끝에 한 번만 (2026-12-02 사용자 "렉이 걸리고 모두 받기가 바로 안 받아져")
+    public static bool BatchClaim;
+
+    // 보상 칸 안전하게 읽기 (2026-12-02: '고서 @개 획득하기'가 단계 6 · 보상 칸 5 라서 6번째 단계에서 'Reward index error: 5' 가 계속 났어요)
+    //  칸이 모자라면 마지막 칸 값을 써요 (한 번만 경고)
+    static readonly HashSet<string> warnedShort = new HashSet<string>();
+    public long RewardAt(int i)
+    {
+        if(RewardAmount == null || RewardAmount.Count == 0) return 0;
+        if(i >= RewardAmount.Count && warnedShort.Add(id ?? QuestName)) Debug.LogWarning($"[퀘스트] '{QuestName}' 보상 칸이 {RewardAmount.Count}개뿐인데 {i + 1}번째 단계 → 마지막 칸 값으로 줘요 (씬에서 보상 칸을 채우면 고쳐져요)");
+        return RewardAmount[Mathf.Clamp(i, 0, RewardAmount.Count - 1)];
+    }
+    public long CurrentReward => RewardAt(CurrentQuest);
+
     public async void Achieved()
     {
         if(isClaiming) return;
@@ -57,20 +71,20 @@ public class AchievementData : MonoBehaviour
         AchieveButton.interactable = false;
 
         try {
-            SoundManager.Instance.Invoke("playAchieveSFX", SoundManager.Instance.click.length);
+            if(!BatchClaim) SoundManager.Instance.Invoke("playAchieveSFX", SoundManager.Instance.click.length);
 
-            if(CurrentQuest < 0 || CurrentQuest >= RewardAmount.Count) {
+            if(CurrentQuest < 0 || RewardAmount == null || RewardAmount.Count == 0) {
                 Debug.LogError($"Reward index error: {CurrentQuest}");
                 return;
             }
 
-            long rewardValue = RewardAmount[CurrentQuest];
+            long rewardValue = CurrentReward;
 
             // 보상 팝업은 보여주되, 상태 확정은 지금 해버림
             AchievementManager.instance.openRewardTab(this);
 
-            // 보상 지급
-            AchievementManager.RewardPlayer(reType, rewardValue);
+            // 보상 지급 (C 키 시험으로 다 한 퀘스트는 안 줘요 — AchievementManager.DevDone)
+            if(!AchievementManager.DevDone.ContainsKey(this)) AchievementManager.RewardPlayer(reType, rewardValue);
 
             // 업적 상태 갱신
             if(_type == TypeofQuest.Daily)
@@ -90,7 +104,7 @@ public class AchievementData : MonoBehaviour
             AchievementManager.instance.setSliderValue();
             changeQuestGUI();
 
-            await DataPersistenceManager.instance.SaveGame();
+            if(!BatchClaim) await DataPersistenceManager.instance.SaveGame();   // 모두 받기는 끝에 한 번 저장 (QsClaimAll)
         } finally {
             isClaiming = false;
         }
@@ -106,8 +120,8 @@ public class AchievementData : MonoBehaviour
         if(isClaiming) return;
         if(hasEarnedPrize) return;
 
-        if(CurrentQuest < 0 || CurrentQuest >= RewardAmount.Count) {
-            Debug.LogError($"[Achievement] RewardAmount index error. CurrentQuest={CurrentQuest}, Count={RewardAmount.Count}");
+        if(CurrentQuest < 0 || RewardAmount == null || RewardAmount.Count == 0) {
+            Debug.LogError($"[Achievement] RewardAmount index error. CurrentQuest={CurrentQuest}, Count={RewardAmount?.Count}");
             return;
         }
 
@@ -135,7 +149,7 @@ public class AchievementData : MonoBehaviour
         changeQuestGUI();
 
         // 그 다음 보상 지급
-        AchievementManager.RewardPlayer(reType, RewardAmount[Mathf.Clamp(CurrentQuest - (hasEarnedPrize ? 0 : 1), 0, RewardAmount.Count - 1)]);
+        AchievementManager.RewardPlayer(reType, RewardAt(CurrentQuest - (hasEarnedPrize ? 0 : 1)));
 
         // 즉시 저장
         bool saveSuccess = false;

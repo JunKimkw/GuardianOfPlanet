@@ -204,14 +204,17 @@ public partial class RemasterUI
         PxIcon(dsTop, "ItemIcon_Ticket_Gold", 12f + 3f + 8f + 15f, 72f, 30f);
         BtnText(dsTop, $"입장권 {dm.DungeonTicket} / 3", 12f + 3f + 8f + 30f + 6f, 72f, 17f, TextAlignmentOptions.Left, 0f, Navy);   // (2026-11-28 사용자: 입장권 글꼴) 버튼과 같은 글꼴
         // 오른쪽 (2026-11-28 사용자: 이 부분 UI 바꿔 줘): 다시 채워지는 시간 칩 + 노랑 둥근 + (안내 창 버튼과 같은 그림)
-        //  입장권은 자정(기기 시간)에 3장으로 채워져요 (DungeonManager.SaveData) → 3장 미만이면 "05:12:33 뒤 3장", 가득이면 "가득"
+        //  입장권은 자정(기기 시간)에 3장으로 채워져요 (DungeonManager.SaveData) → 3장 미만이면 "05:12:33 뒤 3장"
+        //  3장이면 칩 없음 (2026-12-02 사용자 "가득이라는 문구 그냥 없애 줘" — 예전엔 노랑 '가득' 칩)
         float px = 12f + 336f - 3f - 6f - 34f;
         bool full = dm.DungeonTicket >= 3;
-        var left = System.DateTime.Today.AddDays(1) - System.DateTime.Now;
-        string chip = full ? "가득" : $"{(int)left.TotalHours:00}:{left.Minutes:00}:{left.Seconds:00} 뒤 3장";
-        float cw = MeasureG(chip, 12f) + 20f;
-        Plate(dsTop, full ? "chip_yellow" : "chip_dark", px - 6f - cw, 60f, cw, 24f, 1f);
-        PxText(dsTop, chip, px - 6f - cw / 2f, 72f, 12f, full ? Hex("#3a2000") : Hex("#e2d6ff"));
+        if(!full) {
+            var left = System.DateTime.Today.AddDays(1) - System.DateTime.Now;
+            string chip = $"{(int)left.TotalHours:00}:{left.Minutes:00}:{left.Seconds:00} 뒤 3장";
+            float cw = MeasureG(chip, 12f) + 20f;
+            Plate(dsTop, "chip_dark", px - 6f - cw, 60f, cw, 24f, 1f);
+            PxText(dsTop, chip, px - 6f - cw / 2f, 72f, 12f, Hex("#e2d6ff"));
+        }
         Plate(dsTop, "nt_btn_y", px, 57f, 34f, 30f, 4f);
         BtnText(dsTop, "+", px + 17f, 71.5f, 20f, TextAlignmentOptions.Center, 0f, Hex("#6a2e00"));
         DsHitBox(dsTop, 12f + 336f - 50f, 50f, 50f, 44f, DsAddTicket);

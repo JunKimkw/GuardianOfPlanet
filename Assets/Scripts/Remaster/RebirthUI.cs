@@ -24,7 +24,7 @@ public partial class RemasterUI
         if(Tuning.Get("rb_ui_a", 1f) <= 0f) return false;
         MapFont();
         // 이미 떠 있으면 새로 만들지 않고 첫 화면으로만 (ShowRebirth 가 PauseForUI 를 한 번 더 불러서, 닫을 때 멈춤이 남았어요 — 2026-11-28 점검)
-        if(rbLayer != null) { if(mgr != null) mgr.ResumeFromUI(); RbBuildA(); return true; }
+        if(rbLayer != null) { RbBuildA(); return true; }   // (2026-12-02 이제 환생 창은 멈추지 않아서 멈춤을 되돌릴 것도 없어요)
         rbLayer = Stretch("Rebirth", modalRoot);
         var cv = rbLayer.gameObject.AddComponent<Canvas>(); cv.overrideSorting = true; cv.sortingOrder = Mathf.RoundToInt(Tuning.Get("aug_pick_sort", 500f));
         rbLayer.gameObject.AddComponent<GraphicRaycaster>();
@@ -48,7 +48,7 @@ public partial class RemasterUI
         openModals = Mathf.Max(0, openModals - 1);
         MdHideFor(false);
         RefreshHUD();
-        if(resume && mgr != null) mgr.ResumeFromUI();
+        // (resume) 예전엔 여기서 멈춤을 풀었어요 — 2026-12-02 부터 환생 창 A 는 멈추지 않아서 풀 것이 없어요 (다른 창의 멈춤을 잘못 풀지 않게 안 불러요)
     }
 
     void RbClear() { if(rbSheet != null) foreach(Transform ch in rbSheet) Destroy(ch.gameObject); }

@@ -105,6 +105,7 @@ public partial class RemasterUI
         var t = PxText(parent, text, cx, cy, size, color, ow, Navy, align, boxW);
         GameFont(t, ow > 0f);
         t.color = color;
+        NlApply(t, NlValue);   // 숫자 글자 사이를 처음부터 (2026-12-02: 다음 프레임에 넣으면 창을 다시 그릴 때마다 숫자가 한 번 옆으로 튀었어요)
         return t;
     }
 

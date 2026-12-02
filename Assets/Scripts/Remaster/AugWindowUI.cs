@@ -15,7 +15,17 @@ public partial class RemasterUI
     int awTab;
     static int awSort;   // 가진 증강 정렬: 0 최신 · 1 세트 · 2 등급 (창을 닫아도 기억)
     string awSelId;
-    float awOwnScrollY;   // 가진 증강 칸을 눌러 다시 그릴 때 지켜 둘 스크롤 자리 (0 = 맨 위)
+    float awOwnScrollY;
+    bool awPaused;        // 이 창이 게임을 멈췄나 (행성 한 판 중에만 멈춰요)
+    RectTransform awOwnContent;   // 가진 증강 스크롤 내용 (다시 그릴 때 자리 지키기)
+
+    // 이 창이 열린 채 증강을 받으면 목록을 바로 다시 그려요 (2026-12-02: 이제 증강 고르기가 이 창 위에 바로 떠서)
+    public void AwRefreshIfOpen()
+    {
+        if(awLayer == null || awSheet == null || awSaved != null) return;
+        if(awOwnContent != null) awOwnScrollY = awOwnContent.anchoredPosition.y;
+        AwBuild();
+    }   // 가진 증강 칸을 눌러 다시 그릴 때 지켜 둘 스크롤 자리 (0 = 맨 위)
     Coroutine awSlide;
     // 2026-11-28 사용자: 닫기 밑 여백이 너무 많아요 → 판 높이 640 → 600 (닫기 아래 20)
     // 판 높이: 폰 비율이면 600. 화면이 짧으면 가로는 꽉 채운 채로 높이만 줄여요 (가운데 스크롤 칸이 짧아져요) — 2026-11-28 사용자 "가로는 꽉 채워도 돼, A안이랑 똑같이"
@@ -62,7 +72,9 @@ public partial class RemasterUI
     void AwOpen()
     {
         if(awSaved == null) mgr.MarkUnlocksSeen();   // 증강 v3 6단계: 새로 열린 증강 빨간 점 끄기
-        mgr.PauseForUI();
+        // 원정 중엔 멈추지 않아요 (2026-12-02 사용자 "밑에서 어떤 창을 켜도 원정 스테이지는 멈추지 마" — 증강 고르기 · 룰렛은 이 창이 닫힌 뒤에, PopupQueueUI)
+        //  행성 한 판 중엔 예전처럼 멈춰요
+        if(!awPaused && mgr.InPlanetRun) { mgr.PauseForUI(); awPaused = true; }
         AwCloseNow();
         MapFont();
         awLayer = Stretch("AugWindow", modalRoot);
@@ -136,7 +148,8 @@ public partial class RemasterUI
     {
         if(awLayer == null) return;
         AwCloseNow();
-        if(mgr != null) mgr.ResumeFromUI();
+        if(awPaused && mgr != null) mgr.ResumeFromUI();
+        awPaused = false;
         var after = awSavedAfter; awSavedAfter = null;
         after?.Invoke();
     }
@@ -304,6 +317,7 @@ public partial class RemasterUI
         // 보는 칸: 정렬 줄 아래 ~ 설명 판 위 (선택 테두리 3px 가 안 잘리게 4px 넓혀요)
         float vTop = y0 + 132f;
         var c = AwScroll(s, 12f, vTop, 336f, (AwB - 154f) - vTop, rows * 80f + 20f);
+        awOwnContent = c;
         // 칸을 눌러 다시 그려도 스크롤 자리 그대로 (2026-12-02 사용자 "스크롤 내려서 하나 자세히 보면 맨 위로 올라가")
         if(awOwnScrollY > 0f) c.anchoredPosition = new Vector2(c.anchoredPosition.x, awOwnScrollY);
         awOwnScrollY = 0f;
@@ -316,8 +330,14 @@ public partial class RemasterUI
             Plate(c, AwCellBg(d.grade), x, y, 62f, 74f, 4f);   // 등급별 바탕 (2026-11-28 사용자 "실버 골드 프리즘 구분이 잘 안 가")
             if(sel) Plate(c, "aw_cell5_sel_red", x, y, 62f, 74f, 3f);
             else Plate(c, "aw_cell5_ring", x, y, 62f, 74f, 0f).color = AugmentDefs.GradeColor(d.grade);
-            var dot = Plate(c, "aw_dot8", x + 5.5f, y + 5.5f, 8f, 8f, 0f); dot.color = AugmentDefs.TagColor(d.tag);
+            bool kwIcon = Tuning.Get("kw_pill", 1f) > 0f;
+            if(!kwIcon) { var dot = Plate(c, "aw_dot8", x + 5.5f, y + 5.5f, 8f, 8f, 0f); dot.color = AugmentDefs.TagColor(d.tag); }
             AwIconOrBadge(c, d, x + 31f, y + 24.75f, 30f);
+            if(kwIcon) {
+                // 키워드 아이콘만 (원 없이, 카드 그림 위) — 2026-12-02 사용자 "칸에서는 B 처럼" (previews/new/keyword_badge_more.png F 의 칸) · 왼쪽 위 3 · 15 칸에 아이콘 17.7
+                var kic = PxAt("Kw", c, x + 10.5f, y + 10.5f, 17.7f, 17.7f).gameObject.AddComponent<Image>();
+                kic.sprite = Skin(AugmentDefs.TagPic(d.tag)); kic.preserveAspect = true; kic.raycastTarget = false;
+            }
             PxText(c, d.name, x + 31f, y + 46.4f, AwFit(d.name, 9f, 57f), Color.white, 1.2f, Navy);
             PxText(c, "★" + lv, x + 31f, y + 58.6f, 9f, Hex("#ffd23f"), 1.2f, Navy);
             string id = ids[i];

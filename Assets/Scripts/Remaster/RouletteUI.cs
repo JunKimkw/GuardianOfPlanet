@@ -72,7 +72,7 @@ public partial class RemasterUI
         if(id == "jackpot") { var t = PxTextG(parent, "7", cx, cy, s * 0.8f, new Color(1f, 0.23f, 0.29f, alpha), 2f); return; }
         var img = PxAt("Sym", parent, cx, cy, s, s).gameObject.AddComponent<Image>();
         img.sprite = Skin(SlotIcon(id)); img.preserveAspect = true; img.raycastTarget = false;
-        var c = id == "pierce" ? new Color(1f, 0.55f, 0.15f) : Color.white; c.a = alpha;
+        var c = id == "pierce" && !IconV3On ? new Color(1f, 0.55f, 0.15f) : Color.white; c.a = alpha;   // 예전 흰 화살표만 주황으로 (새 관통 그림은 색이 있어요)
         img.color = img.sprite != null ? c : Color.clear;
     }
 

@@ -1933,7 +1933,7 @@ public partial class RemasterUI
             bool on = astSellSel.ContainsKey(idx);
             if(on) Plate(p, "ast_sel_on", 12f, y, 336f, 64f, 8f);
             Plate(p, on ? "ast_chk_on" : "ast_chk_off", 16f, y + 4f, 20f, 20f, 0f);
-            if(on) PxIcon(p, "PictoIcon_Check_1", 26f, y + 14f, 14f);   // ✓ 는 미원 글꼴에 없어요 → 게임 체크 그림
+            if(on) PxIcon(p, "PictoIcon_Check_1", 26f, y + 14f, 14f).sprite = SkinRaw("PictoIcon_Check_1");   // ✓ 는 미원 글꼴에 없어요 → 게임 체크 그림 (고르기 칸 위 흰 체크 그대로)
             MdHit(p, 12f, y, 336f, 64f, () => { if(!astSellSel.Remove(idx)) astSellSel[idx] = code; astSellArmed = false; AstSheetBuild(); });
         } else {
             PxTextG(p, "진열 · 팔기", 338f, y + 51f, 9f, Hex("#cfd8ff"), 1f, TextAlignmentOptions.Right);

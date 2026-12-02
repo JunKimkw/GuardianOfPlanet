@@ -350,6 +350,22 @@ public class Player : MonoBehaviour, IDataPersistence
         StatsManager.instance.setStatsPointUI();
     }
 
+    // 레벨이 주는 기본 공격력 (레벨 → 값, 아래 setAttackDamage 와 같은 식) — 정보 창 '레벨 공격력' 칸이 다음 레벨 값을 미리 보여 줄 때 써요 (2026-12-02)
+    public static float LevelAttackAt(int lvl)
+    {
+        float a = 10 + Mathf.Max(0, lvl);
+        if(lvl >= 100) a += (lvl - 100) * 2;
+        if(lvl >= 200) a += (lvl - 200) * 4;
+        if(lvl >= 300) a += (lvl - 300) * 8;
+        if(lvl >= 400) a += (lvl - 400) * 11;
+        if(lvl >= 500) a += (lvl - 500) * 15;
+        if(lvl >= 600) a += (lvl - 600) * 21;
+        if(lvl >= 700) a += (lvl - 700) * 24;
+        if(lvl >= 800) a += (lvl - 800) * 27;
+        if(lvl >= 900) a += (lvl - 900) * 30;
+        return a;
+    }
+
     public void setAttackDamage()
     {
         Attack_Damage = 10;

@@ -8,6 +8,8 @@ using TMPro;
 public class AchievementManager : MonoBehaviour, IDataPersistence
 {
     public static AchievementManager instance;
+    // [개발] 퀘스트 모두 받기 시험 (2026-12-02 사용자 "테스트하게 키 하나만"): 퀘스트 → 표시한 단계. 그 단계만 다 한 걸로 · 받아도 보상은 안 줘요
+    public static readonly Dictionary<AchievementData, int> DevDone = new Dictionary<AchievementData, int>();
 
     public List<AchievementData> AchievementDatas;
 
@@ -451,6 +453,12 @@ public class AchievementManager : MonoBehaviour, IDataPersistence
             }
    
 
+            // [개발] 퀘스트 모두 받기 시험 (C 키, QuestSheetUI.QsDevAllDone): 표시한 퀘스트는 그 단계에서만 진행 막대를 가득 (받으면 다음 단계는 원래 진행대로)
+            if(DevDone.Count > 0 && DevDone.TryGetValue(data, out int devStep)) {
+                if(devStep == data.CurrentQuest && !data.hasEarnedPrize) { data.slider.value = data.slider.maxValue; data.SliderText.text = data.slider.value + "/" + data.slider.maxValue; }
+                else DevDone.Remove(data);
+            }
+
             data.changeQuestGUI();
             data.QuestText.text = ResultText;
         }
@@ -462,12 +470,12 @@ public class AchievementManager : MonoBehaviour, IDataPersistence
             case AchievementData.rewardType.Diamond:
                 data.rewardImage.sprite = sprites[0];
                 data.rewardImage.rectTransform.sizeDelta = sizeOfSprites[0];
-                data.rewardText.text = data.RewardAmount[data.CurrentQuest].ToString() + "개";
+                data.rewardText.text = data.CurrentReward.ToString() + "개";
                 break;
             case AchievementData.rewardType.Money:
                 data.rewardImage.sprite = sprites[1];
                 data.rewardImage.rectTransform.sizeDelta = sizeOfSprites[1];
-                string s = GameManager.instance.MoneyStringForAchievement(data.RewardAmount[data.CurrentQuest]);
+                string s = GameManager.instance.MoneyStringForAchievement(data.CurrentReward);
                 if(s.Length >= 7)
                     s = s.Remove(s.Length - 2, 1);
                 data.rewardText.text = s;
@@ -475,32 +483,32 @@ public class AchievementManager : MonoBehaviour, IDataPersistence
             case AchievementData.rewardType.AutoFarm:
                 data.rewardImage.sprite = sprites[2];
                 data.rewardImage.rectTransform.sizeDelta = sizeOfSprites[2];
-                data.rewardText.text = data.RewardAmount[data.CurrentQuest] / 60 + "분";
+                data.rewardText.text = data.CurrentReward / 60 + "분";
                 break;
             case AchievementData.rewardType.NormalTicket:
                 data.rewardImage.sprite = sprites[3];
                 data.rewardImage.rectTransform.sizeDelta = sizeOfSprites[3];
-                data.rewardText.text = data.RewardAmount[data.CurrentQuest].ToString() + "개";
+                data.rewardText.text = data.CurrentReward.ToString() + "개";
                 break;
             case AchievementData.rewardType.SpecialTicket:
                 data.rewardImage.sprite = sprites[4];
                 data.rewardImage.rectTransform.sizeDelta = sizeOfSprites[4];
-                data.rewardText.text = data.RewardAmount[data.CurrentQuest].ToString() + "개";
+                data.rewardText.text = data.CurrentReward.ToString() + "개";
                 break;
             case AchievementData.rewardType.StoneTicket:
                 data.rewardImage.sprite = sprites[5];
                 data.rewardImage.rectTransform.sizeDelta = sizeOfSprites[5];
-                data.rewardText.text = data.RewardAmount[data.CurrentQuest].ToString() + "개";
+                data.rewardText.text = data.CurrentReward.ToString() + "개";
                 break;
             case AchievementData.rewardType.UnminedOre:
                 data.rewardImage.sprite = sprites[6];
                 data.rewardImage.rectTransform.sizeDelta = sizeOfSprites[6];
-                data.rewardText.text = data.RewardAmount[data.CurrentQuest].ToString() + "개";
+                data.rewardText.text = data.CurrentReward.ToString() + "개";
                 break;
             case AchievementData.rewardType.Parts:
                 data.rewardImage.sprite = sprites[7];
                 data.rewardImage.rectTransform.sizeDelta = sizeOfSprites[7];
-                data.rewardText.text = data.RewardAmount[data.CurrentQuest].ToString() + "개";
+                data.rewardText.text = data.CurrentReward.ToString() + "개";
                 break;
         }
     }

@@ -174,6 +174,17 @@ public partial class RemasterUI
     // 원래 버튼의 아이콘 그림 그대로
     Transform MdBtnRoot(string btn) => btn == "@menu" ? mdLobby.transform.Find("Topbar/PopUp Button") : mdMiddle.Find(btn);
     Sprite MdSprite(string btn) { var t = btn == "@menu" ? mdLobby.transform.Find("Topbar/PopUp Button/Icon") : mdMiddle.Find(btn + "/Icon"); var im = t != null ? t.GetComponent<Image>() : null; return im != null ? im.sprite : null; }
+    // 서랍 기지 '버프' 칸 = 빛 고리 행성 + 초록 + (2026-12-02 사용자 "버프 E 로 하는데 좀 더 크게" — previews/used/buff_icon_E_final.png · tools/ui_preview/ui_icons_v3.js Buff E → IconV3_Buff)
+    //  다른 칸(34)보다 크게 drawer_buff_icon (40) · 가운데를 (크기 − 34) × 0.35 올려서 아래 '버프' 글자와 안 겹치게 · ui_icon_v3 0 = 예전 지구 그림
+    bool MdBuffIcon(Transform parent, float cx, float cy)
+    {
+        if(!IconV3On) return false;
+        var sp = Skin("IconV3_Buff"); if(sp == null) return false;
+        float sz = Tuning.Get("drawer_buff_icon", 40f);
+        var img = PxAt("Icon", parent, cx, cy - (sz - 34f) * 0.35f, sz, sz).gameObject.AddComponent<Image>();
+        img.sprite = sp; img.preserveAspect = true; img.raycastTarget = false;
+        return true;
+    }
     Image MdIcon(Transform parent, string btn, float cx, float cy, float size)
     {
         var img = PxAt("Icon", parent, cx, cy, size, size).gameObject.AddComponent<Image>();
@@ -406,6 +417,7 @@ public partial class RemasterUI
             float x = 16f + i * (328f - 60f) / (bases.Length - 1), y = y0 + 252f;
             Plate(s, "md_ic", x, y, 60f, 60f, 3f);
             if(bases[i].btn == "@quest") MnIconAt(s, "Button_Achievement", x + 30f, y + 24f, 34f);   // 원래 메뉴의 업적 아이콘
+            else if(bases[i].btn == "Buff" && MdBuffIcon(s, x + 30f, y + 24f)) { }   // 새 버프 그림 (없으면 아래 원래 지구 그림)
             else MdIcon(s, bases[i].btn, x + 30f, y + 24f, 34f);
             PxText(s, bases[i].title, x + 30f, y + 46f, 11f, Color.white, 1.6f, Navy);
             if(bases[i].btn == "@quest" ? MdQuestDot() : MdAlert(bases[i].btn)) Plate(s, "md_dot", x + 48f, y - 6f, 14f, 14f, 0f);

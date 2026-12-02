@@ -509,6 +509,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         if(def != null) {
             Apply(def, true);
             Debug.Log($"[증강] 받음: {def.name} Lv{Level(def.id)}");
+            ui.AwRefreshIfOpen();   // 증강 창이 열려 있으면 새 증강이 바로 보이게 (12-02: 고르기가 증강 창 위에 떠요)
             // 보물 "풍년": 확률로 한 번 더
             int hv = Level("harvest");
             if(AugmentDefs.V3 && planetSnap == null) AfterAcceptV3(def);   // 증강 v3: 풍년(더 받은 고르기에선 안 터짐 · 알림 없음) · 공명

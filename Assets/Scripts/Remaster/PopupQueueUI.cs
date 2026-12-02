@@ -49,11 +49,34 @@ public partial class RemasterUI
             if(!t.gameObject.activeSelf || System.Array.IndexOf(AstAlwaysOn, t.name) >= 0) continue;
             why = t.name; break;
         }
+        // 3) 아래 메뉴 페이지 · 우리가 만든 창도 '열린 창' (2026-12-02 사용자 "밑에서 어떤 창을 켜도 원정 스테이지는 멈추지 마 ·
+        //    대신 증강 뽑기 · 룰렛 등은 현재 열려 있는 창이 닫히면") — 원정은 계속 가고, 고르기 창만 닫힐 때까지 기다려요
+        if(why == null) why = PqOtherWindow();
         pqWindow = why != null;
         // 어떤 창이 증강을 막고 있는지 (바뀔 때만 콘솔에) — 켜진 채 남는 창이 있으면 증강이 안 떠서, 찾기 쉽게
         if(why != pqWhy) { pqWhy = why; if(why != null) Debug.Log($"[창 줄] 열린 창: {why} → 증강 뽑기 · 룰렛은 닫힌 뒤에"); }
     }
     string pqWhy;
+
+    // '열린 창'으로 안 보는 것 (증강 고르기 · 룰렛이 그 위에 바로 떠요)
+    //  - 고르기 창 자신 (증강 고르기 · 룰렛 · 규칙 카드 · 가진 증강 고르기) · 스테이지 결과 (잠깐)
+    //  - 보기만 하는 창 (2026-12-02 사용자: Claude 가 고른 '같이 떠도 괜찮은 창' 중 랭킹 · 도감만 빼고 = 증강 창 · 계열 창 · 세트 정보 · 직업 정보 · 정보 페이지 · 행성 지도)
+    static readonly string[] PqModalSkip = { "AugPick", "Roulette", "RuleWindow", "AugSelect", "ResultA", "AugWindow", "TagSheet", "SetInfo", "JobInfo", "PassiveInfo" };
+    static readonly string[] PqTabsSkip = { "Player Info" };
+    Transform pqTabs;
+    string PqOtherWindow()
+    {
+        if(Tuning.Get("popup_wait_all", 1f) <= 0f) return null;   // 0 = 예전 (위쪽 창만 기다려요)
+        if(pqTabs == null) { var tg = GameObject.Find("Canvas/Tabs"); if(tg != null) pqTabs = tg.transform; }
+        if(pqTabs != null) foreach(Transform t in pqTabs) if(t.gameObject.activeSelf && System.Array.IndexOf(PqTabsSkip, t.name) < 0) return "Tabs/" + t.name;   // 강화 페이지 (정보는 빼요)
+        if(modalRoot != null) foreach(Transform t in modalRoot) {
+            if(!t.gameObject.activeSelf || System.Array.IndexOf(PqModalSkip, t.name) >= 0) continue;
+            return "Modals/" + t.name;   // 환생 창 · 확인 창 · 광고 카드 · 보상 카드 · 장비 합성 …
+        }
+        // 행성 지도는 같이 떠도 돼요 (둘러보는 중 · 출격하면 어차피 원정이 멈춰요)
+        if(dsPage != null && dsPage.activeInHierarchy) return "던전";
+        return null;
+    }
 
     CanvasGroup PqCg(GameObject go)
     {
