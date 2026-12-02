@@ -259,6 +259,7 @@ public partial class RemasterUI
         if(soRow == null && !SetupEquipSortBar()) return;
         if(!soRow.gameObject.activeInHierarchy) return;
         ApplyBagLayout();
+        RqLayoutButtons();   // 추천 장착 · 분해하기 폭 (화면마다 프리셋 끝 ~ 판 끝이 달라요)
         string key = EquipSorting.Mode + "_" + EquipSorting.Ascending;
         if(key == soKey) return;
         soKey = key;
@@ -378,7 +379,10 @@ public partial class RemasterUI
         // 오른쪽 끝 = 아래 회색 장착 칸 판(Group_Slots) 오른쪽 끝 (2026-11-28 사용자: "일괄 분해 오른쪽 끝이랑 밑에 회색 오른쪽 끝을 맞춰 줘")
         //  → 회색 판에 오른쪽 위 기준으로 붙여요 (화면 비율이 달라도 끝이 맞아요). 높이 = 프리셋 탭 줄 (회색 판 위 끝에서 dismantle_btn_up 위)
         var gs = bag.parent != null ? bag.parent.Find("Middle/Group_Slots") as RectTransform : null;
-        if(gs != null) {
+        if(gs != null && EqRecOn) {
+            // 추천 장착 A (2026-12-02): [추천 장착] [분해하기] 같은 폭 두 개 (EquipRecommendUI.cs)
+            RqSetupButtons(gs, () => { if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX(); ShowDismantle(true); });
+        } else if(gs != null) {
             float bx = 0f, bw = 92f, bh = 25f;
             var holder = new GameObject("Dismantle (remaster)", typeof(RectTransform)).GetComponent<RectTransform>();
             holder.SetParent(gs, false);

@@ -244,6 +244,7 @@ public class Player : MonoBehaviour, IDataPersistence
     //    → 1초에 1발로 봐요 (무기 비율이 무기 사이 1초 피해를 맞춰 놨어요. 기본총은 장전 1초)
     //  - 기본총 + 가진 보조 무기 중 센 2개 (원정 보조 칸 2개) · 공속 ÷ (1 − 공속) · 치명 × (1 + 확률 × (1 + 치명 피해))
     //  - 던전 필요 값(RequiredDPS)도 1초 피해 기준이라 그대로 비교해요. 전체 크기는 power_scale
+    //  - 추천 장착(Remaster/EquipRecommend.cs Eval)이 같은 식으로 장비 조합을 비교해요 — 여기를 바꾸면 거기도 같이 (에디터는 다르면 경고)
     long ComputePower()
     {
         var wm = WeaponManager.instance;
