@@ -794,7 +794,7 @@ public partial class AugmentManager
         if(L("regen") > 0 && clearedStage % AugmentDefs.RegenEvery(L("regen")) == 0 && InfiniteStage.Instance != null) {
             int before = Shield;
             InfiniteStage.Instance.AddShieldNow(1);
-            if(Shield > before) ui.Toast("재생: 실드 +1", AugmentDefs.TagColor(AugTag.Guard));   // 최대 실드면 안 늘어서 알림도 없어요
+            // '재생: 실드 +1' 토스트 뺌 (2026-12-03 사용자 "추천대로" — 전투 중 자주 떠서 화면을 가려요, 연출만 · 아테나 둘 · 크로노스는 남김) — 실드 칸이 바로 보여요
         }
 
         if(!replay && RemasterBalance.IsAugmentStage(clearedStage))
@@ -913,7 +913,7 @@ public partial class AugmentManager
                 northwindTimer = 0;
                 foreach(var t in AllEnemies()) t.Freeze(t.IsBoss ? 1f : 3f);
                 RemasterFx.Shockwave(ShipPos);
-                ui.Toast("북풍!", AugmentDefs.TagColor(AugTag.Frost));
+                // '북풍!' 토스트는 뺐어요 (2026-12-03 사용자 "아직 북풍이라는 토스트 뜨는데" — 몇 초마다 떠서 화면을 가려요, 빙결 연출만)
             }
         }
 
@@ -938,7 +938,7 @@ public partial class AugmentManager
                     }
                 } finally { effectDepth = prev; }
                 RemasterFx.Shockwave(ShipPos);
-                ui.Toast("아레스의 역병!", AugmentDefs.TagColor(AugTag.Plague), true);
+                // '아레스의 역병!' 토스트 뺌 (2026-12-03 사용자 "추천대로" — 전투 중 자주 떠서 화면을 가려요, 연출만 · 아테나 둘 · 크로노스는 남김)
             }
             return;
         }
@@ -953,7 +953,7 @@ public partial class AugmentManager
         }
         if(n >= 5) {
             nemesisAt = 3f;
-            ui.Toast("역병이 퍼졌어요… 3초 뒤", AugmentDefs.TagColor(AugTag.Plague));
+            // '역병이 퍼졌어요… 3초 뒤' 토스트 뺌 (2026-12-03 사용자 "추천대로" — 전투 중 자주 떠서 화면을 가려요, 연출만 · 아테나 둘 · 크로노스는 남김)
         }
     }
     #endregion
@@ -1028,7 +1028,7 @@ public partial class AugmentManager
         long dmg = (long)Mathf.Max(1, PlayerAttack * AugmentDefs.HammerDamage(L("hammer")));
         RemasterFx.Shockwave(ShipPos);
         HitAll(dmg);
-        ui.Toast("대장장이의 망치!", AugmentDefs.TagColor(AugTag.Chain));
+        // '대장장이의 망치!' 토스트 뺌 (2026-12-03 사용자 "추천대로" — 전투 중 자주 떠서 화면을 가려요, 연출만 · 아테나 둘 · 크로노스는 남김)
     }
     #endregion
 
@@ -1149,7 +1149,7 @@ public partial class AugmentManager
         long dmg = (long)Mathf.Max(1, PlayerAttack * crit * 3f);
         RemasterFx.Shockwave(ShipPos);
         HitAll(dmg);
-        ui.Toast("달의 사냥!", AugmentDefs.TagColor(AugTag.Crit), true);
+        // '달의 사냥!' 토스트 뺌 (2026-12-03 사용자 "추천대로" — 전투 중 자주 떠서 화면을 가려요, 연출만 · 아테나 둘 · 크로노스는 남김)
     }
 
     void DeathMark()

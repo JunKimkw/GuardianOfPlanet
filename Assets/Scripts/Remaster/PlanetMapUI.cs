@@ -319,6 +319,7 @@ public partial class RemasterUI
         t.fontStyle = r.fontStyle;
         t.characterSpacing = useNum ? r.characterSpacing : 0f;
         t.fontSize = size * K * Tuning.Get(useNum ? "ui_game_num_scale" : "ui_game_ko_scale", 1f);
+        NlNow(t);   // 숫자 글자 사이는 여기서 바로 (2026-12-03 떨림 — GameFont 와 같은 까닭)
         return true;
     }
     // 설명·제목 글씨도 원래 게임 한글 글꼴로 (2026-11-26 사용자: "여기 글씨들도 바꿔 줘")
@@ -355,6 +356,7 @@ public partial class RemasterUI
         t.fontSharedMaterial = mat;
         t.fontSize = size * Tuning.Get("ui_game_ko_scale", 1f);
         t.characterSpacing = 0f;
+        NlNow(t);   // 숫자 글자 사이는 여기서 바로 (2026-12-03: 0 으로 되돌리고 다음 프레임 넓히기가 4 로 → 반복해서 부르는 창마다 좌우로 떨렸어요)
         return t;
     }
     void StyleBtnText(TMP_Text t, float size, Color edge)

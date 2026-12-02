@@ -405,6 +405,13 @@ public partial class RemasterUI
     }
 
     // 골드 · 다이아 칩 (오른쪽 위 10, 높이 24): [아이콘 20 · 글 12px], 다이아가 오른쪽 끝
+    // 골드 · 다이아 칩 (오른쪽 위) — 2026-12-03 사용자 "이 문구도 업데이트되면 좌우로 막 흔들려":
+    //  예전엔 값이 바뀔 때마다 칩을 지우고 새로 만들어서 ① 새 숫자 글이 첫 프레임 글자 사이 0 → 다음 프레임 4 (NlApply) 로 넓어지고
+    //  ② 숫자 폭이 매번 달라 오른쪽 기준 칩 · 글 자리가 흔들렸어요 → 한 번만 만들고 글만 바꿔요 (PxTextG = 처음부터 글자 사이 넓힘)
+    //  칩 폭은 늘어날 땐 바로, 줄어들 땐 12px 넘게 줄 때만 (949.13M → 949.14M 같은 작은 변화엔 그대로)
+    readonly TextMeshProUGUI[] euChipT = new TextMeshProUGUI[2];
+    readonly Image[] euChipP = new Image[2], euChipI = new Image[2];
+    readonly float[] euChipW = new float[2];
     void EuChips()
     {
         var coinTx = EuFind<TMP_Text>("Group_ResourceBar/Coin/Text (TMP)");
@@ -413,18 +420,30 @@ public partial class RemasterUI
         string key = c + "|" + g;
         if(key == euChipKey) return;
         euChipKey = key;
-        foreach(Transform ch in euChips) Destroy(ch.gameObject);
-        var coinIc = EuFind<Image>("Group_ResourceBar/Coin/Icon_Coin");
-        var gemIc = EuFind<Image>("Group_ResourceBar/Gem/Icon_Gem");
+        if(euChipT[0] == null) {
+            foreach(Transform ch in euChips) Destroy(ch.gameObject);
+            var coinIc = EuFind<Image>("Group_ResourceBar/Coin/Icon_Coin");
+            var gemIc = EuFind<Image>("Group_ResourceBar/Gem/Icon_Gem");
+            for(int k = 0; k < 2; k++) {
+                euChipP[k] = Plate(euChips, "eu_chip", 0f, 10f, 40f, 24f, 0f);
+                var icon = PxAt("Icon", euChips, 0f, 22f, 20f, 20f).gameObject.AddComponent<Image>();
+                var src = k == 0 ? gemIc : coinIc;
+                icon.sprite = src != null ? src.sprite : null; icon.preserveAspect = true; icon.raycastTarget = false; euChipI[k] = icon;
+                euChipT[k] = PxTextG(euChips, k == 0 ? g : c, 0f, 22f, 12f, Color.white, 1.6f, TextAlignmentOptions.Left);
+                euChipT[k].rectTransform.pivot = new Vector2(0f, 0.5f);
+                euChipW[k] = 0f;
+            }
+        }
         float right = 350f;
-        foreach(var (txt, ic) in new[] { (g, gemIc), (c, coinIc) }) {
-            var t = PxText(euChips, txt, 0f, 0f, 12f, Color.white, 1.6f, Navy, TextAlignmentOptions.Left);
-            GameFont(t, true); t.color = Color.white;
-            float tw = NsPrefW(t, txt) / K, w = 2f + 20f + 3f + tw + 9f, x = right - w;
-            var chip = Plate(euChips, "eu_chip", x, 10f, w, 24f, 0f); chip.transform.SetAsFirstSibling();
-            var icon = PxAt("Icon", euChips, x + 2f + 10f, 22f, 20f, 20f).gameObject.AddComponent<Image>();
-            icon.sprite = ic != null ? ic.sprite : null; icon.preserveAspect = true; icon.raycastTarget = false;
-            var r = t.rectTransform; r.pivot = new Vector2(0f, 0.5f); r.anchoredPosition = new Vector2((x + 25f) * K, -22f * K);
+        for(int k = 0; k < 2; k++) {   // 0 = 다이아 (오른쪽) · 1 = 골드
+            string txt = k == 0 ? g : c; var t = euChipT[k];
+            if(t.text != txt) t.text = txt;
+            float tw = NsPrefW(t, txt) / K, need = 2f + 20f + 3f + tw + 9f;
+            if(need > euChipW[k] || need < euChipW[k] - 12f) euChipW[k] = need;
+            float w = euChipW[k], x = right - w;
+            var pr = euChipP[k].rectTransform; pr.sizeDelta = new Vector2(w * K, 24f * K); pr.anchoredPosition = new Vector2(x * K, -10f * K);
+            euChipI[k].rectTransform.anchoredPosition = new Vector2((x + 2f + 10f) * K, -22f * K);
+            t.rectTransform.anchoredPosition = new Vector2((x + 25f) * K, -22f * K);
             right = x - 6f;
         }
     }

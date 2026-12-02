@@ -141,11 +141,7 @@ public partial class AugmentManager
             order.Remove(d.id);
         }
         OnAugmentsChanged();
-        if(announce) {
-            string swap = absorb ? $"\n{AugmentDefs.WeaponName(f.b)}도 합체됨. 빈 칸에 넣을 새 무기 선택"
-                        : via == f.b && !RawEquipped(f.a) ? $"\n{AugmentDefs.WeaponName(f.b)} 자리에 {AugmentDefs.WeaponName(f.a)} 배치" : "";
-            ui.Toast($"무기 합체! {AugmentDefs.FusionPair(f)}\n= {f.name}{swap}", AugmentDefs.GradeColor(AugGrade.Prism), true);
-        }
+        // '무기 합체!' 토스트는 뺐어요 (2026-12-03 사용자 "둘 다 없애자" — 방금 고른 카드에 같은 글이 있어요 · 빈 칸이면 무기 고르기 창이 따로 떠요)
         if(absorb) AbsorbFusionB(f.b, announce);
     }
 

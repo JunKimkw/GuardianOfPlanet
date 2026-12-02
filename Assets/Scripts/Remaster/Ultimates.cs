@@ -59,8 +59,7 @@ public partial class AugmentManager
         if(weapon == null) return;
         ultGauge[f] = 0f;
         ultBusy[f] = true;
-        if(f != AugmentDefs.FzImpact)   // 2026-11-21 사용자: 소행성 충돌은 발동 문구를 띄우지 않아요
-            ui.Toast($"{(lucky ? "대박! " : "")}종결: {AugmentDefs.UltNames[f]}", AugmentDefs.GradeColor(AugGrade.Prism), true);
+        // '종결: ○○' 발동 토스트는 뺐어요 (2026-12-03 사용자 "둘 다 없애자" — 전투 중 자주 떠서 화면을 가려요, 연출만 · 예전엔 소행성 충돌만 뺐어요)
         UltimateFx.Play(f, WeaponBase.ClampDamage(weapon.HitDamage * (double)AugmentDefs.UltScale(f)), () => ultBusy[f] = false);   // 종결 배율 (2026-11-25 사용자: 종결도 분류 점수대로 (A))
     }
 

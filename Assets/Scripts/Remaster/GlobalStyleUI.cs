@@ -105,7 +105,7 @@ public partial class RemasterUI
         var t = PxText(parent, text, cx, cy, size, color, ow, Navy, align, boxW);
         GameFont(t, ow > 0f);
         t.color = color;
-        NlApply(t, NlValue);   // 숫자 글자 사이를 처음부터 (2026-12-02: 다음 프레임에 넣으면 창을 다시 그릴 때마다 숫자가 한 번 옆으로 튀었어요)
+        NlApply(t, NlValue, true);   // 숫자 글자 사이를 처음부터 (2026-12-02: 다음 프레임에 넣으면 창을 다시 그릴 때마다 숫자가 한 번 옆으로 튀었어요)
         return t;
     }
 
@@ -180,10 +180,15 @@ public partial class RemasterUI
     // 넓히기에서 뺄 글 (자기 글자 사이를 따로 정하고 자주 다시 칠하는 글 — 서로 0 ↔ 4 로 바꿔 좌우로 떨렸어요, 2026-12-03 우주선 강화 카드)
     static readonly HashSet<TMP_Text> nlSkip = new HashSet<TMP_Text>();
     static void NlSkip(TMP_Text t) { if(t != null) nlSkip.Add(t); }
-    static void NlApply(TMP_Text t, float v)
+    // 넓혀 둔 글 (다른 코드가 다시 좁히면 그 코드에 맡겨요 — 2026-12-03 사용자 "게임 전체적으로 좌우로 흔들리는 문구가 많은 것 같아")
+    static readonly HashSet<TMP_Text> nlDone = new HashSet<TMP_Text>();
+    // now = 글꼴을 바꾸는 그 자리에서 바로 (GameFont · StyleGameFont · PxTextG) — 같은 프레임에 0 → 4 라 떨리지 않아요
+    static void NlApply(TMP_Text t, float v, bool now = false)
     {
         if(t == null || v <= 0f || t.characterSpacing >= v - 0.01f) return;
         if(nlSkip.Contains(t)) return;
+        // 다음 프레임 넓히기(글 바뀜 · 5초 훑기)인데 예전에 넓힌 글이 다시 좁혀져 있으면 = 다른 코드가 자기 글자 사이를 정한 글 → 싸우지 않고 맡겨요 (번갈아 떨림 방지)
+        if(!now && nlDone.Contains(t)) { nlSkip.Add(t); return; }
         string s = t.text ?? "";
         if(s.Length == 0 || s.Length > 24 || s.StartsWith("ID")) return;
         bool dig = false; foreach(char ch in s) if(ch >= '0' && ch <= '9') { dig = true; break; }
@@ -192,7 +197,10 @@ public partial class RemasterUI
         //  숫자 표시('264,735' · '10분' · '1시간' · '417CI' · '무기 Lv.50')만 넓혀요
         int run = 0; foreach(char ch in s) { if(ch >= '가' && ch <= '힣') { if(++run >= 3) return; } else run = 0; }
         t.characterSpacing = v;
+        nlDone.Add(t);
     }
+    // 글꼴을 바꾼 자리에서 바로 숫자 글자 사이 (미원 글꼴일 때만 — 글 바뀜 넓히기와 같은 대상)
+    void NlNow(TMP_Text t) { if(t != null && NsIsMiwon(t.font)) NlApply(t, NlValue, true); }
     static float NlValue => Tuning.Get("ui_num_space_all", 1f) > 0f ? Tuning.Get("ui_num_letter_space", 4f) : 0f;
     void NsAttach(TMP_Text t)
     {
@@ -226,6 +234,7 @@ public partial class RemasterUI
     // 5초마다 장면 전체 (꺼져 있던 글도)
     void NsScan()
     {
+        nlDone.RemoveWhere(x => x == null); nlSkip.RemoveWhere(x => x == null);   // 지워진 글 정리 (목록이 끝없이 커지지 않게)
         float v = NlValue;
         foreach(var t in FindObjectsByType<TMP_Text>(FindObjectsInactive.Include, FindObjectsSortMode.None)) { NsAttach(t); if(NsIsMiwon(t.font)) NlApply(t, v); }
     }
