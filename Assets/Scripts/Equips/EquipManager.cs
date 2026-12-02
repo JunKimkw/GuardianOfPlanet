@@ -297,13 +297,22 @@ public class EquipManager : MonoBehaviour, IDataPersistence
             setDatas[i].gameObject.transform.SetSiblingIndex(i);
         }
     }
+    // 11 ~ 20성 = 프리즘 별 (2026-12-03 사용자 "빨강은 좀 별론데 프리즘 색으로" → 대각선 파스텔 B, Resources/PlanetMap/es_prism) — 강화 창 별(EquipUpgradeBUI)과 같아요
+    //  그림이 없으면 예전처럼 빨강으로 칠해요
+    Sprite starBaseSp, starPrismSp; bool starPrismTried;
     public void ChangeStarSetting(int n)
     {
+        if(starBaseSp == null && star_List.Count > 0) starBaseSp = star_List[0].sprite;
+        if(!starPrismTried) { starPrismTried = true; starPrismSp = Resources.Load<Sprite>("PlanetMap/es_prism"); }
+        for(int i = 0; i < star_List.Count; i++) if(starBaseSp != null && star_List[i].sprite != starBaseSp) star_List[i].sprite = starBaseSp;
         for(int i = 0; i < 10 + n; i++) {
             if(i < 10) {
                 star_List[i].color = new Color(0, 0, 0, 0.6f);
             } else if(i >= 10 && i < 20) {
                 star_List[i - 10].color = new Color(1, 1, 1, 1f);
+            } else if(starPrismSp != null) {
+                star_List[i - 20].sprite = starPrismSp;
+                star_List[i - 20].color = Color.white;
             } else {
                 star_List[i - 20].color = new Color(1, 0, 0.085289f);
             }
@@ -393,6 +402,32 @@ public class EquipManager : MonoBehaviour, IDataPersistence
             if(SelectedEquip.equipData.FinalOption.option.ExtraEXP != 0) {
                 equipStats_obj[8].SetActive(true);
                 equipStats_obj[8].transform.GetChild(2).GetComponent<TextMeshProUGUI>().text = (SelectedEquip.equipData.FinalOption.option.ExtraEXP * 100).ToString("#.##") + "%";
+            }
+        }
+        StatRowLook();
+    }
+
+    // 능력치 줄 아이콘 · 이름 = 강화 창 · 정보 창과 같게 (2026-12-03 사용자 "여기도 스탯 아이콘 바꿔 줘") — 줄 순서는 위 equipStats_obj 0 ~ 8
+    static readonly Upgrade_StatsPrefab.StatsType[] StatRowTypes = {
+        Upgrade_StatsPrefab.StatsType.Damage, Upgrade_StatsPrefab.StatsType.DamagePercent, Upgrade_StatsPrefab.StatsType.CritChance,
+        Upgrade_StatsPrefab.StatsType.CritDamage, Upgrade_StatsPrefab.StatsType.AttackSpeed, Upgrade_StatsPrefab.StatsType.BulletSpeed,
+        Upgrade_StatsPrefab.StatsType.StunPercent, Upgrade_StatsPrefab.StatsType.ExtraMoney, Upgrade_StatsPrefab.StatsType.ExtraEXP };
+    void StatRowLook()
+    {
+        if(Tuning.Get("equip_stat_icon_v3", 1f) <= 0f) return;
+        for(int i = 0; i < equipStats_obj.Count && i < StatRowTypes.Length; i++) {
+            var g = equipStats_obj[i]; if(g == null || !g.activeSelf) continue;
+            var tp = StatRowTypes[i];
+            var val = g.transform.childCount > 2 ? g.transform.GetChild(2).GetComponent<TMP_Text>() : null;
+            bool iconDone = false, nameDone = false;
+            foreach(Transform c in g.transform) {
+                if(!iconDone && c.GetComponent<TMP_Text>() == null) {
+                    var im = c.GetComponent<Image>();
+                    // 예전 덧그림(칼 · 화살표, 아이콘의 자식)은 꺼요 — 정보 창 아이콘과 같게 (2026-12-03 사용자 "치명타 피해 아이콘이 달라")
+                    if(im != null) { var sp = Resources.Load<Sprite>("RemasterUI/" + RemasterUI.EuStatIcon(tp)); if(sp != null) { if(im.sprite != sp) { im.sprite = sp; im.color = Color.white; im.preserveAspect = true; } foreach(var ki in im.GetComponentsInChildren<Image>(true)) if(ki != im) ki.enabled = false; } iconDone = true; }
+                }
+                var t = c.GetComponent<TMP_Text>();
+                if(!nameDone && t != null && t != val) { string nm = RemasterUI.EuStatName(tp); if(t.text != nm) t.text = nm; nameDone = true; }
             }
         }
     }

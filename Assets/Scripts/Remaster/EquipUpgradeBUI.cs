@@ -76,6 +76,12 @@ public partial class RemasterUI
         if(es != null) {
             es.sprite = MapSprite("eu_box"); es.type = Image.Type.Sliced; es.pixelsPerUnitMultiplier = 1f; es.color = Color.white;
             foreach(Transform row in es.transform) EuRow(row);
+            // C안 열 이름 '지금' · '강화 성공 시' (10px #9fb0d8 외곽선 없음, 알약 두 개 위 가운데) — 칸 줄 세우기(GridLayoutGroup)에서 빼요
+            euStatHead = PxBox("EuStatHead", es.transform, 0f, 0f, 188f, 14f);
+            euStatHead.anchorMin = euStatHead.anchorMax = new Vector2(1f, 1f); euStatHead.pivot = new Vector2(1f, 0.5f);
+            euStatHead.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            PxTextG(euStatHead, "지금", 35f, 7f, 10f, Hex("#9fb0d8"), 0f);
+            PxTextG(euStatHead, "강화 성공 시", 132f, 7f, 10f, Hex("#9fb0d8"), 0f);
         }
         // 버튼 3개 (자동 선택 파랑 84 × 44 · 강화 금색 152 × 60 · 전부 취소 회색 84 × 44)
         EuButton("Buttons /AutoSelect", "eu_btn_blue", 12f);
@@ -101,6 +107,9 @@ public partial class RemasterUI
         // 별 10개 (가운데 263, 18px)
         euStars = PxText(euBox, "", 180f, 263f, 18f, Color.white, 1f, Navy, TextAlignmentOptions.Center, 300f);
         euStars.richText = true;
+        euStars.enabled = false;   // 2026-12-03 별 = 그림 (EuStarsUpdate) — 글자 ★ 는 안 써요
+        for(int i = 0; i < 10; i++) euStImg[i] = Plate(euBox, "es_empty", 0f, 0f, 20f, 20f, 0f, "EuStar" + i);   // 그림은 EuStarsUpdate 가 장비 창 별로
+        euStOv = Plate(euBox, "es_gold", 0f, 0f, 20f, 20f, 0f, "EuStarNext");   // 다음 별: 흐린 목표 별이 차오르듯 깜빡 (별보다 나중 = 위에 그려져요)
         // 0성 → 1성 · 성공 · 실패 (가운데 292)
         euLvTx = EuText("", 0f, 292f, 13f, Hex("#cfd8ff"), 1.2f, TextAlignmentOptions.Left);
         euOkTx = EuText("", 0f, 292f, 16f, Hex("#7dff9a"), 1.6f, TextAlignmentOptions.Left);
@@ -113,7 +122,62 @@ public partial class RemasterUI
         CfHook();   // [강화] → "강화할까요?" 확인 창 (EquipUpgradeConfirmUI.cs)
     }
 
-    // 능력치 줄 하나: 바탕 숨김 · 아이콘 20 (왼쪽 가운데 10) · 이름 12px #cfd8ff (27 부터) · 값 13px 흰색 (오른쪽 끝)
+    // ---- 능력치 줄 C안 (2026-12-02 사용자 "C 로 해 줘", previews/used/equip_stat_C_single.png · tools/ui_preview/equip_stat_preview.js rowsC)
+    //  미리보기 값 (줄 폭 308 = 칸 336 − 테두리 2 × 2 − 여백 12 × 2):
+    //  | 물건 | 자리 (줄 안 px) | 크기 | 글 · 색 |
+    //  | 아이콘 | 가운데 왼쪽 11 | 22 | 정보 창과 같은 IconV3 (EuStatIcon) |
+    //  | 이름 | 왼쪽 29 부터 | — | 12px #cfd8ff 외곽선 없음 (EuStatName: 공격력 · 보스 피해 · 골드 획득 ...) |
+    //  | 알약 '지금' | 오른쪽 끝에서 188 ~ 118 | 70 × 24 | eu_pill (rgba(160,172,210,.16) · 테두리 1px rgba(255,255,255,.08) · 둥글기 8) · 12.5px 흰색 외곽선 1.6 |
+    //  | 알약 '강화 성공 시' | 오른쪽 끝에서 112 ~ 0 (사이 6) | 112 × 24 | eu_pill · 12px #7dff9a 외곽선 1.4 '+3.17 ~ 3.91%' |
+    //  | 열 이름 | 칸 위 테두리 2 + 여백 9 + 6 (가운데) | 높이 12 | '지금' · '강화 성공 시' 10px #9fb0d8 |
+    //  세로: 줄 간격 p = (칸 높이 − 34) ÷ 줄 수 (34 = 테두리 4 + 여백 18 + 열 이름 12), 첫 줄 가운데 = 11 + p (미리보기 flex space-between 과 같은 자리)
+    readonly System.Collections.Generic.Dictionary<Transform, (RectTransform box, TextMeshProUGUI now, TextMeshProUGUI gain)> euStatC = new System.Collections.Generic.Dictionary<Transform, (RectTransform, TextMeshProUGUI, TextMeshProUGUI)>();
+    RectTransform euStatHead;
+
+    public static string EuStatIcon(Upgrade_StatsPrefab.StatsType t)
+    {
+        switch(t) {
+            case Upgrade_StatsPrefab.StatsType.Damage: case Upgrade_StatsPrefab.StatsType.DamagePercent: return "IconV3_Stat_Dmg";
+            case Upgrade_StatsPrefab.StatsType.AttackSpeed: return "IconV3_Stat_Rate";
+            case Upgrade_StatsPrefab.StatsType.BulletSpeed: return "IconV3_Pierce";      // 옛 총알 속도 칸 = 방어 관통 (EquipBalance.Pen)
+            case Upgrade_StatsPrefab.StatsType.CritChance: return "IconV3_Stat_CritP";
+            case Upgrade_StatsPrefab.StatsType.CritDamage: return "IconV3_Stat_CritD";
+            case Upgrade_StatsPrefab.StatsType.StunPercent: return "IconV3_Boss";        // 옛 스턴 칸 = 보스 피해 (EquipBalance.BossMul)
+            case Upgrade_StatsPrefab.StatsType.ExtraMoney: return "IconV3_Stat_Gold";
+            default: return "IconV3_Stat_Exp";
+        }
+    }
+    // 이름 = 정보 창 능력치와 같게 (InfoSheetUI.IfTotals)
+    public static string EuStatName(Upgrade_StatsPrefab.StatsType t)
+    {
+        switch(t) {
+            case Upgrade_StatsPrefab.StatsType.Damage: case Upgrade_StatsPrefab.StatsType.DamagePercent: return "공격력";
+            case Upgrade_StatsPrefab.StatsType.AttackSpeed: return "공격 속도";
+            case Upgrade_StatsPrefab.StatsType.BulletSpeed: return "방어 관통";
+            case Upgrade_StatsPrefab.StatsType.CritChance: return "치명타 확률";
+            case Upgrade_StatsPrefab.StatsType.CritDamage: return "치명타 피해";
+            case Upgrade_StatsPrefab.StatsType.StunPercent: return "보스 피해";
+            case Upgrade_StatsPrefab.StatsType.ExtraMoney: return "골드 획득";
+            default: return "경험치 획득";
+        }
+    }
+    // 지금 값 · 강화 성공 때 오르는 양 (Upgrade_StatsPrefab.OnEnable · noChangeText 와 같은 셈: 깡공 = 정수 · 치명 확률 · 보스 피해 = 값 그대로 % · 나머지 = × 100 %)
+    static void EuStatVals(Upgrade_StatsPrefab u, out string now, out string gain)
+    {
+        var r = u.StatsNumberRange; float b = u.BaseStat;
+        bool has = r != null && r.Count > 0;
+        float lo = has ? r[0] : 0f, hi = has ? r[r.Count - 1] : 0f;
+        if(u._type == Upgrade_StatsPrefab.StatsType.Damage) {
+            now = ((int)b).ToString("#,0");
+            gain = has ? $"+{(int)(b * lo):#,0} ~ {(int)(b * hi):#,0}" : "-";
+            return;
+        }
+        float m = (u._type == Upgrade_StatsPrefab.StatsType.CritChance || u._type == Upgrade_StatsPrefab.StatsType.StunPercent) ? 1f : 100f;
+        now = (b * m).ToString("0.0") + "%";
+        gain = has ? $"+{b * lo * m:0.##} ~ {b * hi * m:0.##}%" : "-";
+    }
+
+    // 능력치 줄 하나: 바탕 숨김 · 아이콘 22 (왼쪽 가운데 11) · 이름 12px #cfd8ff (29 부터) · 원래 값 글은 숨기고 C안 알약 두 개
     void EuRow(Transform row)
     {
         var bgi = row.GetComponent<Image>(); if(bgi != null) bgi.enabled = false;
@@ -125,25 +189,53 @@ public partial class RemasterUI
             if(im == null || c.GetComponent<TMP_Text>() != null) continue;
             var rt = (RectTransform)c;
             rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f); rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(20f * K, 20f * K); rt.anchoredPosition = new Vector2(10f * K, 0f);
+            rt.sizeDelta = new Vector2(22f * K, 22f * K); rt.anchoredPosition = new Vector2(11f * K, 0f);
             im.preserveAspect = true;
+            // 예전 덧그림(칼 · 화살표, 아이콘의 자식)은 꺼요 — 정보 창 아이콘과 같게 (2026-12-03 사용자 "치명타 피해 아이콘이 달라")
+            if(usp != null) { var sp = Skin(EuStatIcon(usp._type)); if(sp != null) { im.sprite = sp; im.color = Color.white; foreach(var ki in im.GetComponentsInChildren<Image>(true)) if(ki != im) ki.enabled = false; } }
             break;
         }
         if(label != null) {
             var rt = label.rectTransform;
             rt.anchorMin = new Vector2(0f, 0f); rt.anchorMax = new Vector2(0f, 1f); rt.pivot = new Vector2(0f, 0.5f);
-            rt.sizeDelta = new Vector2(180f * K, 0f); rt.anchoredPosition = new Vector2(27f * K, 0f);
+            rt.sizeDelta = new Vector2(110f * K, 0f); rt.anchoredPosition = new Vector2(29f * K, 0f);
             label.enableAutoSizing = false; label.fontSize = 12f * K; label.alignment = TextAlignmentOptions.MidlineLeft;
             label.textWrappingMode = TextWrappingModes.NoWrap;
             GameFont(label, false); label.color = Hex("#cfd8ff");
+            if(usp != null) label.text = EuStatName(usp._type);
         }
-        if(val != null) {
-            var rt = val.rectTransform;
-            rt.anchorMin = new Vector2(1f, 0f); rt.anchorMax = new Vector2(1f, 1f); rt.pivot = new Vector2(1f, 0.5f);
-            rt.sizeDelta = new Vector2(200f * K, 0f); rt.anchoredPosition = Vector2.zero;
-            val.enableAutoSizing = false; val.fontSize = 13f * K; val.alignment = TextAlignmentOptions.MidlineRight;
-            val.textWrappingMode = TextWrappingModes.NoWrap;
-            GameFont(val, true); val.color = Color.white;
+        if(val != null) val.enabled = false;   // 원래 '3.17%~3.91%' 글은 숨기고 아래 알약 글로 (값은 EuStatVals 가 같은 셈으로)
+        if(usp != null && !euStatC.ContainsKey(row)) {
+            var box = PxBox("EuStatC", row, 0f, 0f, 188f, 24f);
+            box.anchorMin = box.anchorMax = new Vector2(1f, 0.5f); box.pivot = new Vector2(1f, 0.5f); box.anchoredPosition = Vector2.zero;
+            Plate(box, "eu_pill", 0f, 0f, 70f, 24f, 0f);
+            Plate(box, "eu_pill", 76f, 0f, 112f, 24f, 0f);
+            var tn = PxTextG(box, "", 35f, 12f, 12.5f, Color.white, 1.6f, TextAlignmentOptions.Center, 64f);
+            var tg = PxTextG(box, "", 132f, 12f, 12f, Hex("#7dff9a"), 1.4f, TextAlignmentOptions.Center, 106f);
+            foreach(var t in new[] { tn, tg }) { t.textWrappingMode = TextWrappingModes.NoWrap; t.enableAutoSizing = true; t.fontSizeMax = t.fontSize; t.fontSizeMin = 7f * K; }
+            euStatC[row] = (box, tn, tg);
+        }
+    }
+
+    // 매 프레임: 줄 글 · 알약 크기 (줄이 많아 간격이 좁으면 알약을 줄여요)
+    float euStatP = 29f;   // 마지막 줄 간격 (LateUpdate 에서 다시 칠할 때)
+    void EuStatRowsUpdate(float p)
+    {
+        euStatP = p;
+        float s = Mathf.Clamp01((p - 3f) / 24f);
+        foreach(var kv in euStatC) {
+            if(kv.Key == null || !kv.Key.gameObject.activeSelf) continue;
+            var u = kv.Key.GetComponent<Upgrade_StatsPrefab>(); if(u == null) continue;
+            EuStatVals(u, out string now, out string gain);
+            if(kv.Value.now.text != now) kv.Value.now.text = now;
+            if(kv.Value.gain.text != gain) kv.Value.gain.text = gain;
+            var sc = new Vector3(s, s, 1f); if(kv.Value.box.localScale != sc) kv.Value.box.localScale = sc;
+            if(u.StatsNumber != null && u.StatsNumber.enabled) u.StatsNumber.enabled = false;
+            foreach(var t in kv.Key.GetComponentsInChildren<TMP_Text>(true)) {
+                if(t == u.StatsNumber || t.transform.IsChildOf(kv.Value.box)) continue;
+                string nm = EuStatName(u._type); if(t.text != nm) t.text = nm;
+                break;
+            }
         }
     }
 
@@ -209,15 +301,21 @@ public partial class RemasterUI
         var esFit = es != null ? es.GetComponent<ContentSizeFitter>() : null; if(esFit != null && esFit.enabled) esFit.enabled = false;
         var grid = es != null ? es.GetComponent<GridLayoutGroup>() : null;
         if(grid != null) {
-            int n = 0; foreach(Transform r in es) if(r.gameObject.activeSelf) n++;
-            // 줄 높이: 칸을 줄 수로 나누되 최대 40px. 줄이 적으면 칸 세로 가운데에 모아요 (2026-11-28 화면 비교: 2줄이면 위에 몰려 아래가 비었어요)
-            float rowH = Mathf.Min(40f, (statsH - 20f) / Mathf.Max(1, n));
-            var cs = new Vector2(308f * K, rowH * K); if(grid.cellSize != cs) grid.cellSize = cs;
+            int n = 0; foreach(Transform r in es) if(r.gameObject.activeSelf && r != euStatHead) n++;
+            // C안 (2026-12-02): 열 이름 12 + 줄 n 개. 줄 간격 p = (칸 − 34) ÷ n (미리보기 4줄 = 29) · 최대 34, 남으면 위아래 가운데로 (예전 규칙: 줄이 적으면 가운데)
+            float sAvail = statsH - 34f, p = Mathf.Min(34f, sAvail / Mathf.Max(1, n)), off = Mathf.Max(0f, (sAvail - p * n) / 2f);
+            var cs = new Vector2(308f * K, p * K); if(grid.cellSize != cs) grid.cellSize = cs;
             if(grid.spacing != Vector2.zero) grid.spacing = Vector2.zero;
             if(grid.constraint != GridLayoutGroup.Constraint.FixedColumnCount || grid.constraintCount != 1) { grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount; grid.constraintCount = 1; }
-            int px = Mathf.RoundToInt(14f * K), py = Mathf.RoundToInt(10f * K);
-            if(grid.padding.left != px || grid.padding.top != py) { grid.padding = new RectOffset(px, px, py, py); }
-            if(grid.childAlignment != TextAnchor.MiddleCenter) grid.childAlignment = TextAnchor.MiddleCenter;
+            int px = Mathf.RoundToInt(14f * K), py = Mathf.RoundToInt((11f + p / 2f + off) * K);   // 첫 줄 가운데 = 11 + p (+ off)
+            if(grid.padding.left != px || grid.padding.top != py || grid.padding.bottom != 0) { grid.padding = new RectOffset(px, px, py, 0); }
+            if(grid.childAlignment != TextAnchor.UpperCenter) grid.childAlignment = TextAnchor.UpperCenter;
+            if(euStatHead != null) {
+                var hp = new Vector2(-14f * K, -(17f + off) * K);   // 열 이름 가운데 = 테두리 2 + 여백 9 + 6
+                if(euStatHead.anchoredPosition != hp) euStatHead.anchoredPosition = hp;
+                bool on = n > 0; if(euStatHead.gameObject.activeSelf != on) euStatHead.gameObject.SetActive(on);
+            }
+            EuStatRowsUpdate(p);
             // 값 '0.25%~0.3%' → '0.25% ~ 0.3%' (미리보기처럼 띄어 써요)
             foreach(Transform r in es) {
                 var u = r.GetComponent<Upgrade_StatsPrefab>(); var vt = u != null ? u.StatsNumber : null;
@@ -250,14 +348,7 @@ public partial class RemasterUI
         EuPut(euPanel.Find("Buttons /Deselect") as RectTransform, 306f, btnTop + 30f, 92f, 52f);
         // 강화 버튼: 강화석을 안 골랐으면 원래 코드가 누르기를 막아요 (interactable) → 그때는 회색 판 + 흐린 글 (2026-11-28 사용자: 처음 들어가면 강화 버튼이 켜져 보여요)
         //  원래 '흐리게' 색 효과는 금색 위에서 잘 안 보여서 끄고, 판 그림으로 구분해요
-        var ub = EuFind<Button>("Button_Upgrade");
-        if(ub != null) {
-            if(ub.transition != Selectable.Transition.None) ub.transition = Selectable.Transition.None;
-            var ui = ub.GetComponent<Image>(); var sp = MapSprite(ub.interactable ? "eu_btn_gold" : "eu_btn_gray");
-            if(ui != null && ui.sprite != sp) ui.sprite = sp;
-            var ut = ub.GetComponentInChildren<TMP_Text>(true); var uc = ub.interactable ? Color.white : Hex("#9fb0d8");
-            if(ut != null && ut.color != uc) ut.color = uc;
-        }
+        EuPaintUpBtn();
 
         // 글 따라 쓰기는 LateUpdate 에서 (원래 창이 Update 에서 바꾼 확률 글을 같은 프레임에 읽어요)
         if(Time.unscaledTime >= euChipNext) { euChipNext = Time.unscaledTime + 0.25f; EuChips(); }
@@ -289,26 +380,18 @@ public partial class RemasterUI
         var selE = EquipManager.Instance != null ? EquipManager.Instance.SelectedEquip : null;
         if(selE != null && selE.equipData != null) { cur = selE.equipData.Level; l1 = $"{cur}성 → {cur + 1}성"; }
         if(pc != null) { var m = EuPctRe.Match(pc.text); if(m.Success) { l2 = $"성공 {m.Groups[1].Value}%"; l3 = $"실패 {m.Groups[2].Value}%"; } }
-        // 세 글 사이 = equip_up_odds_gap px (2026-11-28 사용자 "숫자들이 너무 가깝다": 14 → 24, 미리보기 equip_up_preview.js 도 같이)
+        // 2026-12-03 사용자 "0성 → 1성 이 왼쪽에 있으니까 이상해" → 별이 대신 말하니까 '0성 → 1성' 글은 빼고 성공 · 실패만 가운데 (equip_star3_preview.js odds: 위 284)
+        l1 = "";
+        l3 = "";   // 2026-12-03 사용자 "성공 확률만 보여 주고 실패 확률은 보여 주지 마"
         float og = Tuning.Get("equip_up_odds_gap", 24f);
         if(euLvTx.text != l1 || euOkTx.text != l2 || euNoTx.text != l3 || Mathf.Abs(og - euOddsGap) > 0.01f) {
             euLvTx.text = l1; euOkTx.text = l2; euNoTx.text = l3; euOddsGap = og;
-            float w1 = NsPrefW(euLvTx, l1) / K, w2 = NsPrefW(euOkTx, l2) / K, w3 = NsPrefW(euNoTx, l3) / K;
-            float x = 180f - (w1 + og + w2 + og + w3) / 2f;
-            // 글자 크기가 달라서 아래 끝(밑줄)을 맞춰요: 가운데 y = 292 + (16 - 크기) × 0.35
-            void Set(TextMeshProUGUI t, float px, float size, float w) { var r = t.rectTransform; r.pivot = new Vector2(0f, 0.5f); r.sizeDelta = new Vector2((w + 8f) * K, size * 1.6f * K); r.anchoredPosition = new Vector2(px * K, -(292f + (16f - size) * 0.35f) * K); }
-            Set(euLvTx, x, 13f, w1); x += w1 + og;
-            Set(euOkTx, x, 16f, w2); x += w2 + og;
-            Set(euNoTx, x, 12f, w3);
+            float w2 = NsPrefW(euOkTx, l2) / K;
+            // '성공 20.0%' 한 줄 가운데 · 가운데 y = 294 (별 줄이 그림이 되며 2 내려감, 미리보기 equip_star3_preview.js odds 위 284 · 16px)
+            var r = euOkTx.rectTransform; r.pivot = new Vector2(0f, 0.5f); r.sizeDelta = new Vector2((w2 + 8f) * K, 16f * 1.6f * K);
+            r.anchoredPosition = new Vector2((180f - w2 / 2f) * K, -294f * K);
         }
-        // 별 10개: 금색 = 지금 성 (10 까지), 그 위 10 ~ 20 성은 빨강으로 다시 칠해요 (원래 장비 창 별과 같은 규칙)
-        var sb = new System.Text.StringBuilder();
-        for(int i = 0; i < 10; i++) {
-            string col = i < cur - 10 ? "#ff4f5e" : i < cur ? "#ffd23f" : "#141a44";
-            sb.Append("<color=").Append(col).Append(">★</color>");
-            if(i < 9) sb.Append("<space=0.1em>");
-        }
-        string stars = sb.ToString(); if(euStars.text != stars) euStars.text = stars;
+        EuStarsUpdate(cur);
         // 경험치 막대 (원래 막대 값)
         var sl = EuFind<Slider>("Middle/Upgrade Bar Slider");
         if(sl != null) {
@@ -346,10 +429,88 @@ public partial class RemasterUI
         }
     }
 
+    // 강화 버튼 판 칠하기: 누를 수 있으면 금색, 아니면 회색 판 + 흐린 글
+    void EuPaintUpBtn()
+    {
+        var ub = EuFind<Button>("Button_Upgrade");
+        if(ub == null) return;
+        if(ub.transition != Selectable.Transition.None) ub.transition = Selectable.Transition.None;
+        // 원래 버튼의 색 효과(비활성 = 반투명 회색)가 효과를 끄기 직전에 입혀지면 그대로 굳어서 금색 판이 어둡게 보였어요 (2026-12-02 shot_req_169)
+        //  → 판 그림으로만 구분하니까 색 효과는 늘 흰색(그대로)으로 되돌려요
+        var tg = ub.targetGraphic;
+        if(tg != null && tg.canvasRenderer.GetColor() != Color.white) tg.CrossFadeColor(Color.white, 0f, true, true);
+        var ui = ub.GetComponent<Image>(); var sp = MapSprite(ub.interactable ? "eu_btn_gold" : "eu_btn_gray");
+        if(ui != null && ui != tg && ui.canvasRenderer.GetColor() != Color.white) ui.CrossFadeColor(Color.white, 0f, true, true);
+        if(ui != null && ui.sprite != sp) ui.sprite = sp;
+        var ut = ub.GetComponentInChildren<TMP_Text>(true); var uc = ub.interactable ? Color.white : Hex("#9fb0d8");
+        if(ut != null && ut.color != uc) ut.color = uc;
+    }
+
+    // ---- 강화 별 (2026-12-03 사용자: 장비 창 별 사진 + "여기서 쓰이는 별 똑같이 써 줘" · "장비 창에서 10성 넘으면 표시되는 거 별 똑같이 강화 창에서도")
+    //  장비 창 (EquipManager.ChangeStarSetting) 과 같은 그림 · 같은 색: Resources/Prefab/Equips/Star 의 그림 (Assets/Sprites/star.png) 10칸
+    //  빈 칸 = 색 (0, 0, 0, .6) · 1 ~ 10성 = 흰색 (그림 그대로 금색) · 11 ~ 20성 = 같은 칸을 왼쪽부터 프리즘 별 es_prism (12-03 B, 예전 (1, 0, .085) 빨강)
+    //  미리보기 11성 넘음: previews/used/equip_star6_B_single.png (15성) · equip_star6_B_0_single.png (0성)
+    //  미리보기 previews/used/equip_star5_single.png (0성) · equip_star5_12_single.png (12성) · tools/ui_preview/equip_star5_preview.js
+    //  자리: 줄 가운데 (180, 265) · 칸 28 · 사이 2 (eu_star_size · eu_star_gap)
+    //  다음 별 = 그 칸 위에 목표 색 별이 투명도 0.35 ~ 0.65 로 깜빡 (사용자 "B 처럼 반짝이게 · 오른쪽 위 별은 없애 줘") · 한 바퀴 eu_star_period 1.6초 (q = 0.5 − 0.5 cos)
+    readonly Image[] euStImg = new Image[10];
+    Image euStOv;   // 다음 별 (흐린 목표 별)
+    Sprite euStarSp;
+    static readonly Color EuStEmpty = new Color(0f, 0f, 0f, 0.6f), EuStRed = new Color(1f, 0f, 0.085289f, 1f);
+
+    // 11 ~ 20성 프리즘 별 (2026-12-03 사용자 "빨강은 별론데 프리즘 색" → 대각선 파스텔 B, PlanetMap/es_prism · equip_star6_preview.js) — 장비 창도 같은 그림 (EquipManager.ChangeStarSetting)
+    Sprite euPrismSp; bool euPrismTried;
+    Sprite EuPrismSprite() { if(!euPrismTried) { euPrismTried = true; euPrismSp = MapSprite("es_prism"); } return euPrismSp; }
+
+    Sprite EuStarSprite()
+    {
+        if(euStarSp != null) return euStarSp;
+        var go = Resources.Load<GameObject>("Prefab/Equips/Star");
+        var im = go != null ? go.GetComponent<Image>() : null;
+        euStarSp = im != null && im.sprite != null ? im.sprite : MapSprite("es_gold");
+        return euStarSp;
+    }
+
+    void EuStPut(Image im, Color c, float cx, float cy, float s, bool prism = false)
+    {
+        var sp = prism ? EuPrismSprite() : EuStarSprite(); if(im.sprite != sp) im.sprite = sp;
+        if(im.color != c) im.color = c;
+        var rt = im.rectTransform;
+        var sd = new Vector2(s * K, s * K); if(rt.sizeDelta != sd) rt.sizeDelta = sd;
+        var ap = new Vector2((cx - s / 2f) * K, -(cy - s / 2f) * K); if(rt.anchoredPosition != ap) rt.anchoredPosition = ap;
+    }
+
+    void EuStarsUpdate(int cur)
+    {
+        if(euStOv == null) return;
+        cur = Mathf.Clamp(cur, 0, 20);
+        bool hi = cur >= 10; int n = hi ? cur - 10 : cur;
+        bool hasNext = cur < 20;
+        // 크기 (2026-12-03 사용자 "별이 좀 작아 조금만 더 크게": 20 · 사이 1 → 24 · 사이 2 → "좀만 더" 28) — Tuning eu_star_size · eu_star_gap
+        float s = Mathf.Clamp(Tuning.Get("eu_star_size", 28f), 10f, 34f), gap = Mathf.Clamp(Tuning.Get("eu_star_gap", 2f), 0f, 8f);
+        float x0 = 180f - (10f * s + 9f * gap) / 2f, cy = 265f;
+        for(int i = 0; i < 10; i++) {
+            float cx = x0 + i * (s + gap) + s / 2f;
+            bool pr = i < cur - 10 && EuPrismSprite() != null;   // 11 ~ 20성 = 프리즘 별 (그림 없으면 예전 빨강)
+            EuStPut(euStImg[i], pr ? Color.white : i < cur - 10 ? EuStRed : i < cur ? Color.white : EuStEmpty, cx, cy, s, pr);
+        }
+        if(euStOv.gameObject.activeSelf != hasNext) euStOv.gameObject.SetActive(hasNext);
+        if(!hasNext) return;
+        float per = Mathf.Max(0.2f, Tuning.Get("eu_star_period", 1.6f));
+        float q = 0.5f - 0.5f * Mathf.Cos(Time.unscaledTime / per * Mathf.PI * 2f);
+        bool npr = hi && EuPrismSprite() != null;
+        var tc = hi && !npr ? EuStRed : Color.white; tc.a = 0.35f + 0.3f * q;
+        EuStPut(euStOv, tc, x0 + n * (s + gap) + s / 2f, cy, s, npr);
+    }
+
     // 모든 Update 뒤: 원래 창이 이번 프레임에 바꾼 글(확률 · 경험치)을 따라 써요
     void LateUpdate()
     {
         if(!euBuilt || euPage == null || !euPage.activeInHierarchy || Tuning.Get("equip_up_b", 1f) <= 0f) return;
         EuTexts();
+        EuStatRowsUpdate(euStatP);   // 능력치 숫자도 그리기 직전에 (창을 연 프레임에 이전 장비 값이 남지 않게, 2026-12-03)
+        // 강화 버튼도 그리기 직전에 한 번 더 (2026-12-02 버그: 창을 다시 열면 닫기 전 금색 판이 남아 잠깐 켜져 보였어요 —
+        //  여는 버튼 클릭이 우리 Update 뒤에 처리되는 프레임엔 칠하기가 한 프레임 늦어요)
+        EuPaintUpBtn();
     }
 }

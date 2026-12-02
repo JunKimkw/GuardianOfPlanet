@@ -177,9 +177,13 @@ public partial class RemasterUI
     //  창마다 넣던 NumLetterSpace 는 만들 때 한 번뿐이라 나중에 바뀌는 글(재화 값 등)엔 안 먹었어요. 위 숫자 사이(0.05em)는 그대로 같이 써요
     //  더 넓게 정해 둔 글은 그대로 · 긴 글(24자 넘음) · ID · 입력 칸은 빼요. ui_num_space_all 0 = 끔
     static readonly HashSet<TMP_Text> nlPending = new HashSet<TMP_Text>();
+    // 넓히기에서 뺄 글 (자기 글자 사이를 따로 정하고 자주 다시 칠하는 글 — 서로 0 ↔ 4 로 바꿔 좌우로 떨렸어요, 2026-12-03 우주선 강화 카드)
+    static readonly HashSet<TMP_Text> nlSkip = new HashSet<TMP_Text>();
+    static void NlSkip(TMP_Text t) { if(t != null) nlSkip.Add(t); }
     static void NlApply(TMP_Text t, float v)
     {
         if(t == null || v <= 0f || t.characterSpacing >= v - 0.01f) return;
+        if(nlSkip.Contains(t)) return;
         string s = t.text ?? "";
         if(s.Length == 0 || s.Length > 24 || s.StartsWith("ID")) return;
         bool dig = false; foreach(char ch in s) if(ch >= '0' && ch <= '9') { dig = true; break; }

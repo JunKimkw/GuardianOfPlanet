@@ -284,9 +284,10 @@ public partial class RemasterUI
                 // 미리보기 A: 알약 글 9px, 원래 게임 글꼴 · 자간 0. 열린 알약 = 흰 글 + 테두리, 잠긴 알약 = 회색 글 테두리 없이
                 //  (예전: 열린 알약은 숫자 버튼 글꼴이라 자간이 넓었어요 — 2026-11-28 화면 비교 shot_req_21)
                 var pt = st.pillTexts[i];
+                NlSkip(pt);   // 0.3초마다 자간 0 ↔ 숫자 넓히기 4 로 떨렸어요 (2026-12-03 사용자 "우주선 강화 창도 흔들린다")
                 pt.fontSize = 9f * K;
                 GameFont(pt, on);
-                pt.characterSpacing = 0f;
+                if(pt.characterSpacing != 0f) pt.characterSpacing = 0f;
                 pt.color = on ? Color.white : Hex("#8a97b8");
             }
         }
@@ -325,10 +326,11 @@ public partial class RemasterUI
             st.lockText.rectTransform.anchoredPosition = new Vector2((left + 15f + tw / 2f) * K, st.lockText.rectTransform.anchoredPosition.y);
             if(st.lockIcon != null) st.lockIcon.rectTransform.anchoredPosition = new Vector2((left + 6f) * K, st.lockIcon.rectTransform.anchoredPosition.y);
         }
-        if(st.label != null) { st.label.text = $"개조 Lv.{jl}"; StyleBtnText(st.label, 10f, OnPurple); }
+        if(st.label != null) { NlSkip(st.label); st.label.text = $"개조 Lv.{jl}"; StyleBtnText(st.label, 10f, OnPurple); }   // 버튼 글 자간은 StyleBtnText 가 정해요 (넓히기와 번갈아 떨림 방지)
         if(st.dmg != null) st.dmg.text = jl > 0 ? $"지금 +{jl * WeaponJob.DamagePer * 100f:0.#}%" : "";   // 개조 레벨마다 그 무기 피해 (job_dmg_per)
         string pr = cost < 0 ? (jl >= WeaponJob.MaxLevel ? "MAX" : $"무기 Lv.{WeaponJob.OpenWeaponLv}") : GameManager.MoneyString(cost);
         if(st.price != null) {
+            NlSkip(st.price);
             st.price.text = pr;
             StyleBtnText(st.price, 12.5f, OnPurple);
             float tw = st.price.GetPreferredValues(pr).x / K;   // 베이글 글꼴 실제 폭

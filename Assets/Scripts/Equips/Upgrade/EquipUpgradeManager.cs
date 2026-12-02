@@ -67,7 +67,9 @@ public class EquipUpgradeManager : MonoBehaviour
 
         //Default Values
         UpgradingEquip = EquipManager.Instance.SelectedEquip;
-        CurrentEXPAdded = 0;
+        // 고른 강화석도 같이 풀어요 (2026-12-02 버그: 예전엔 채운 양만 0 이고 돌마다 고른 개수는 남아서, 다시 열면 강화석이 줄어 보이고
+        //  그대로 강화하면 예전에 골라 둔 것까지 빠졌어요 · [강화] 가 잠깐 켜졌다 꺼졌어요)
+        DeSelectAll();
 
         //업그레이드 확률
         UpgradePercentageText.text = "성공 확률: " + SuccessPercent + "%\n실패 확률: " + FailPercent + "%";
@@ -75,6 +77,7 @@ public class EquipUpgradeManager : MonoBehaviour
 
         //장비 GUI
         equipGUI.SetEquipment(UpgradingEquip);
+        equipGUI.setGUI();   // 바로 칠해요 (2026-12-03 사용자 "강화 창 들어가면 이전에 강화하려던 장비가 잠깐 보여" — 원래는 0.03초마다 도는 setGUI 가 나중에 칠했어요)
 
         //Set Upgrade Tab GUI
         SPBar.value = 0;
@@ -691,8 +694,10 @@ public class EquipUpgradeManager : MonoBehaviour
 
         //Equip Image
         ResultPanel_Equip.SetEquipment(UpgradingEquip);
+        ResultPanel_Equip.setGUI();   // 바로 칠해요 (예전엔 0.03초 반복이 나중에 칠해서 이전 장비가 잠깐 보였어요, 2026-12-03)
         ResultPanel_TextStar.text = (UpgradingEquip.equipData.Level-1) + "성 > " + UpgradingEquip.equipData.Level + "성";
         equipGUI.SetEquipment(UpgradingEquip);
+        equipGUI.setGUI();   // 바로 칠해요 (예전엔 0.03초 반복이 나중에 칠해서 이전 장비가 잠깐 보였어요, 2026-12-03)
 
         UpgradingEquip.equipData.setFinalOptionStats();
 
@@ -759,6 +764,7 @@ public class EquipUpgradeManager : MonoBehaviour
 
         //Equip Image
         ResultPanel_Equip.SetEquipment(EquipManager.Instance.SelectedEquip);
+        ResultPanel_Equip.setGUI();   // 바로 칠해요 (예전엔 0.03초 반복이 나중에 칠해서 이전 장비가 잠깐 보였어요, 2026-12-03)
 
         //Reset        
         for(int i = 0; i < ListOfUSP.Count; i++) {
@@ -889,9 +895,16 @@ public class EquipUpgradeManager : MonoBehaviour
     public void DeSelectAll()
     {
         for(int i = 0; i < ListedStones.Count; i++) {
-            ListedStones[i].resetStoneAmount();
+            if(ListedStones[i] != null) ListedStones[i].resetStoneAmount();
         }
         CurrentEXPAdded = 0;
+        if(UpgradingButton != null) UpgradingButton.interactable = false;   // 바로 회색 (다음 Update 를 기다리면 잠깐 금색으로 보였어요)
+    }
+
+    // 강화 안 하고 창을 닫으면 고른 강화석을 풀어요 (강화석은 [강화] 를 눌렀을 때만 빠져요 — UpgradeEquip 의 setStoneAmount) · 2026-12-02 버그
+    private void OnDisable()
+    {
+        try { DeSelectAll(); } catch(System.Exception) { }   // 게임을 끌 때 칸이 먼저 지워져도 괜찮게
     }
 
     public void AutoSelect()
@@ -915,6 +928,7 @@ public class EquipUpgradeManager : MonoBehaviour
             ListedStones[i].setStoneAmountText();
         }
         CurrentEXPAdded = TotalEXP;
+        if(UpgradingButton != null) UpgradingButton.interactable = CurrentEXPAdded > 0;   // 위 DeSelectAll 이 끈 버튼을 바로 다시 (한 프레임 회색 깜빡임 막기)
     }
 
     public void UpgradeStoneClicked(UpgradeStoneUI stone)

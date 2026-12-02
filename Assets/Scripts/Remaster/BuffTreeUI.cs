@@ -43,12 +43,12 @@ public partial class RemasterUI
     // 효과를 넣은 새 칸 (레벨 = PlanetBuffManager.TreeLv[key] · 값 = 최대 × 레벨 / 10 %)
     static BtNode Bk(BtNode n, string key, float max, bool pct = true) { n.key = key; n.max = max; n.pct = pct; return n; }
     static readonly BtNode[] BtNodes = {
-        Bn(0, 0, 0, "골드 획득", "ItemIcon_Money_Coin", "몬스터를 잡을 때 얻는 골드가 늘어요", "+100%", PlanetBuff.BuffType.GoldIncrease),
+        Bn(0, 0, 0, "골드 획득", "IconV3_Stat_Gold", "몬스터를 잡을 때 얻는 골드가 늘어요", "+100%", PlanetBuff.BuffType.GoldIncrease),   // 아이콘 = 게임 전체 골드 획득 아이콘 (2026-12-03 사용자 "게임 모든 곳에서 다 바꿔야 해")
         Bk(Bn(0, 1, 0, "보스 골드", "PictoIcon_Boss", "보스를 잡을 때 얻는 골드가 늘어요", "+30%"), "bossgold", 0.3f),
         Bk(Bn(0, 1, 1, "관문 골드", "ItemIcon_Trophy_Gold", "관문 보스를 잡을 때 얻는 골드가 늘어요", "+30%"), "gategold", 0.3f),
         Bk(Bn(0, 2, 0, "행운의 골드", "ItemIcon_Badge_Crown", "처치 골드가 두 배가 될 확률", "5%", null, "관문 4"), "gold2x", 0.05f),
         Bk(Bn(0, 2, 1, "스테이지 보너스", "ItemIcon_Chest_Gold", "스테이지를 깨면 그 스테이지에서 번 골드를 더 받아요", "+10%", null, "환생 2"), "stagebonus", 0.1f),
-        Bn(1, 0, 0, "경험치 획득", "PictoIcon_Potion_1", "몬스터를 잡을 때 얻는 경험치가 늘어요", "+100%", PlanetBuff.BuffType.EXPIncrease),
+        Bn(1, 0, 0, "경험치 획득", "IconV3_Stat_Exp", "몬스터를 잡을 때 얻는 경험치가 늘어요", "+100%", PlanetBuff.BuffType.EXPIncrease),   // 아이콘 = 게임 전체 경험치 획득 아이콘 (2026-12-03)
         Bk(Bn(1, 1, 0, "보스 경험치", "ItemIcon_Skull", "보스를 잡을 때 얻는 경험치가 늘어요", "+30%"), "bossexp", 0.3f),
         Bk(Bn(1, 1, 1, "레벨 업 노랑 우주석", "GradeIcon_Gem_On", "레벨이 오를 때마다 노랑 우주석을 받아요 (평균)", "+2"), "lvparts", 2f, false),
         Bk(Bn(1, 2, 0, "행운의 경험치", "ItemIcon_Book_1_Purple", "처치 경험치가 두 배가 될 확률", "5%", null, "관문 5"), "exp2x", 0.05f),

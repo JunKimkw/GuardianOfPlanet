@@ -41,6 +41,7 @@ public partial class RemasterUI
             erFx = StartCoroutine(ErPlay(ErSuccess()));
         }
         ErLayout();
+        ErStarImages();
     }
 
     static void ErCenter(RectTransform rt, float cx, float cy) { rt.pivot = new Vector2(0.5f, 0.5f); rt.anchoredPosition = new Vector2(cx * K, -cy * K); }
@@ -82,6 +83,11 @@ public partial class RemasterUI
         erFrontCg = erFront.gameObject.AddComponent<CanvasGroup>();
         erTitle = PxText(erFront, "", 180f, 20f, 30f, Color.white, 2.4f, Navy); GameFont(erTitle, true);
         erStars = PxText(erFront, "", 180f, 229f, 18f, Color.white, 1f, Navy, TextAlignmentOptions.Center, 300f); erStars.richText = true;
+        for(int i = 0; i < 10; i++) {   // 별 그림 (2026-12-03 사용자 "별 아이콘"): 장비 창 · 강화 창과 같은 별 — 글자 별(erStars)은 색 정보만 쓰고 안 보이게 (ErStarImages)
+            var rt = new GameObject("ErStar" + i, typeof(RectTransform)).GetComponent<RectTransform>();
+            rt.SetParent(erStars.transform, false); rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            var im = rt.gameObject.AddComponent<Image>(); im.raycastTarget = false; im.preserveAspect = true; erStImg[i] = im;
+        }
         erLevel = PxText(erFront, "", 180f, 253f, 15f, Color.white, 1.6f, Navy); GameFont(erLevel, true);
         erBtn = Plate(erFront, "eur_btn_gold", 105f, 0f, 150f, 42f, 4f);
         erBtnBlue = Plate(erFront, "ap_btn_blue", 105f, 0f, 150f, 42f, 4f);   // 강화 복구 뒤 파란 [확인] (EgApply)
@@ -120,7 +126,7 @@ public partial class RemasterUI
     //  화면을 누르면 끝으로 — 단 실패 결과가 보이고 upgrade_guard_hold(0.5)초 동안은 무시 · 끝날 때까지 [확인] 못 눌러요 · upgrade_guard_speed 1 (빠르게 하려면 크게)
     bool erGuard; int erGuardK, erGuardN; string erGuardTitle, erGuardLevel, erGuardStars, erGuardFailLevel;
     Image egPulse, egBeam, egDome, egW1, egW2, egFly, egSGlow, egFlashB, erBtnBlue;
-    TextMeshProUGUI egStarOff, egStarOn;
+    Image egStarOff, egStarOn;   // 복구 연출 별 (2026-12-03 글자 ★ → 별 그림)
     readonly List<Image> egIn = new List<Image>(), egOut = new List<Image>();
     Button erOkBtn;
     Vector2 egStarPx;
@@ -148,8 +154,8 @@ public partial class RemasterUI
         foreach(var g in egOut) g.transform.SetSiblingIndex(idx++);
         egFly.transform.SetSiblingIndex(idx++);
         // 별 (흐린 별 · 켜진 별) 은 별 줄 위, 별 빛은 그 위 (미리보기 s-glow 가 별 위)
-        egStarOff = PxText(erFront, "★", 180f, 229f, 18f, Color.white, 1f, Navy);
-        egStarOn = PxText(erFront, "★", 180f, 229f, 18f, Color.white, 1f, Navy);
+        { float ss = ErStarSize(); egStarOff = Plate(erFront, "es_gold", 0f, 0f, ss, ss, 0f, "EgStarOff"); egStarOff.sprite = EuStarSprite();
+          egStarOn = Plate(erFront, "es_gold", 0f, 0f, ss, ss, 0f, "EgStarOn"); var pr = EuPrismSprite(); egStarOn.sprite = pr != null ? pr : EuStarSprite(); }
         egSGlow = Plate(erFront, "eg_sglow", 163f, 212f, 34f, 34f, 0f); ErCenter(egSGlow.rectTransform, 180f, 229f);
         EgShow(false);
     }
@@ -172,11 +178,50 @@ public partial class RemasterUI
     static void EgS(Graphic g, float sx, float sy) => g.rectTransform.localScale = new Vector3(sx, sy, 1f);
 
     // 별 줄 글 (예전 ErRefresh 와 같은 색): m = 지금 성, hi = 밝게 할 별, lost = 잃은 별, lostCol = 잃은 별 색
+    // ---- 결과 창 별 그림 (2026-12-03): 장비 창 · 강화 창과 같은 별 (EuStarSprite · 11 ~ 20성 EuPrismSprite)
+    //  글자 별 erStars 는 색으로 상태만 알려 줘요 (ErStarsText) → 같은 줄에 그림 10개, 글자는 안 보이게 (canvasRenderer 투명)
+    //  색 → 그림: #ffd23f · #fff6a0 금색 / #ff5a5a · #fff6a1 프리즘 / #141a44 빈 칸 (0,0,0,.6) / #ff4f5e88 잃은 별 (1,.31,.37,.53) / #ff4f5e00 안 보임
+    //  크기 er_star_size 26 · 사이 er_star_gap 2 (가운데 180, 229 · 별 줄 크기 연출을 같이 따라가요)
+    readonly Image[] erStImg = new Image[10];
+    string erStSeen;
+    static readonly System.Text.RegularExpressions.Regex ErStColRe = new System.Text.RegularExpressions.Regex("<color=(#[0-9a-fA-F]{6,8})>");
+    float ErStarSize() => Mathf.Clamp(Tuning.Get("er_star_size", 26f), 10f, 34f);
+    float ErStarGap() => Mathf.Clamp(Tuning.Get("er_star_gap", 2f), 0f, 8f);
+    float ErStarDy() => Tuning.Get("er_star_dy", 12f);   // 위로 올리기 px (2026-12-03 사용자 "별들 위치 좀 올려 줘")
+    void ErStarImages()
+    {
+        if(erStImg[0] == null || erStars == null) return;
+        var base0 = EuStarSprite(); if(base0 == null) return;   // 그림이 없으면 예전 글자 별 그대로
+        if(erStars.canvasRenderer.GetAlpha() != 0f) erStars.canvasRenderer.SetAlpha(0f);
+        float ss = ErStarSize(), p = ss + ErStarGap();
+        string tx = erStars.text ?? "";
+        bool changed = tx != erStSeen; erStSeen = tx;
+        var ms = changed ? ErStColRe.Matches(tx) : null;
+        var prism = EuPrismSprite();
+        for(int i = 0; i < 10; i++) {
+            var im = erStImg[i]; var rt = im.rectTransform;
+            var sd = new Vector2(ss * K, ss * K); if(rt.sizeDelta != sd) rt.sizeDelta = sd;
+            var ap = new Vector2((i - 4.5f) * p * K, ErStarDy() * K); if(rt.anchoredPosition != ap) rt.anchoredPosition = ap;
+            if(!changed) continue;
+            string col = ms != null && i < ms.Count ? ms[i].Groups[1].Value.ToLowerInvariant() : "#141a44";
+            Sprite sp = base0; Color c = Color.white;
+            switch(col) {
+                case "#ff5a5a": case "#fff6a1": sp = prism != null ? prism : base0; c = prism != null ? Color.white : new Color(1f, 0f, 0.085289f, 1f); break;
+                case "#141a44": c = new Color(0f, 0f, 0f, 0.6f); break;
+                case "#ff4f5e88": c = new Color(1f, 0.31f, 0.37f, 0.53f); break;
+                case "#ff4f5e00": c = new Color(1f, 1f, 1f, 0f); break;
+            }
+            if(im.sprite != sp) im.sprite = sp;
+            im.color = c;
+        }
+        if(egStarOff != null) { var sd = new Vector2(ss * K, ss * K); egStarOff.rectTransform.sizeDelta = sd; egStarOn.rectTransform.sizeDelta = sd; }
+    }
+
     static string ErStarsText(int m, int hi, int lost, string lostCol)
     {
         var sb = new System.Text.StringBuilder();
         for(int i = 0; i < 10; i++) {
-            string col = i == hi ? "#fff6a0" : i == lost ? lostCol : i < m - 10 ? "#ff5a5a" : i < m ? "#ffd23f" : "#141a44";
+            string col = i == hi ? (i < m - 10 ? "#fff6a1" : "#fff6a0") : i == lost ? lostCol : i < m - 10 ? "#ff5a5a" : i < m ? "#ffd23f" : "#141a44";
             sb.Append("<color=").Append(col).Append(">★</color>"); if(i < 9) sb.Append("<space=0.1em>");
         }
         return sb.ToString();
@@ -185,6 +230,12 @@ public partial class RemasterUI
     // 별 k 의 가운데 (결과 px) — 별 줄 글자 자리에서
     Vector2 EgStarCenter(int k)
     {
+        if(erStImg[0] != null && k >= 0 && k < 10) {   // 별 그림의 실제 자리 (ErStarImages 가 놓은 곳)
+            float p = ErStarSize() + ErStarGap();
+            var rt0 = erStImg[k].rectTransform; rt0.anchoredPosition = new Vector2((k - 4.5f) * p * K, ErStarDy() * K);
+            var lp0 = erFront.InverseTransformPoint(rt0.position);
+            return new Vector2((lp0.x + 540f) / K, (erH * K / 2f - lp0.y) / K);
+        }
         erStars.ForceMeshUpdate();
         var ti = erStars.textInfo; int seen = 0;
         for(int i = 0; i < ti.characterCount; i++) {
@@ -233,7 +284,7 @@ public partial class RemasterUI
         egStarOff.color = new Color(1f, 0.31f, 0.37f, 0.53f * KF(t, 2.2f, 1f, 2.24f, 0f));
         egStarOff.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -KF(t, 1.25f, 0f, 1.3f, -14f, 1.35f, 12f, 1.4f, 0f));
         { float on = KF(t, 2.2f, 0f, 2.24f, 1f), s = KF(t, 2.2f, 1f, 2.24f, 1.7f, 2.36f, 1f), cu = KF(t, 2.24f, 0f, 2.36f, 1f);
-          var c = Color.Lerp(new Color32(0xbf, 0xe6, 0xff, 0xff), new Color32(0xff, 0x5a, 0x5a, 0xff), cu); c.a = on; egStarOn.color = c; EgS(egStarOn, s, s); }
+          var c = Color.Lerp(new Color32(0xbf, 0xe6, 0xff, 0xff), EuPrismSprite() != null ? (Color32)Color.white : new Color32(0xff, 0x5a, 0x5a, 0xff), cu); c.a = on; egStarOn.color = c; EgS(egStarOn, s, s); }
         EgA(egSGlow, KF(t, 2.2f, 0f, 2.24f, 1f, 2.45f, 0f)); { float s = KF(t, 2.2f, 0.4f, 2.24f, 1.3f, 2.45f, 1.8f); EgS(egSGlow, s, s); }
         // 제목: '강화 실패' 납작 → '강화 복구!' 파랑 톡
         if(t < 2.28f) {
@@ -298,16 +349,20 @@ public partial class RemasterUI
             var im = c.GetComponent<Image>(); if(im == null || c.GetComponent<TMP_Text>() != null) continue;
             var rt = (RectTransform)c; rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f); rt.pivot = new Vector2(0.5f, 0.5f);
             rt.sizeDelta = new Vector2(18f * K, 18f * K); rt.anchoredPosition = new Vector2(17f * K, 0f); im.preserveAspect = true;
+            // 2026-12-03 사용자 "얘도 아이콘 바꿔야지": 강화 창 능력치 C안과 같은 아이콘 (정보 창 IconV3 세트, EuStatIcon)
+            // 예전 덧그림(칼 · 화살표, 아이콘의 자식)은 꺼요 — 정보 창 아이콘과 같게 (2026-12-03 사용자 "치명타 피해 아이콘이 달라")
+            if(usp != null) { var sp = Skin(EuStatIcon(usp._type)); if(sp != null) { im.sprite = sp; im.color = Color.white; foreach(var ki in im.GetComponentsInChildren<Image>(true)) if(ki != im) ki.enabled = false; } }
             break;
         }
         void Txt(TMP_Text t, float y, float size, Color col, bool outline)
         {
             var rt = t.rectTransform; rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f); rt.pivot = new Vector2(0f, 0.5f);
-            rt.sizeDelta = new Vector2(124f * K, size * 1.5f * K); rt.anchoredPosition = new Vector2(30f * K, -y * K);
+            // 글 왼쪽 30 → 34 (2026-12-03 사용자 "아이콘이랑 수치랑 조금 가까워서 조금만 더 오른쪽으로", 아이콘 오른쪽 끝 26 · 사이 8)
+            rt.sizeDelta = new Vector2(120f * K, size * 1.5f * K); rt.anchoredPosition = new Vector2(34f * K, -y * K);
             t.enableAutoSizing = false; t.fontSize = size * K; t.alignment = TextAlignmentOptions.MidlineLeft; t.textWrappingMode = TextWrappingModes.NoWrap;
             GameFont(t, outline); t.color = col;
         }
-        if(label != null) Txt(label, 13f, 9f, Hex("#9fb0d8"), false);
+        if(label != null) { Txt(label, 13f, 9f, Hex("#9fb0d8"), false); if(usp != null) label.text = EuStatName(usp._type); }   // 이름도 강화 창과 같게 (공격력 · 치명타 확률 …)
         if(val != null) Txt(val, 27f, 11.5f, Color.white, true);
     }
 
@@ -323,7 +378,7 @@ public partial class RemasterUI
         // 별: 10성까지 금색, 11~20 성은 빨강으로 다시. 이번에 켜진 별은 밝게, 잃은 별은 흐린 빨강
         int hi = ok && m > 0 ? (m - 1) % 10 : -1, lost = !ok && n > m ? (n - 1) % 10 : -1;
         erStars.text = ErStarsText(m, hi, lost, "#ff4f5e88");
-        erBtn.sprite = MapSprite(ok ? "eur_btn_gold" : "eur_btn_gray");
+        erBtn.sprite = MapSprite("eur_btn_gold");   // 2026-12-03 사용자 "실패했을 때도 확인 버튼 노란색으로" (예전: 실패 = 회색)
         erRays.color = ok ? new Color(1f, 0.82f, 0.25f, 0.45f) : new Color(1f, 0.31f, 0.37f, 0.22f);
         // 강화 복구 연출 (보호권으로 지켰을 때, EgPlay): 처음엔 떨어진 것처럼 (N성 → N−1성 · 잃은 별 = 겹친 흐린 별 그림), 끝나면 복구
         erGuard = !ok && EnhanceRules.LastGuarded && n > 10;
@@ -339,7 +394,7 @@ public partial class RemasterUI
             erGuardN = n;
             erLevel.text = erGuardFailLevel;
             erStars.text = ErStarsText(n - 1, -1, erGuardK, "#ff4f5e88");   // 실패처럼 잃은 별 흐림 (EgPlay 가 그 자리를 겹친 그림 egStarOff 로 바꿔요)
-            EgA(erBtn, 0.5f); erBtnTx.color = Hex("#c8d0e6");   // 잠긴 [확인]
+            erBtn.sprite = MapSprite("eur_btn_gray"); EgA(erBtn, 0.5f); erBtnTx.color = Hex("#c8d0e6");   // 잠긴 [확인] = 회색 (비활성 규칙)
             if(erOkBtn != null) erOkBtn.interactable = false;
         }
         // 능력치 바뀐 값 색: 초록 #7dff9a · 빨강 #ff8a8a (원래 green · red)

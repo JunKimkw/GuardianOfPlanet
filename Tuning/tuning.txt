@@ -1012,6 +1012,15 @@ upgrade_card_widen=48   # 48 = 패시브·개조 바닥이 카드 테두리에�
 equip_up_b=1
 # 장비 강화 창: 0성 → 1성 · 성공 · 실패 사이 (px, 2026-11-28 사용자 "숫자들이 너무 가깝다" 14 → 24)
 equip_up_odds_gap=24
+# 강화 창 다음 별 깜빡임 한 바퀴 (초, 2026-12-03 별 B)
+eu_star_period=1.6
+# 강화 창 별 크기 · 사이 (px, 2026-12-03 "별이 좀 작아" 20 → 24 → "좀만 더" 28)
+eu_star_size=28
+eu_star_gap=2
+# 장비 창 능력치 줄 아이콘 · 이름 = 정보 창 세트 (1 = 새 · 0 = 예전, 2026-12-03)
+equip_stat_icon_v3=1
+# 강화 결과 창 별 위로 올리기 (px, 2026-12-03 "별들 위치 좀 올려 줘") · 크기 er_star_size 26 · 사이 er_star_gap 2
+er_star_dy=12
 # 우주선 강화 창 ✕ 위치 (단위, 클수록 왼쪽 · 아래)
 upgrade_close_left=0
 upgrade_close_down=0
@@ -1023,7 +1032,7 @@ upgrade_fx_burst=0.3
 upgrade_fx_reveal=0.35
 
 # Claude 의 스크린샷 요청 (에디터 플레이 중만). 숫자가 바뀌면 previews/shot_req_<번호>.png 를 찍어요 — 사용자는 손대지 않아도 돼요
-shot_request=168
+shot_request=175
 # 장비 강화 결과 창 바탕 진하기 (0 ~ 1)
 upgrade_result_dim=1
 # 우주선 강화 창 잠긴 무기 자물쇠와 글 사이 (단위, 클수록 위로)

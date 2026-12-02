@@ -43,13 +43,21 @@ public class EquipCallout : MonoBehaviour, IPointerClickHandler
         ChangeStarSetting(equipData.equipment.equipData.Level);
     }
 
+    // 11 ~ 20성 = 프리즘 별 (2026-12-03, EquipManager.ChangeStarSetting 과 같아요 · 그림 없으면 예전 빨강)
+    Sprite starBaseSp, starPrismSp; bool starPrismTried;
     public void ChangeStarSetting(int n)
     {
+        if(starBaseSp == null && star_List.Count > 0) starBaseSp = star_List[0].sprite;
+        if(!starPrismTried) { starPrismTried = true; starPrismSp = Resources.Load<Sprite>("PlanetMap/es_prism"); }
+        for(int i = 0; i < star_List.Count; i++) if(starBaseSp != null && star_List[i].sprite != starBaseSp) star_List[i].sprite = starBaseSp;
         for(int i = 0; i < 10 + n; i++) {
             if(i < 10) {
                 star_List[i].color = new Color(0.35f, 0.35f, 0.35f, 0.6f);
             } else if(i >= 10 && i < 20) {
                 star_List[i - 10].color = new Color(1, 1, 1, 1f);
+            } else if(starPrismSp != null) {
+                star_List[i - 20].sprite = starPrismSp;
+                star_List[i - 20].color = Color.white;
             } else {
                 star_List[i - 20].color = new Color(1, 0, 0.085289f);
             }

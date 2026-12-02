@@ -86,13 +86,25 @@ public partial class RemasterUI
             cp.anchoredPosition = new Vector2((18f + 32f) * K, -(50f + 32f) * K);
         }
         PxTextG(w, $"{n}성 → {n + 1}성", 96f, 67f, 17f, Hex("#ffd23f"), 1.6f, TextAlignmentOptions.Left);
-        // 별: 금색 = 지금 성 (10 까지, 11~20 은 빨강), 다음 별은 밝게
-        var sb = new System.Text.StringBuilder();
-        for(int i = 0; i < 10; i++) {
-            string col = i == n % 10 && n < 20 ? "#fff6a0" : i < n - 10 ? "#ff5a5a" : i < n ? "#ffd23f" : "#141a44";
-            sb.Append("<color=").Append(col).Append(">★</color>"); if(i < 9) sb.Append("<space=0.1em>");
+        // 별 (2026-12-03 사용자 "얘도 별 아이콘 바꿔 줘"): 장비 창 · 강화 창과 같은 별 그림 — 빈 칸 (0,0,0,.6) · 1 ~ 10성 금색 · 11 ~ 20성 프리즘 (EuPrismSprite, 없으면 빨강)
+        //  왼쪽 96 부터 · 가운데 y 91.5 · 칸 17 · 사이 1 (예전 글자 별 15px 줄과 같은 자리) · 다음 별 = 그 칸 위에 목표 별 반투명 0.5
+        {
+            Sprite bs = EuStarSprite(), ps = EuPrismSprite();
+            Color empty = new Color(0f, 0f, 0f, 0.6f), red = new Color(1f, 0f, 0.085289f, 1f);
+            const float ss = 17f, gp = 1f;
+            for(int i = 0; i < 10; i++) {
+                bool pr = i < n - 10;
+                var im = Plate(w, "es_gold", 96f + i * (ss + gp), 91.5f - ss / 2f, ss, ss, 0f, "CfStar" + i);
+                im.sprite = pr && ps != null ? ps : bs; im.preserveAspect = true;
+                im.color = pr ? (ps != null ? Color.white : red) : i < n ? Color.white : empty;
+            }
+            if(n < 20) {   // 다음 별
+                int k = n % 10; bool hi = n >= 10;
+                var im = Plate(w, "es_gold", 96f + k * (ss + gp), 91.5f - ss / 2f, ss, ss, 0f, "CfStarNext");
+                im.sprite = hi && ps != null ? ps : bs; im.preserveAspect = true;
+                im.color = hi && ps == null ? new Color(red.r, red.g, red.b, 0.5f) : new Color(1f, 1f, 1f, 0.5f);
+            }
         }
-        var stx = PxText(w, sb.ToString(), 96f, 91.5f, 15f, Color.white, 1f, Navy, TextAlignmentOptions.Left, 200f); stx.richText = true;
         // 성공 · 실패 + 막대
         string okS = ok.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture), noS = no.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
         PxTextG(w, $"성공 {okS}%", 18f, 131f, 13f, Hex("#7dff9a"), 1.4f, TextAlignmentOptions.Left);
@@ -111,11 +123,8 @@ public partial class RemasterUI
             PxTextG(w, gt, x0g + 17f, 183f, 11f, Hex("#7dff9a"), 1.2f, TextAlignmentOptions.Left);
         }
         else if(risky) {
-            // ⚠ 는 게임 글꼴에 없을 수 있어서 그림(cf_warn 12 × 11)으로 글 왼쪽에 붙여요. 둘을 합쳐 가운데
-            var wt = PxTextG(w, $"실패하면 {n}성 → {n - 1}성, 능력치도 내려가요", 0f, 183f, 11f, Hex("#ff8a8a"), 1.2f, TextAlignmentOptions.Left);
-            float tw = NsPrefW(wt, wt.text) / K, total = 12f + 4f + tw, x0 = 150f - total / 2f;
-            Plate(w, "cf_warn", x0, 183f - 6f, 12f, 11f, 1f);
-            var r = wt.rectTransform; r.pivot = new Vector2(0f, 0.5f); r.anchoredPosition = new Vector2((x0 + 16f) * K, -183f * K);
+            // 경고 세모 그림(cf_warn 12 × 11)은 뺐어요 (2026-12-03 사용자 "이상한 화살표 같은 게 있는데" — 작아서 화살표처럼 보였어요) → 글만 가운데
+            PxTextG(w, $"실패하면 {n}성 → {n - 1}성, 능력치도 내려가요", 150f, 183f, 11f, Hex("#ff8a8a"), 1.2f);
         }
         else PxTextG(w, "실패해도 별·능력치는 그대로예요", 150f, 183f, 11f, Hex("#9fb0d8"), 0f);
         // 쓰는 강화석 (고른 것만, 오른쪽부터)
