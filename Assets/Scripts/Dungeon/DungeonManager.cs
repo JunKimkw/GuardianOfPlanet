@@ -52,6 +52,7 @@ public class DungeonManager : MonoBehaviour, IDataPersistence
     public TextMeshProUGUI pauseTab_CurentStage;
 
     DungeonData currentDungeon;
+    public string ResultName => currentDungeon != null ? (currentDungeon.DungeonName + " " + currentDungeon.DungeonDifficulty).Trim() : "던전";   // 결과 창 A 줄 (12-02, ResultOverlayUI)
     bool SpawningEnemy;
     int TotalKilledEnemy;
     int KilledEnemy;
@@ -242,6 +243,7 @@ public class DungeonManager : MonoBehaviour, IDataPersistence
         EnemyManager.Instance.removeAllDungeonEnemies();
         GameManager.instance.PauseGame();
         Result_DefeatTab.SetActive(true);
+        RemasterUI.ShowTabResult(false, Result_DefeatTab, ResultName + " 실패", false);   // 결과 창 A (12-02)
 
         setDungeonTicketText();
     }
@@ -256,6 +258,7 @@ public class DungeonManager : MonoBehaviour, IDataPersistence
 
 
         Result_VictoryTab.SetActive(true);
+        RemasterUI.ShowTabResult(true, Result_VictoryTab, ResultName + " 클리어", false);   // 결과 창 A (12-02)
         // 행성 버프 '던전 보상' (2026-11-30 · PlanetBuffManager.DungeonRewardMul)
         long dGold = PlanetBuffManager.DungeonGold(currentDungeon.PriceGold);
         int dExp = PlanetBuffManager.DungeonInt(currentDungeon.PriceEXP), dStone = PlanetBuffManager.DungeonInt(currentDungeon.PriceStoneAmount);

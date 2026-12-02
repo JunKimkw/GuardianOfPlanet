@@ -534,6 +534,7 @@ public class StageManager : MonoBehaviour
         StageFailed.SetActive(false);
         StageCleared.SetActive(true);
         ResultTabActive(true);
+        RemasterUI.ShowTabResult(true, StageCleared, $"{currentPlanet?.PlanetName} {currentStage?.StageName} 클리어", true);   // 결과 창 A (12-02, ResultOverlayUI)
 
         SoundManager.Instance.musicSource.Stop();
         SoundManager.Instance.playVictory();
@@ -561,6 +562,7 @@ public class StageManager : MonoBehaviour
         StageFailed.SetActive(true);
         StageCleared.SetActive(false);
         ResultTabActive(false);
+        RemasterUI.ShowTabResult(false, StageFailed, $"{currentPlanet?.PlanetName} {currentStage?.StageName} 실패", true);   // 결과 창 A (12-02)
         SoundManager.Instance.musicSource.Stop();
         SoundManager.Instance.playDefeat();
     }

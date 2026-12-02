@@ -345,6 +345,7 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         if(AugmentManager.Instance != null && AugmentManager.Instance.LastStarCleared()) { playerHealth = Mathf.Max(1, playerHealth); HealthText.text = playerHealth.ToString(); }
 
         ResultTab_Cleared.SetActive(true);
+        RemasterUI.ShowExpResult(true, ResultTab_Cleared, timeSlider_Cleared, $"스테이지 {CurrentStage - 1} 클리어");   // 결과 창 A (12-02, ResultOverlayUI)
 
         // 추락 뒤 다시 깬 스테이지 (증강 v3 2단계): 스테이지 보상 · 증강 고르기 · 룰렛 · 퀘스트 횟수 없음
         bool replay = AugmentManager.Instance != null && AugmentManager.Instance.IsReplayStage(CurrentStage - 1);
@@ -501,6 +502,7 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         SoundManager.Instance.playDefeat();
 
         ResultTab_Failed.SetActive(true);
+        RemasterUI.ShowExpResult(false, ResultTab_Failed, timeSlider_Failed, to == CurrentStage ? $"스테이지 {CurrentStage} 다시" : $"추락 · 스테이지 {CurrentStage} → {to}");   // 결과 창 A (12-02)
         currentStageText_Failed.text = to == CurrentStage ? "스테이지 " + CurrentStage : $"스테이지 {CurrentStage} → {to}";
 
         timeSlider_Failed.maxValue = 3;
