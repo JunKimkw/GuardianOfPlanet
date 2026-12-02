@@ -252,7 +252,8 @@ public class GameData
     public int rebirthCount;
     public int aug3Rebirths;            // 증강 v3 인정 환생 수 (최고 기록의 90% 이상 · 첫 환생은 늘) — 해금 (2026-12-02 6단계)
     public int aug3LastTopKw;           // 지난 원정에서 가장 많이 모은 키워드 (AugTag + 1, 0 = 없음) — 주 키워드 기본값
-    public List<string> aug3Seen;       // 원정 창에서 본 열린 증강 (새로 열린 카드 빨간 점)
+    public List<string> aug3Seen;
+    public string aug3Seed;             // 데메테르의 씨앗: 다음 원정에 ★1 로 줄 증강 id (12-02)       // 원정 창에서 본 열린 증강 (새로 열린 카드 빨간 점)
     public List<int> rankRewardClaimed;
     public List<PurchaseRecord> purchaseLog;   // 결제 기록 (IAPManager, 2026-11-29~)   // 랭킹 등급 첫 도달 보상을 받은 등급 (0 은하 ~ 3 행성, 2026-11-29)
     public long pendingMigrationStardust;

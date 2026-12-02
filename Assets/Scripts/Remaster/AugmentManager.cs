@@ -363,6 +363,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
                 // 쌓아 둔 증강 뽑기 (소행성대에서 돌아왔을 때 · 저장에서 불러왔을 때) — 하나 고르면 AcceptShown 이 다음 것을 이어서 띄워요
                 if(pendingPulls > 0 && !weaponPickShowing && pauseCount == 0 && !ui.Busy) ShowNextPull();
                 if(!pullShowing && !weaponPickShowing && pauseCount == 0) TryShowRuleOffer();   // 규칙 카드 (신의 관문 보상, 5단계)
+                if(!pullShowing && !weaponPickShowing && pauseCount == 0) TryShowRewrite();   // 다시 쓰기 (12-02)
                 if(!pullShowing && !weaponPickShowing && pauseCount == 0) TryShowRoulette();   // 기본총 룰렛
             }
         }
@@ -707,6 +708,9 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             case "spareshield":
                 if(InfiniteStage.Instance != null) InfiniteStage.Instance.AddShieldNow(1);
                 break;
+            case "rewrite":   // 다시 쓰기: 창이 다 닫히면 버릴 증강 고르기 (AugSelectUI.cs TryShowRewrite)
+                if(announce && AugmentDefs.V3) rewritePending = true;
+                break;
             case "rerollbag":
                 rerollBag += 3;
                 break;
@@ -945,6 +949,13 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     public void DoRebirth()
     {
         if(!CanRebirth) return;
+        if(TryDemeterBeforeRebirth()) return;   // 데메테르의 씨앗: 가져갈 증강을 고른 뒤 환생 (AugSelectUI.cs)
+        DoRebirthCore();
+    }
+
+    void DoRebirthCore()
+    {
+        if(!CanRebirth) return;
         long gain = RebirthGain;
         if(PlanetBuffManager.Lucky("dust2x", 0.05f)) gain *= 2;   // 행성 버프 트리 '행운의 먼지' (2026-11-30)
         if(CurrentStage > bestStage) gain += PlanetBuffManager.RecordDust();   // '기록 보너스': 최고 기록을 넘기고 환생
@@ -1008,6 +1019,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
                     if(def != null) { Apply(def, false); got.Add(def.name); }
                 }
             }
+            if(v3s) GrantSeedV3(got);   // 데메테르의 씨앗 (12-02)
             GrantSkippedRoulettes(rebirthStartStage, got);   // 건너뛴 기본총 룰렛
             int skippedPulls = RemasterBalance.AugmentStagesBefore(rebirthStartStage);
             var startKw = v3s ? StartKeywordV3() : null;
@@ -1075,6 +1087,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             aug3Rebirths = data.aug3Rebirths > 0 ? data.aug3Rebirths : rebirthCount;
             aug3LastTopKw = data.aug3LastTopKw;
             aug3Seen.Clear(); if(data.aug3Seen != null) foreach(var id in data.aug3Seen) aug3Seen.Add(id);
+            aug3Seed = data.aug3Seed ?? "";
         }
         RankRewardClaimed.Clear();   // 랭킹 등급 보상 받은 것 (RankingTierUI.cs)
         if(data.rankRewardClaimed != null) foreach(var k in data.rankRewardClaimed) RankRewardClaimed.Add(k);
@@ -1105,6 +1118,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         data.aug3Rebirths = aug3Rebirths;
         data.aug3LastTopKw = aug3LastTopKw;
         data.aug3Seen = new List<string>(aug3Seen);
+        data.aug3Seed = aug3Seed ?? "";
         data.rankRewardClaimed = new List<int>(RankRewardClaimed);
         data.clearedGates = new List<int>(clearedGates);   // 처음 이긴 신의 관문 (2026-12-01 고침: 예전엔 저장하는 줄이 LoadData 에 잘못 들어가 있어서 앱을 다시 켜면 사라졌어요)
         SavePlanetRuns(data);   // 행성마다 모은 증강 (PlanetRun.cs)
@@ -1243,6 +1257,10 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         }
         if(Input.GetKeyDown(KeyCode.Z) && AugmentDefs.V3) {   // [개발] 규칙 카드 창 바로 (관문 보상과 같은 2장, 잠긴 규칙도) — 2026-12-02 5단계 시험
             DevRuleOffer();
+        }
+        if(Input.GetKeyDown(KeyCode.X) && AugmentDefs.V3) {   // [개발] 12-02 사용자 "증강 찾기가 너무 힘들어": X = 다시 쓰기 창 · Shift+X = 데메테르 창 (AugSelectUI.cs)
+            if(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) DevDemeter();
+            else DevRewrite();
         }
         if(Input.GetKeyDown(KeyCode.Q)) {   // [개발] 자리 비운 사이 받은 증강 카드 (2026-12-02 사용자 "여러 개 떴을 때 어떻게 나오는지 보게"): 누를 때마다 3 → 7 → 12개, 보여 주기만 (증강은 안 줘요)
             devAwayN = devAwayN == 3 ? 7 : devAwayN == 7 ? 12 : 3;

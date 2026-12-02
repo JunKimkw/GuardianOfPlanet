@@ -341,7 +341,7 @@ public static partial class AugmentDefs
         "soul", "wraith", "bloodprice", "deathmark", "slaughter", "mass",         // 영혼
         "quickhand", "chains", "soulhaste", "haste", "secondhand", "rewind",      // 시간
         "firstshot", "lasthunt", "fartarget", "execute", "trophy",                // 사냥
-        "widesight", "resonance", "spareshield", "goldvein", "bounty", "collector", "harvest", "guidestar", "omen", "godsgift",   // 풍요
+        "widesight", "resonance", "spareshield", "goldvein", "bounty", "collector", "harvest", "guidestar", "omen", "godsgift", "rewrite", "demeter",   // 다시 쓰기 · 데메테르 = 12-02 고르기 창 (AugSelectUI)   // 풍요
     };
     // 고르기에 나와도 되는 카드 (예전 판 · 무기 · 행성 카드는 늘 됨)
     public static bool Ready(AugmentDef d) => !V3 || d.tag == AugTag.Weapon || d.planetOnly || ReadyV3.Contains(d.id) || Tuning.Get("aug_v3_unready", 0f) > 0f;
