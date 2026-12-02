@@ -1703,7 +1703,7 @@ public partial class RemasterUI : MonoBehaviour
         string bless = planet ? $"행성 Lv.{mgr.PlanetLevel}" : mgr.Blessing >= 0 ? AugmentDefs.GodName((AugTag)mgr.Blessing) : "없음";
         string weapons = $"{AugmentDefs.WeaponName(mgr.ShownWeapon(mgr.LoadoutLeft))} / 기본총 / {AugmentDefs.WeaponName(mgr.ShownWeapon(mgr.LoadoutRight))}";
         if(mgr.ExtraWeapon != SideWeapon.None) weapons += $" + {AugmentDefs.WeaponName(mgr.ShownWeapon(mgr.ExtraWeapon))}";
-        Label(p, planet ? $"{bless}\n무기: {weapons}" : $"축복: {bless}\n무기: {weapons}", new Vector2(880, 96), new Vector2(0, 670), 30, TextDim);
+        Label(p, planet ? $"{bless}\n무기: {weapons}" : AugmentManager.BlessingsOn ? $"축복: {bless}\n무기: {weapons}" : $"무기: {weapons}", new Vector2(880, 96), new Vector2(0, 670), 30, TextDim);   // 축복 없앰 (12-02)
 
         // 스크롤 영역: 세트 → 조합 계열 → 가진 증강 (설명 칸 위까지)
         var ids = mgr.OwnedOrder;

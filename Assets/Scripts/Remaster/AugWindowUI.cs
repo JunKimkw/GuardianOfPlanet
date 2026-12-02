@@ -181,7 +181,7 @@ public partial class RemasterUI
         PxText(s, saved ? awSavedTitle : planet ? "이 행성의 증강" : "이번 원정의 증강", 180f, y0 + 28f, 19f, Color.white, 2f, Navy);
         Plate(s, "ex_close", 318f, y0 + 12f, 30f, 30f, 4f);
         MdHit(s, 314f, y0 + 8f, 38f, 38f, AwClose);
-        string bless = saved ? awSavedSub : planet ? $"행성 Lv.{mgr.PlanetLevel}" : "축복: " + (mgr.Blessing >= 0 ? AugmentDefs.GodName((AugTag)mgr.Blessing) : "없음");
+        string bless = saved ? awSavedSub : planet ? $"행성 Lv.{mgr.PlanetLevel}" : !AugmentManager.BlessingsOn ? "" : "축복: " + (mgr.Blessing >= 0 ? AugmentDefs.GodName((AugTag)mgr.Blessing) : "없음");   // 축복 없앰 (12-02) = 원정은 빈 줄
         PxText(s, bless, 16f, y0 + 55f, 11f, Hex("#cfd8ff"), 1.2f, Navy, TextAlignmentOptions.Left);
 
         // 데이터

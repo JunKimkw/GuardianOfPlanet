@@ -116,12 +116,22 @@ public partial class AugmentManager
         if(stage >= need) return $"이번 환생은 증강 해금에 들어가요 (인정 환생 {aug3Rebirths} → {aug3Rebirths + 1}번)";
         return $"증강 해금까지 {need - stage:N0}스테이지 (최고 기록의 90% · {need:N0})";
     }
+    // 환생 창 B 알약 (2026-12-02 사용자 "B 로 해 줘" — 긴 줄 대신 짧게): 1 = 초록 (인정 환생) · 2 = 회색 (아직) · 0 = 안 보임 (환생 증강 다 열림)
+    //  인정 환생 2번째부터 1장씩 열려요 (첫 환생은 늘 인정이지만 여는 카드는 없어요 — UnlockedV3 와 같은 규칙)
+    public (int kind, string text) RebirthRecogChip(int stage)
+    {
+        if(aug3Rebirths - 1 >= RebirthUnlockOrder.Length) return (0, null);
+        int need = rebirthCount == 0 ? 0 : Mathf.CeilToInt(bestStage * Tuning.Get("aug_rebirth_recog", 0.9f));
+        if(stage >= need) return (1, $"인정 환생 {aug3Rebirths + 1}번째" + (aug3Rebirths >= 1 ? " · 새 증강 1장이 열려요" : ""));
+        return (2, $"증강 해금까지 {need - stage:N0}스테이지 더");
+    }
 
     // 축복 (열린 신만 ×2) · 주 키워드 (잠긴 신도 · 풍요 · 없음이면 지난 원정 키워드)
-    bool BlessingOnV3 => blessing >= 0 && BlessingUnlocked((AugTag)blessing);
+    //  (2026-12-02 축복 없앰 — BlessingsOn 0 이면 2배 · 고른 신 둘 다 안 써요, 주 키워드 = 지난 원정 키워드만)
+    bool BlessingOnV3 => BlessingsOn && blessing >= 0 && BlessingUnlocked((AugTag)blessing);
     AugTag? StartKeywordV3()
     {
-        if(blessing >= 0 && (AugTag)blessing != AugTag.Treasure && AugmentDefs.IsKeywordV3Public((AugTag)blessing)) return (AugTag)blessing;
+        if(BlessingsOn && blessing >= 0 && (AugTag)blessing != AugTag.Treasure && AugmentDefs.IsKeywordV3Public((AugTag)blessing)) return (AugTag)blessing;
         return aug3LastTopKw > 0 ? (AugTag)(aug3LastTopKw - 1) : (AugTag?)null;
     }
     // 건너뛴 고르기 1개: 주 키워드 카드 (다리 포함) 안 가진 것 → 레벨업 → 다 최대면 아무거나 (풍요 포함) · 등급은 평소처럼 · 규칙은 안 들어와요

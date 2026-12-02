@@ -64,10 +64,88 @@ public partial class RemasterUI
         return w;
     }
 
+    // ---- A 다듬기 B '받아요 강조' (2026-12-02 사용자 "환생 창이 너무 복잡해" → "지금 창에서 다듬은 버전 세 개" → "B 로 해 줘")
+    //  = previews/used/rebirth4_abc.png B · tools/ui_preview/rebirth4_preview.js B (미리보기 px 그대로, 판 그림 = render_sprites.js rb5_*)
+    //  제목 25 (y 127) · 설명 11 (153) · 스테이지 줄 15 (190: '무한 스테이지 304' 흰 · '→' 흐림 · '1부터' 빨강, 사이 6) · 알약 (210, 높이 27: 초록 = 인정 환생 / 회색 = 아직 — 그림 16 + 글 11)
+    //  3칸 (위 248 · 왼쪽 12 · 사이 6): 사라져요 (12, 264, 102 × 140, 빨강 머리띠 24) · 받아요 (120, 248, 120 × 172, 금 테두리 + 빛 18) · 남아요 (246, 264, 102 × 140, 초록 머리띠)
+    //   양옆 줄 = 그림 22 + 5 + 글 11.5 (80 폭 가운데, 줄 가운데 317 · 346 · 375) · 받아요 = '받아요' 13 (271.5) · 별 56 (314.5) · '+335' 26 (366.5) · '별의 먼지' 11 (402)
+    //  [환생하기] 금 (65, 444, 230 × 54) 21 · '영원한 힘 ★22 ›' 보라 알약 (위 512, 높이 32) · '나중에 하기' 12 밑줄 (564). 무기 그림 = 우리 우주선 (검 안 써요) · rb_ui_b 0 = 예전 A
+    void RbBuildA5()
+    {
+        var s = rbSheet;
+        int stage = InfiniteStage.Instance != null ? InfiniteStage.Instance.CurrentStage : 1;
+        bool can = mgr.CanRebirth;
+        PxTextG(s, "환생할까요?", 180f, 127f, 25f, Color.white, 2f);
+        PxTextG(s, "처음부터 다시 달리는 대신, 영원히 남는 힘을 받아요", 180f, 153f, 11f, Hex("#cfd8ff"), 0f);
+        if(can) {
+            string a = $"무한 스테이지 {stage:N0}", arrow = "→", b = $"{mgr.RebirthStartPreview:N0}부터";
+            float w = MeasureG(a, 15f) + 6f + MeasureG(arrow, 15f) + 6f + MeasureG(b, 15f), x = 180f - w / 2f;
+            PxTextG(s, a, x, 190f, 15f, Color.white, 1.6f, TextAlignmentOptions.Left); x += MeasureG(a, 15f) + 6f;
+            PxTextG(s, arrow, x, 190f, 15f, Hex("#9fb0d8"), 0f, TextAlignmentOptions.Left); x += MeasureG(arrow, 15f) + 6f;
+            PxTextG(s, b, x, 190f, 15f, Hex("#ff8a8a"), 1.4f, TextAlignmentOptions.Left);
+            var chip = (kind: 0, text: (string)null);
+            if(AugmentDefs.V3) chip = mgr.RebirthRecogChip(stage);
+            if(chip.kind > 0 && !string.IsNullOrEmpty(chip.text)) {
+                Color tc = chip.kind == 1 ? Hex("#7dff9a") : Hex("#cfd8ff");
+                float cw = 1.5f + 8f + 16f + 5f + MeasureG(chip.text, 11f) + 12f + 1.5f, cx = 180f - cw / 2f;
+                Plate(s, chip.kind == 1 ? "rb5_chip_g" : "rb5_chip_n", cx, 210f, cw, 27f, 0f);
+                var ci = PxAt("Ic", s, cx + 1.5f + 8f + 8f, 223.5f, 16f, 16f).gameObject.AddComponent<Image>();
+                ci.sprite = Skin("ItemIcon_Gem_Circle"); ci.preserveAspect = true; ci.raycastTarget = false;
+                PxTextG(s, chip.text, cx + 1.5f + 8f + 16f + 5f, 223.5f, 11f, tc, 1.1f, TextAlignmentOptions.Left);
+            }
+        } else {
+            PxTextG(s, $"무한 스테이지 {mgr.RebirthThreshold:N0}부터 환생할 수 있어요 (지금 {stage:N0})", 180f, 200f, 12.5f, Hex("#ffd23f"), 1.2f);
+        }
+        // 양옆 칸 (사라져요 · 남아요) + 가운데 받아요
+        void Side(float x, string spr, string title, string[,] arr)
+        {
+            Plate(s, spr, x, 264f, 102f, 140f, 0f);
+            PxTextG(s, title, x + 51f, 278.5f, 12f, Color.white, 1.4f);
+            for(int i = 0; i < 3; i++) {
+                float rx = x + 11f, y = 317f + i * 29f;
+                var img = PxAt("Ic", s, rx + 11f, y, 22f, 22f).gameObject.AddComponent<Image>();
+                img.sprite = Skin(arr[i, 1]); img.preserveAspect = true; img.raycastTarget = false;
+                PxTextG(s, arr[i, 0], rx + 27f, y, 11.5f, Color.white, 1.1f, TextAlignmentOptions.Left);
+            }
+        }
+        Side(12f, "rb5_side_r", "사라져요", new[,] { { "증강", "ItemIcon_Gem_Circle" }, { "스테이지", "ItemIcon_Map" }, { "룰렛", "ItemIcon_Star_Red" } });
+        Side(246f, "rb5_side_g", "남아요", new[,] { { "무기", "KwV3_Weapon" }, { "장비", "ItemIcon_Gear_Ring" }, { "골드", "ItemIcon_Money_Coin" } });
+        Plate(s, "rb5_get", 120f, 248f, 120f, 172f, 18f);
+        PxTextG(s, "받아요", 180f, 271.5f, 13f, Hex("#ffd23f"), 1.4f);
+        var star = PxAt("Star", s, 180f, 314.5f, 56f, 56f).gameObject.AddComponent<Image>();
+        star.sprite = Skin("ItemIcon_Star_Purple"); star.preserveAspect = true; star.raycastTarget = false;
+        PxTextG(s, can ? "+" + mgr.RebirthGain.ToString("N0") : "+0", 180f, 366.5f, 26f, Hex("#ffd23f"), 2f);
+        PxTextG(s, "별의 먼지", 180f, 402f, 11f, Color.white, 1f);
+        // [환생하기]
+        Plate(s, can ? "rl_btn_gold" : "ap_btn_gray", 65f, 444f, 230f, 54f, 4f);
+        var rt = PxTextG(s, "환생하기", 180f, 471f, 21f, can ? Color.white : Hex("#c8d0e6"), 1.6f);
+        MdHit(s, 65f, 444f, 230f, 54f, () => {
+            if(!mgr.CanRebirth) return;
+            if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX();
+            RbClose(true);
+            mgr.DoRebirth();
+        });
+        // '영원한 힘 ★22 ›' 보라 알약 (= 별의 먼지 쓰기 → B 영원한 힘)
+        string dust = mgr.Stardust.ToString("N0") + " ›";
+        float pw = 1.5f + 14f + MeasureG("영원한 힘", 12f) + 5f + 16f + 5f + MeasureG(dust, 12f) + 14f + 1.5f, px = 180f - pw / 2f, tx = px + 1.5f + 14f;
+        Plate(s, "rb5_pill_tree", px, 512f, pw, 32f, 0f);
+        PxTextG(s, "영원한 힘", tx, 528f, 12f, Hex("#e6d4ff"), 1.1f, TextAlignmentOptions.Left); tx += MeasureG("영원한 힘", 12f) + 5f;
+        var di = PxAt("Dust", s, tx + 8f, 528f, 16f, 16f).gameObject.AddComponent<Image>();
+        di.sprite = Skin("ItemIcon_Star_Purple"); di.preserveAspect = true; di.raycastTarget = false; tx += 16f + 5f;
+        PxTextG(s, dust, tx, 528f, 12f, Hex("#ffd23f"), 1.1f, TextAlignmentOptions.Left);
+        MdHit(s, px, 508f, pw, 40f, () => { if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX(); RbBuildB(); });
+        var later = PxTextG(s, "나중에 하기", 180f, 564f, 12f, Hex("#9fb0d8"), 0f);
+        MdHit(s, 120f, 552f, 120f, 26f, () => RbClose(true));
+        GameFontAll(s);
+        RlBold(rt, Tuning.Get("rb_btn_outline_mul", 0.5f)); rt.characterSpacing = Tuning.Get("rb_btn_spacing", 6f);   // 예전 A 와 같게 (2026-11-28 사용자 "너무 찐하고 글자가 붙어 있어")
+        later.fontStyle = FontStyles.Underline;   // GameFontAll 뒤에
+    }
+
     // ---- A: 환생할까요?
     void RbBuildA()
     {
         RbClear();
+        if(Tuning.Get("rb_ui_b", 1f) > 0f) { RbBuildA5(); return; }   // 다듬은 B (2026-12-02) · 0 = 아래 예전 A
         var s = rbSheet;
         int stage = InfiniteStage.Instance != null ? InfiniteStage.Instance.CurrentStage : 1;
         bool can = mgr.CanRebirth;

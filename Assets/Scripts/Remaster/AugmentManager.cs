@@ -382,6 +382,10 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     #endregion
 
     #region 축복
+    // 축복 · 원정 준비 창 없앰 (2026-12-02 사용자 "가 — 축복이랑 원정 준비 창 없애 줘"): 환생하면 바로 출발 · 키워드 카드 2배 없음
+    //  주 키워드 (출발 증강 · 첫 선물) = 지난 원정에서 가장 많이 가진 키워드 (StartKeywordV3) · 신은 관문에서 전설 증강을 여는 걸로 남아요
+    //  aug_blessing 1 = 예전처럼 (원정 준비 창 · 축복 ×2 · 데메테르 풍요 30%)
+    public static bool BlessingsOn => Tuning.Get("aug_blessing", 0f) > 0f;
     // 계열마다 정해진 신의 관문을 처음 이기면 그 신의 축복이 열려요 (예전 행성 클리어는 관문으로 옮겨져 있어요)
     public static string BlessingPlanetName(AugTag t)
     {
@@ -575,7 +579,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             if(!WeaponAugAllowed(d)) continue;   // 무기 합체 조건 (WeaponAugments.cs)
             if(d.id == "extraarms" && FreeWeaponsForExtra().Count == 0) continue;
             float w = 1f;
-            if(blessing >= 0 && (int)d.tag == blessing) w = 2f;
+            if(BlessingsOn && blessing >= 0 && (int)d.tag == blessing) w = 2f;   // (예전 판) 축복 2배 — 축복을 없애면 안 해요
             if(planetSnap != null && d.fusionCard) w *= Tuning.Get("planet_fusion_weight", 1f);   // 행성: 합체 카드가 열리면 잘 나오게
             cands.Add(d); weights.Add(w); total += w;
         }
@@ -1000,6 +1004,12 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
 
         pendingSetup = false;
         EnsureLoadout();
+        if(!BlessingsOn) {
+            // 원정 준비 창 없이 바로 출발 (2026-12-02 사용자 "가") — 고른 신이 남아 있으면 지워요 (주 키워드 = 지난 원정 키워드로)
+            if(blessing >= 0) SetBlessing(-1);
+            StartExpeditionAfterSetup();
+            return;
+        }
         PauseForUI();
         ui.ShowSetup(() => {
             ResumeFromUI();

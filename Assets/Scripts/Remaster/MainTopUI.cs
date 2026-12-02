@@ -483,7 +483,7 @@ public partial class RemasterUI
         // 별의 먼지 · 축복
         string bless = mgr.Blessing >= 0 ? AugmentDefs.GodName((AugTag)mgr.Blessing) : "없음";
         PxText(s, $"★ 별의 먼지 {mgr.Stardust:N0}", 16f, y0 + 58.5f, 13f, Hex("#ffd23f"), 1.4f, Navy, TextAlignmentOptions.Left);
-        PxText(s, $"축복: {bless}", 344f, y0 + 58.5f, 12f, Hex("#cfd8ff"), 1.2f, Navy, TextAlignmentOptions.Right);
+        if(AugmentManager.BlessingsOn) PxText(s, $"축복: {bless}", 344f, y0 + 58.5f, 12f, Hex("#cfd8ff"), 1.2f, Navy, TextAlignmentOptions.Right);   // 축복 없앰 (12-02)
 
         // 출격 무기 (77 × 56, 사이 6)
         PxText(s, "출격 무기", 16f, y0 + 84.5f, 13f, Color.white, 1.4f, Navy, TextAlignmentOptions.Left);
