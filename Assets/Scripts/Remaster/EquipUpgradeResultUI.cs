@@ -84,10 +84,13 @@ public partial class RemasterUI
         erStars = PxText(erFront, "", 180f, 229f, 18f, Color.white, 1f, Navy, TextAlignmentOptions.Center, 300f); erStars.richText = true;
         erLevel = PxText(erFront, "", 180f, 253f, 15f, Color.white, 1.6f, Navy); GameFont(erLevel, true);
         erBtn = Plate(erFront, "eur_btn_gold", 105f, 0f, 150f, 42f, 4f);
+        erBtnBlue = Plate(erFront, "ap_btn_blue", 105f, 0f, 150f, 42f, 4f);   // 강화 복구 뒤 파란 [확인] (EgApply)
+        erBtnBlue.color = new Color(1f, 1f, 1f, 0f);
         erBtnTx = PxText(erFront, "확인", 180f, 21f, 17f, Color.white, 2f, Navy); GameFont(erBtnTx, true); erBtnTx.color = Color.white;
         var hit = PxBox("Ok", erFront, 105f, 0f, 150f, 42f);
         hit.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.001f);
-        hit.gameObject.AddComponent<Button>().onClick.AddListener(() => {
+        erOkBtn = hit.gameObject.AddComponent<Button>();
+        erOkBtn.onClick.AddListener(() => {
             if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX();
             var a = erFrame.Find("AcceptButton"); var ab = a != null ? a.GetComponent<Button>() : null; if(ab != null) ab.onClick.Invoke();
         });
@@ -98,10 +101,186 @@ public partial class RemasterUI
             var sp = Plate(erFront, "eur_spark", 168f, 117f, 24f, 24f, 0f); ErCenter(sp.rectTransform, 180f, 129f);
             sp.color = new Color(1f, 0.85f, 0.3f, 0f); erSparks.Add(sp.rectTransform);
         }
+        EgBuild();   // 강화 복구 연출 물건 (보호권으로 지켰을 때만 보여요)
         erSkip = Stretch("Skip", erRes); erSkip.SetAsLastSibling();
         erSkip.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.001f);
         erSkip.gameObject.AddComponent<Button>().onClick.AddListener(() => erSkipNow = true);
         erSkip.gameObject.SetActive(false);
+    }
+
+    // ==== 강화 복구 연출 (보호권으로 지켰을 때) — 2026-12-02 사용자 "강화 실패가 뜨고 0.5초 있다가 (확인 못 누르게) 보호막이 강화하는 느낌 · 위 문구를 파란 '강화 복구' 로"
+    //  → "너 입맛대로 멋지게". 미리보기 tools/ui_preview/equip_guard_fx2_preview.js → previews/new/equip_guard_fx2.gif · .png (시간표 그대로, 선형 = CSS linear)
+    //  시각 t = 미리보기 초 (실패 결과가 다 나온 때 = 1.2). 결과 px (가운데 아이콘 180 · 129):
+    //   ③ 실패 결과 '강화 실패' 빨강 · 지킬 별 흐림 (#ff4f5e88) · 'N성 → N−1성' 빨강 · [확인] 회색 50% 잠김
+    //   ④ 1.2~1.45 맥박 eg_pulse 148 (뒤 판) · 흐린 별 떨림 (1.25~1.4, ±14°)
+    //   ⑤ 1.45~1.8 파란 번쩍 #5fb0ff .38 (앞 판 아래) · 1.48~ 보호막 eg_dome 160 (1.4 → .96 → 1.02 → 1) · 붉은 빛줄기 사라짐 (1.45~1.7) — 빛기둥 eg_beam · 파란 빛줄기는 12-02 사용자 "빛줄기 같은 건 없애 봐"로 뺐어요 (upgrade_guard_beam 1 = 다시)
+    //   ⑥ 1.8~2.32 빛 알갱이 eg_sp 12 × 12개 (반지름 140 → 0, 1.2 → .5배, 3묶음 0.06초 차) · 아이콘 1 → 1.12 → 1 (1.95~2.2) · 물결 eg_wave 2번 (1.85 · 2.0, 1 → 1.6) · 날아가는 빛 eg_fly (2.0~2.23, 아이콘 → 별)
+    //   ⑦ 2.2~2.42 별: 흐린 별 사라짐 · 켜진 별 1.7배 #bfe6ff → 1배 #ff5a5a · 별 빛 eg_sglow 34 · 제목 '강화 실패' 납작 → '강화 복구!' #6fb6ff (0 → 1.15 → 1) · 단계 줄 '16성 → 16성' (보호권 문구는 뺐어요)
+    //   ⑧ 2.4~2.76 보호막 1 → 1.25 흐려짐 · 빛 알갱이 10개 밖으로 (70 → 125) · [확인] 파랑 ap_btn_blue (.9 → 1.06 → 1)
+    //  화면을 누르면 끝으로 — 단 실패 결과가 보이고 upgrade_guard_hold(0.5)초 동안은 무시 · 끝날 때까지 [확인] 못 눌러요 · upgrade_guard_speed 1 (빠르게 하려면 크게)
+    bool erGuard; int erGuardK, erGuardN; string erGuardTitle, erGuardLevel, erGuardStars, erGuardFailLevel;
+    Image egPulse, egBeam, egDome, egW1, egW2, egFly, egSGlow, egFlashB, erBtnBlue;
+    TextMeshProUGUI egStarOff, egStarOn;
+    readonly List<Image> egIn = new List<Image>(), egOut = new List<Image>();
+    Button erOkBtn;
+    Vector2 egStarPx;
+    bool egStarsSwapped;
+    const float EgStart = 1.2f, EgEnd = 2.8f;
+    static readonly Color EgBlue = new Color32(0x6f, 0xb6, 0xff, 0xff);
+
+    void EgBuild()
+    {
+        egPulse = Plate(erBack, "eg_pulse", 106f, 55f, 148f, 148f, 0f); ErCenter(egPulse.rectTransform, 180f, 129f);
+        var fb = Stretch("FlashBlue", erRes); fb.SetSiblingIndex(erFront.GetSiblingIndex());   // 앞 판 아래 (빛기둥 · 보호막 · 글은 위)
+        egFlashB = fb.gameObject.AddComponent<Image>(); egFlashB.sprite = MapSprite("eur_white"); egFlashB.raycastTarget = false;
+        egBeam = Plate(erFront, "eg_beam", 145f, -40f, 70f, 240f, 0f);
+        { var rt = egBeam.rectTransform; rt.pivot = new Vector2(0.5f, 1f); rt.anchoredPosition = new Vector2(180f * K, 40f * K); }   // 위 가운데 기준 (아래로 늘어나요)
+        egDome = Plate(erFront, "eg_dome", 100f, 49f, 160f, 160f, 0f); ErCenter(egDome.rectTransform, 180f, 129f);
+        egW1 = Plate(erFront, "eg_wave", 100f, 49f, 160f, 160f, 0f); ErCenter(egW1.rectTransform, 180f, 129f);
+        egW2 = Plate(erFront, "eg_wave", 100f, 49f, 160f, 160f, 0f); ErCenter(egW2.rectTransform, 180f, 129f);
+        for(int i = 0; i < 12; i++) { var s = Plate(erFront, "eg_sp", 174f, 123f, 12f, 12f, 0f); egIn.Add(s); }
+        for(int i = 0; i < 10; i++) { var s = Plate(erFront, "eg_sp", 174f, 123f, 12f, 12f, 0f); egOut.Add(s); }
+        egFly = Plate(erFront, "eg_fly", 173f, 122f, 14f, 14f, 10f); ErCenter(egFly.rectTransform, 180f, 129f);
+        // 그리는 순서 = 미리보기: 빛기둥 · 보호막 · 물결 · 빛 알갱이 · 날아가는 빛은 제목 · 별 · 단계 글 · 버튼 뒤 (앞 판 맨 앞으로)
+        int idx = 0;
+        foreach(var g in new Graphic[] { egBeam, egDome, egW1, egW2 }) g.transform.SetSiblingIndex(idx++);
+        foreach(var g in egIn) g.transform.SetSiblingIndex(idx++);
+        foreach(var g in egOut) g.transform.SetSiblingIndex(idx++);
+        egFly.transform.SetSiblingIndex(idx++);
+        // 별 (흐린 별 · 켜진 별) 은 별 줄 위, 별 빛은 그 위 (미리보기 s-glow 가 별 위)
+        egStarOff = PxText(erFront, "★", 180f, 229f, 18f, Color.white, 1f, Navy);
+        egStarOn = PxText(erFront, "★", 180f, 229f, 18f, Color.white, 1f, Navy);
+        egSGlow = Plate(erFront, "eg_sglow", 163f, 212f, 34f, 34f, 0f); ErCenter(egSGlow.rectTransform, 180f, 229f);
+        EgShow(false);
+    }
+    void EgShow(bool on)
+    {
+        foreach(var g in new Graphic[] { egPulse, egFlashB, egBeam, egDome, egW1, egW2, egFly, egSGlow, egStarOff, egStarOn }) if(g != null) g.gameObject.SetActive(on);
+        foreach(var g in egIn) g.gameObject.SetActive(on);
+        foreach(var g in egOut) g.gameObject.SetActive(on);
+    }
+
+    // (시각, 값) 쌍을 선 따라 (CSS linear 와 같게) · 처음보다 앞 = 첫 값 · 끝보다 뒤 = 끝 값
+    static float KF(float t, params float[] kv)
+    {
+        if(t <= kv[0]) return kv[1];
+        for(int i = 2; i < kv.Length; i += 2)
+            if(t <= kv[i]) return Mathf.Lerp(kv[i - 1], kv[i + 1], (t - kv[i - 2]) / Mathf.Max(1e-5f, kv[i] - kv[i - 2]));
+        return kv[kv.Length - 1];
+    }
+    static void EgA(Graphic g, float a) { var c = g.color; c.a = a; g.color = c; }
+    static void EgS(Graphic g, float sx, float sy) => g.rectTransform.localScale = new Vector3(sx, sy, 1f);
+
+    // 별 줄 글 (예전 ErRefresh 와 같은 색): m = 지금 성, hi = 밝게 할 별, lost = 잃은 별, lostCol = 잃은 별 색
+    static string ErStarsText(int m, int hi, int lost, string lostCol)
+    {
+        var sb = new System.Text.StringBuilder();
+        for(int i = 0; i < 10; i++) {
+            string col = i == hi ? "#fff6a0" : i == lost ? lostCol : i < m - 10 ? "#ff5a5a" : i < m ? "#ffd23f" : "#141a44";
+            sb.Append("<color=").Append(col).Append(">★</color>"); if(i < 9) sb.Append("<space=0.1em>");
+        }
+        return sb.ToString();
+    }
+
+    // 별 k 의 가운데 (결과 px) — 별 줄 글자 자리에서
+    Vector2 EgStarCenter(int k)
+    {
+        erStars.ForceMeshUpdate();
+        var ti = erStars.textInfo; int seen = 0;
+        for(int i = 0; i < ti.characterCount; i++) {
+            var ch = ti.characterInfo[i];
+            if(ch.character != '★') continue;
+            if(seen++ != k) continue;
+            var w = erStars.transform.TransformPoint((ch.bottomLeft + ch.topRight) / 2f);
+            var lp = erFront.InverseTransformPoint(w);
+            return new Vector2((lp.x + 540f) / K, (erH * K / 2f - lp.y) / K);
+        }
+        return new Vector2(180f - 90f + k * 20f, 229f);
+    }
+
+    // 시각 t 의 모습 (④ ~ ⑧)
+    void EgApply(float t)
+    {
+        EgA(egPulse, KF(t, 1.2f, 0f, 1.3f, 0.55f, 1.38f, 0.1f, 1.45f, 0.6f, 1.6f, 0.25f, 2.05f, 0.7f, 2.3f, 0f));
+        { float s = KF(t, 1.2f, 0.6f, 1.3f, 0.8f, 1.45f, 0.85f, 1.6f, 1f, 2.05f, 1.05f, 2.3f, 1.2f); EgS(egPulse, s, s); }
+        egFlashB.color = new Color(0.373f, 0.69f, 1f, KF(t, 1.45f, 0f, 1.5f, 0.38f, 1.8f, 0f));
+        // 빛기둥 · 파란 빛줄기는 뺐어요 (12-02 사용자 "빛줄기 같은 건 없애 봐") — upgrade_guard_beam 1 이면 다시 켜져요
+        bool beamOn = Tuning.Get("upgrade_guard_beam", 0f) > 0f;
+        EgA(egBeam, beamOn ? KF(t, 1.42f, 0f, 1.52f, 1f, 1.62f, 1f, 1.85f, 0f) : 0f);
+        EgS(egBeam, KF(t, 1.42f, 1f, 1.52f, 1f, 1.62f, 1.25f, 1.85f, 0.4f), KF(t, 1.42f, 0f, 1.52f, 1f));
+        EgA(egDome, KF(t, 1.48f, 0f, 1.62f, 1f, 2.4f, 1f, 2.6f, 0f));
+        { float s = KF(t, 1.48f, 1.4f, 1.62f, 0.96f, 1.72f, 1.02f, 1.8f, 1f, 2.05f, 1.04f, 2.2f, 1f, 2.4f, 1f, 2.6f, 1.25f); EgS(egDome, s, s); }
+        EgA(egW1, KF(t, 1.85f, 0f, 1.87f, 0.9f, 2.2f, 0f)); { float s = KF(t, 1.85f, 1f, 2.2f, 1.6f); EgS(egW1, s, s); }
+        EgA(egW2, KF(t, 2.0f, 0f, 2.02f, 0.8f, 2.35f, 0f)); { float s = KF(t, 2.0f, 1f, 2.35f, 1.6f); EgS(egW2, s, s); }
+        for(int i = 0; i < egIn.Count; i++) {
+            float a = i / 12f * Mathf.PI * 2f + 0.2f, s0 = 1.8f + (i % 3) * 0.06f, f = KF(t, s0, 1f, s0 + 0.24f, 0f);
+            EgA(egIn[i], KF(t, s0, 0f, s0 + 0.03f, 1f, s0 + 0.24f, 0.9f, s0 + 0.26f, 0f));
+            float sc = KF(t, s0, 1.2f, s0 + 0.24f, 0.5f); EgS(egIn[i], sc, sc);
+            ErCenter(egIn[i].rectTransform, 180f + Mathf.Cos(a) * 140f * f, 129f + Mathf.Sin(a) * 140f * f);
+        }
+        for(int i = 0; i < egOut.Count; i++) {
+            float a = i / 10f * Mathf.PI * 2f, r = KF(t, 2.4f, 70f, 2.72f, 125f);
+            EgA(egOut[i], KF(t, 2.4f, 0f, 2.42f, 1f, 2.72f, 0f));
+            float sc = KF(t, 2.4f, 1f, 2.72f, 0.4f); EgS(egOut[i], sc, sc);
+            ErCenter(egOut[i].rectTransform, 180f + Mathf.Cos(a) * r, 129f + Mathf.Sin(a) * r);
+        }
+        { float f = KF(t, 2.0f, 0f, 2.2f, 1f); var p = Vector2.Lerp(new Vector2(180f, 129f), egStarPx, f);
+          EgA(egFly, KF(t, 2.0f, 0f, 2.03f, 1f, 2.2f, 1f, 2.23f, 0f)); float s = KF(t, 2.2f, 1f, 2.23f, 1.6f); EgS(egFly, s, s); ErCenter(egFly.rectTransform, p.x, p.y); }
+        erIconScale = KF(t, 1.95f, 1f, 2.05f, 1.12f, 2.2f, 1f);
+        { float u = KF(t, 1.45f, 0f, 1.7f, 1f);   // 붉은 빛줄기는 사라져요 (beamOn 이면 예전처럼 파랑으로)
+          erRays.color = Color.Lerp(new Color(1f, 0.31f, 0.37f, 0.22f), beamOn ? new Color(0.435f, 0.714f, 1f, 0.33f) : new Color(1f, 0.31f, 0.37f, 0f), u); }
+        // 별: 흐린 별 (떨림) → 켜진 별 (톡) · 별 빛
+        egStarOff.color = new Color(1f, 0.31f, 0.37f, 0.53f * KF(t, 2.2f, 1f, 2.24f, 0f));
+        egStarOff.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -KF(t, 1.25f, 0f, 1.3f, -14f, 1.35f, 12f, 1.4f, 0f));
+        { float on = KF(t, 2.2f, 0f, 2.24f, 1f), s = KF(t, 2.2f, 1f, 2.24f, 1.7f, 2.36f, 1f), cu = KF(t, 2.24f, 0f, 2.36f, 1f);
+          var c = Color.Lerp(new Color32(0xbf, 0xe6, 0xff, 0xff), new Color32(0xff, 0x5a, 0x5a, 0xff), cu); c.a = on; egStarOn.color = c; EgS(egStarOn, s, s); }
+        EgA(egSGlow, KF(t, 2.2f, 0f, 2.24f, 1f, 2.45f, 0f)); { float s = KF(t, 2.2f, 0.4f, 2.24f, 1.3f, 2.45f, 1.8f); EgS(egSGlow, s, s); }
+        // 제목: '강화 실패' 납작 → '강화 복구!' 파랑 톡
+        if(t < 2.28f) {
+            erTitle.text = "강화 실패"; var c = Hex("#ff8a8a"); c.a = KF(t, 2.2f, 1f, 2.28f, 0f); erTitle.color = c;
+            EgS(erTitle, 1f, KF(t, 2.2f, 1f, 2.28f, 0f));
+        } else {
+            erTitle.text = erGuardTitle; var c = EgBlue; c.a = KF(t, 2.28f, 0f, 2.34f, 1f); erTitle.color = c;
+            EgS(erTitle, KF(t, 2.28f, 1f, 2.34f, 1.15f, 2.42f, 1f), KF(t, 2.28f, 0f, 2.34f, 1.15f, 2.42f, 1f));
+        }
+        // 단계 줄
+        if(t < 2.3f) { erLevel.text = erGuardFailLevel; var c = Hex("#ff8a8a"); c.a = KF(t, 2.24f, 1f, 2.3f, 0f); erLevel.color = c; }
+        else { erLevel.text = erGuardLevel; erLevel.color = new Color(1f, 1f, 1f, KF(t, 2.3f, 0f, 2.34f, 1f)); }
+        // [확인]: 회색 50% (잠김) → 파랑
+        EgA(erBtn, KF(t, 2.6f, 0.5f, 2.7f, 0f));
+        EgA(erBtnBlue, KF(t, 2.6f, 0f, 2.68f, 1f)); { float s = KF(t, 2.6f, 0.9f, 2.68f, 1.06f, 2.76f, 1f); EgS(erBtnBlue, s, s); }
+        erBtnTx.color = t < 2.6f ? Hex("#c8d0e6") : Color.white;
+        // 다 켜진 별은 별 줄 글로 바꿔요 (겹친 별 그림은 끔)
+        if(t >= 2.36f && !egStarsSwapped) { egStarsSwapped = true; erStars.text = erGuardStars; egStarOff.gameObject.SetActive(false); egStarOn.gameObject.SetActive(false); }
+    }
+
+    // 실패 결과 위에 이어서 (ErPlay 끝 · 건너뛰기 · 임팩트 끔에서)
+    IEnumerator EgPlay()
+    {
+        erSkipNow = false;
+        erSkip.gameObject.SetActive(true);   // [확인] 위를 덮어서 끝날 때까지 못 눌러요 · 누르면 끝으로 (처음 hold 초는 무시)
+        if(erOkBtn != null) erOkBtn.interactable = false;
+        EgShow(true); egStarsSwapped = false;
+        egStarPx = EgStarCenter(erGuardK);
+        erStars.text = ErStarsText(erGuardN - 1, -1, erGuardK, "#ff4f5e00");   // 잃은 별은 이제 겹친 그림이 (떨리고 · 다시 켜져요)
+        ErCenter(egStarOff.rectTransform, egStarPx.x, egStarPx.y); ErCenter(egStarOn.rectTransform, egStarPx.x, egStarPx.y); ErCenter(egSGlow.rectTransform, egStarPx.x, egStarPx.y);
+        float hold = Tuning.Get("upgrade_guard_hold", 0.5f), speed = Mathf.Max(0.2f, Tuning.Get("upgrade_guard_speed", 1f));
+        for(float t = EgStart; t < EgEnd; t += Time.unscaledDeltaTime * speed) {
+            if(erSkipNow) { if(t - EgStart < hold) erSkipNow = false; else break; }
+            EgApply(t);
+            yield return null;
+        }
+        EgFinish();
+    }
+    void EgFinish()
+    {
+        EgShow(true);
+        EgApply(EgEnd);
+        EgShow(false);
+        erIconScale = 1f;
+        erStars.text = erGuardStars;
+        erSkip.gameObject.SetActive(false);
+        if(erOkBtn != null) erOkBtn.interactable = true;
     }
 
     // 능력치 칩 하나 (157 × 40): [아이콘 18 · 이름 9px (위) / 값 11.5px + 바뀐 값 (아래)]
@@ -143,14 +322,26 @@ public partial class RemasterUI
         erLevel.text = $"{n}성 → {m}성"; erLevel.color = ok ? Color.white : Hex("#ff8a8a");
         // 별: 10성까지 금색, 11~20 성은 빨강으로 다시. 이번에 켜진 별은 밝게, 잃은 별은 흐린 빨강
         int hi = ok && m > 0 ? (m - 1) % 10 : -1, lost = !ok && n > m ? (n - 1) % 10 : -1;
-        var sb = new System.Text.StringBuilder();
-        for(int i = 0; i < 10; i++) {
-            string col = i == hi ? "#fff6a0" : i == lost ? "#ff4f5e88" : i < m - 10 ? "#ff5a5a" : i < m ? "#ffd23f" : "#141a44";
-            sb.Append("<color=").Append(col).Append(">★</color>"); if(i < 9) sb.Append("<space=0.1em>");
-        }
-        erStars.text = sb.ToString();
+        erStars.text = ErStarsText(m, hi, lost, "#ff4f5e88");
         erBtn.sprite = MapSprite(ok ? "eur_btn_gold" : "eur_btn_gray");
         erRays.color = ok ? new Color(1f, 0.82f, 0.25f, 0.45f) : new Color(1f, 0.31f, 0.37f, 0.22f);
+        // 강화 복구 연출 (보호권으로 지켰을 때, EgPlay): 처음엔 떨어진 것처럼 (N성 → N−1성 · 잃은 별 = 겹친 흐린 별 그림), 끝나면 복구
+        erGuard = !ok && EnhanceRules.LastGuarded && n > 10;
+        EgShow(false);
+        EgA(erBtn, 1f); EgA(erBtnBlue, 0f); EgS(erBtnBlue, 1f, 1f); EgS(erTitle, 1f, 1f); erBtnTx.color = Color.white;
+        if(erOkBtn != null) erOkBtn.interactable = true;
+        if(erGuard) {
+            erGuardK = (n - 1) % 10;
+            erGuardFailLevel = $"{n}성 → {n - 1}성";
+            erGuardTitle = "강화 복구!";
+            erGuardLevel = $"{n}성 → {n}성";   // '· 보호권으로 지켰어요 (남은 N장)' 은 뺐어요 (12-02 사용자 "그 문구는 빼 줘")
+            erGuardStars = ErStarsText(n, -1, -1, "");
+            erGuardN = n;
+            erLevel.text = erGuardFailLevel;
+            erStars.text = ErStarsText(n - 1, -1, erGuardK, "#ff4f5e88");   // 실패처럼 잃은 별 흐림 (EgPlay 가 그 자리를 겹친 그림 egStarOff 로 바꿔요)
+            EgA(erBtn, 0.5f); erBtnTx.color = Hex("#c8d0e6");   // 잠긴 [확인]
+            if(erOkBtn != null) erOkBtn.interactable = false;
+        }
         // 능력치 바뀐 값 색: 초록 #7dff9a · 빨강 #ff8a8a (원래 green · red)
         var es = erFrame.Find("Equip Stats");
         if(es != null) foreach(var t in es.GetComponentsInChildren<TMP_Text>(true)) {
@@ -177,6 +368,7 @@ public partial class RemasterUI
         foreach(var b in new[] { erBack, erFront }) { if(b.sizeDelta != size) b.sizeDelta = size; if(b.anchoredPosition != pos) b.anchoredPosition = pos; }
         // 확인 버튼 줄
         var br = erBtn.rectTransform; var bp = new Vector2((105f - 4f) * K, -(btnTop - 4f) * K); if(br.anchoredPosition != bp) br.anchoredPosition = bp;
+        if(erBtnBlue != null) ErCenter(erBtnBlue.rectTransform, 180f, btnTop + 21f);   // 파란 [확인] (강화 복구) — 가운데 기준으로 톡
         var bt = erBtnTx.rectTransform; var tp = new Vector2(180f * K, -(btnTop + 21f) * K); if(bt.anchoredPosition != tp) bt.anchoredPosition = tp;
         var hit = erFront.Find("Ok") as RectTransform; if(hit != null) { var hp = new Vector2(105f * K, -btnTop * K); if(hit.anchoredPosition != hp) hit.anchoredPosition = hp; }
         // 아이콘 (가운데 180 · 129, 112px)
@@ -223,7 +415,7 @@ public partial class RemasterUI
             for(int i = 0; i < erSparks.Count; i++) SparkAt(i, 0f, 0f, 1f);
             erSkip.gameObject.SetActive(false);
         }
-        if(!fx) { Final(); erFx = null; yield break; }
+        if(!fx) { Final(); if(erGuard) EgFinish(); erFx = null; yield break; }   // 임팩트 끔: 복구된 모습 바로
         erSkip.gameObject.SetActive(true);
         // 처음 모습: 결과 글 · 칩 · 버튼 숨김, 빛줄기 없음, 아이콘만
         erFrontCg.alpha = 0f; if(erStatsCg != null) { erStatsCg.alpha = 0f; erStatsCg.blocksRaycasts = false; }
@@ -239,7 +431,7 @@ public partial class RemasterUI
             for(int i = 0; i < erSparks.Count; i++) SparkAt(i, 150f * (1f - Mathf.Repeat(e * 1.5f + i * 0.08f, 1f)), 0.8f * e, 0.6f);
             yield return null;
         }
-        if(erSkipNow) { Final(); erFx = null; yield break; }
+        if(erSkipNow) { Final(); if(erGuard) yield return EgPlay(); erFx = null; yield break; }   // 건너뛰어도 복구 연출은 (처음 0.5초는 못 넘겨요)
         // ② 터짐: 번쩍 · 빛줄기 펼침 · 반짝이 밖으로 (실패 = 붉은 번쩍 + 흔들림)
         if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX();
         for(float t = 0f; t < tb && !erSkipNow; t += Time.unscaledDeltaTime) {
@@ -253,7 +445,7 @@ public partial class RemasterUI
             for(int i = 0; i < erSparks.Count; i++) SparkAt(i, ok ? 30f + 150f * o : 0f, ok ? 1f - e : 0f, ok ? 1f : 0f);
             yield return null;
         }
-        if(erSkipNow) { Final(); erFx = null; yield break; }
+        if(erSkipNow) { Final(); if(erGuard) yield return EgPlay(); erFx = null; yield break; }   // 건너뛰어도 복구 연출은 (처음 0.5초는 못 넘겨요)
         erShake = Vector2.zero; erIconScale = 1f; erFlash.color = new Color(1, 1, 1, 0);
         for(int i = 0; i < erSparks.Count; i++) SparkAt(i, 0f, 0f, 1f);
         // ③ 결과 등장: 제목 톡 (크게 → 제자리) · 별 톡 · 칩 · 버튼 나타나요
@@ -266,6 +458,7 @@ public partial class RemasterUI
             yield return null;
         }
         Final();
+        if(erGuard) yield return EgPlay();   // 강화 복구 연출 (보호권으로 지켰을 때)
         erFx = null;
     }
 }

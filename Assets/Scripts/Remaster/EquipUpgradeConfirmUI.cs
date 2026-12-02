@@ -62,9 +62,18 @@ public partial class RemasterUI
         if(lv != null) { var m = EuLvRe.Match(lv.text); if(m.Success) int.TryParse(m.Groups[1].Value, out n); }
         var pc = EuFind<TMP_Text>("Middle/Upgrade Percent/Percent");
         if(pc != null) { var m = CfPctRe.Match(pc.text); if(m.Success) { float.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out ok); float.TryParse(m.Groups[2].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out no); } }
-        bool risky = n > 10;
+        bool risky = EnhanceRules.DropsOnFail(n);   // 10성 넘으면 하락 · 15성 안전 지점은 안 떨어져요 (강화 규칙 v2, 2026-12-02)
+        // 강화 보호권 줄 A (2026-12-02 사용자 "A 가 좋다", 미리보기 previews/new/equip_guard_abc.png · tools/ui_preview/equip_guard_preview.js):
+        //  떨어질 수 있는 단계만 · 줄 cf_box (18, gy, 264 × 32) gy = 강화석 판 끝 256 + 12 (성운 광석 줄이 있으면 + 32)
+        //  방패 Icon_Shield 16 (가운데 x 36) · '강화 보호권' 11.5 흰 1.2 (왼 50) · 'N장' 11.5 #ffd23f (0장 #ff8a8a) · '떨어질 때만 1장' 9.5 #9fb0d8 (오른쪽 232) · 스위치 cf_sw_on/off 38 × 22 (238, gy + 5)
+        //  줄을 누르면 켜고 끄기 (0장이면 스위치 흐리게, 안 켜져요) · 켜면 위 경고가 초록 '실패해도 N성 그대로 · 떨어질 때만 보호권 1장' (방패 13)
+        //  [취소] [강화] 는 줄 끝 + 14 · 창 높이 = 버튼 위 + 58 (예전 330 + 성운 26 과 같은 여백)
+        bool guardOn = risky && EnhanceRules.GuardOn && EnhanceRules.Tickets > 0;
+        float gy = 256f + (needSp ? 32f : 12f);
+        float by = risky ? gy + 32f + 14f : 272f + ex;
+        cfWin.sizeDelta = new Vector2(300f * K, (by + 58f) * K);
 
-        var bg = Plate(w, "cf_win", 0f, 0f, 300f, 330f + ex, 8f); bg.raycastTarget = true;   // 창을 눌러도 안 닫혀요
+        var bg = Plate(w, "cf_win", 0f, 0f, 300f, by + 58f, 8f); bg.raycastTarget = true;   // 창을 눌러도 안 닫혀요
         PxTextG(w, "강화할까요?", 150f, 26f, 20f, Color.white, 2f);
         // 아이콘: 강화 창의 장비 칸을 복사 (64)
         var src = euPanel.Find("Middle/Equip Image/Equip Frame") as RectTransform;
@@ -94,8 +103,14 @@ public partial class RemasterUI
         bool hasOk = okW > 1f, hasNo = 260f - okW > 1f;
         if(hasOk) Plate(w, hasNo ? "cf_bar_ok" : "cf_bar_ok_full", 20f, 151f, Mathf.Max(8f, okW), 8f, 0f);
         if(hasNo) Plate(w, hasOk ? "cf_bar_no" : "cf_bar_no_full", 20f + okW, 151f, Mathf.Max(8f, 260f - okW), 8f, 0f);
-        // 실패하면
-        if(risky) {
+        // 실패하면 (보호권을 켰으면 초록 '그대로')
+        if(guardOn) {
+            string gt = $"실패해도 {n}성 그대로 · 떨어질 때만 보호권 1장";
+            float gw = MeasureG(gt, 11f), x0g = 150f - (13f + 4f + gw) / 2f;
+            PxIcon(w, "Icon_Shield", x0g + 6.5f, 183f, 13f);
+            PxTextG(w, gt, x0g + 17f, 183f, 11f, Hex("#7dff9a"), 1.2f, TextAlignmentOptions.Left);
+        }
+        else if(risky) {
             // ⚠ 는 게임 글꼴에 없을 수 있어서 그림(cf_warn 12 × 11)으로 글 왼쪽에 붙여요. 둘을 합쳐 가운데
             var wt = PxTextG(w, $"실패하면 {n}성 → {n - 1}성, 능력치도 내려가요", 0f, 183f, 11f, Hex("#ff8a8a"), 1.2f, TextAlignmentOptions.Left);
             float tw = NsPrefW(wt, wt.text) / K, total = 12f + 4f + tw, x0 = 150f - total / 2f;
@@ -136,8 +151,24 @@ public partial class RemasterUI
             var spi = AstImg(w, "ast_special" + spG, x2 + 8f, 270f, 16f, 16f); spi.preserveAspect = true;
             PxTextG(w, sp, x2 + 20f, 270f, 11f, okSp ? Hex("#7dff9a") : Hex("#ff8a8a"), 1.2f, TextAlignmentOptions.Left);
         }
+        // 강화 보호권 줄 (떨어질 수 있는 단계만, 위 주석 표)
+        if(risky) {
+            int tk = EnhanceRules.Tickets;
+            Plate(w, "cf_box", 18f, gy, 264f, 32f, 0f);
+            PxIcon(w, "Icon_Shield", 36f, gy + 16f, 16f);
+            PxTextG(w, "강화 보호권", 50f, gy + 16f, 11.5f, Color.white, 1.2f, TextAlignmentOptions.Left);
+            PxTextG(w, tk + "장", 50f + MeasureG("강화 보호권", 11.5f) + 6f, gy + 16f, 11.5f, tk > 0 ? Hex("#ffd23f") : Hex("#ff8a8a"), 1.2f, TextAlignmentOptions.Left);
+            PxTextG(w, "떨어질 때만 1장", 232f, gy + 16f, 9.5f, Hex("#9fb0d8"), 0f, TextAlignmentOptions.Right);
+            var swi = Plate(w, guardOn ? "cf_sw_on" : "cf_sw_off", 238f, gy + 5f, 38f, 22f, 0f);
+            if(tk <= 0) swi.color = new Color(1f, 1f, 1f, 0.45f);
+            MdHit(w, 18f, gy, 264f, 32f, () => {
+                if(EnhanceRules.Tickets <= 0) return;   // 0장: 화면에 '0장' · 흐린 스위치로 보여서 알림 없이
+                EnhanceRules.GuardOn = !EnhanceRules.GuardOn;
+                if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX();
+                CfOpen();   // 다시 그려요 (경고 줄 색 · 스위치)
+            });
+        }
         // [취소] [강화]
-        float by = 272f + ex;
         bool canUp = !needSp || haveSp > 0;
         Plate(w, "eur_btn_gray", 18f, by, 127f, 42f, 4f);
         PxTextG(w, "취소", 81.5f, by + 21f, 15f, Color.white, 2f);

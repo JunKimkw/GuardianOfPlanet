@@ -30,7 +30,19 @@ public partial class RemasterUI
         if(euPanel == null) { euPanel = euPage.transform.Find("Upgrade Panel") as RectTransform; if(euPanel == null) return; }
         if(!euBuilt) { EuBuild(); euBuilt = true; }
         EuLayout();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // [개발] Tuning dev_guard_req 숫자를 1 올리면 강화 보호권 +5 (강화 창이 열려 있을 때, 2026-12-02 — 얻는 곳이 아직 없어서)
+        float gq = Tuning.Get("dev_guard_req", 0f);
+        if(float.IsNaN(euGuardSeen)) euGuardSeen = gq;
+        else if(gq != euGuardSeen) {
+            euGuardSeen = gq;
+            EnhanceRules.Tickets += 5;
+            Toast($"[개발] 강화 보호권 +5 ({EnhanceRules.Tickets}장)", Color.white);
+            if(cfRoot != null && cfRoot.gameObject.activeSelf) CfOpen();
+        }
+#endif
     }
+    float euGuardSeen = float.NaN;
 
     T EuFind<T>(string p) where T : Component { var t = euPanel.Find(p); return t != null ? t.GetComponent<T>() : null; }
     void EuOff(string p) { var im = EuFind<Image>(p); if(im != null) im.enabled = false; }

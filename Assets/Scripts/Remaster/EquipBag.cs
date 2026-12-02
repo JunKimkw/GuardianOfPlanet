@@ -130,6 +130,7 @@ public static class EquipBag
     // ── 저장 ──
     public static void Save(GameData d)
     {
+        d.enhGuardTickets = Mathf.Max(0, EnhanceRules.Tickets);   // 강화 보호권 (2026-12-02)
         d.equipItems = new List<EquipItemSave>();
         if(M == null) return;
         foreach(var f in M.All_Equips) {
@@ -156,6 +157,7 @@ public static class EquipBag
 
     public static void Load(GameData d)
     {
+        EnhanceRules.Tickets = Mathf.Max(0, d.enhGuardTickets);   // 강화 보호권 (2026-12-02)
         if(M == null) return;
         foreach(var f in M.All_Equips.ToList()) Remove(f);
         M.All_Equips.Clear();

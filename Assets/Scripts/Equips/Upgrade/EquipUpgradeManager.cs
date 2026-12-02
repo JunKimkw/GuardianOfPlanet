@@ -191,6 +191,8 @@ public class EquipUpgradeManager : MonoBehaviour
     // 강화 한 단계에 오르는 비율 (등급별 5칸). 원래 표를 EquipBalance 가 줄여요 (20강 중간 운 = equip_upgrade_max 배)
     public List<float> getStatsPrefab(Upgrade_StatsPrefab.StatsType type, Equips equip, int level)
     {
+        // 강화 능력치 곡선 v2 (2026-12-02 사용자 "나": +10 ×1.25 · +15 ×2.2 · +20 ×4.0, EnhanceRules) — 골드 · 경험치는 아래 예전 방식
+        if(EnhanceRules.V2 && !EnhanceRules.IsUtil(type)) return EnhanceRules.ScaleToCurve(RawStatsPrefab(type, equip, level), level);
         float alpha = EquipBalance.UpgradeAlpha(type, equip.Grade, i => RawStatsPrefab(type, equip, i));
         return EquipBalance.Compress(RawStatsPrefab(type, equip, level), alpha);
     }
@@ -635,7 +637,13 @@ public class EquipUpgradeManager : MonoBehaviour
         //  화면에 보이는 확률 = SuccessPercent × 채운 비율 (위 UI) 과 같게 · 사용자 "고쳐 줘")
         float need = UpgradingEquip != null ? UpgradingEquip.equipData.getUpgradeXP() : 0f;
         float fill = need > 0f ? Mathf.Clamp01(CurrentEXPAdded / need) : 1f;
+        EnhanceRules.LastGuarded = false;   // 이번 강화에서 보호권을 썼나 (UpgradeFailed → 결과 화면 강화 복구 연출)
         float random = Random.Range(0.0f, 100.0f);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // [개발] Tuning dev_enh_force: 1 = 늘 실패 (보호권 · 강화 복구 연출 시험) · 2 = 늘 성공 (빨리 11성 넘게) · 0 = 보통 (2026-12-02)
+        int devForce = Tuning.GetInt("dev_enh_force", 0);
+        if(devForce == 1) random = 101f; else if(devForce == 2) random = -1f;
+#endif
         UpgradeResultTab.SetActive(true);
         if(random <= SuccessPercent * fill) {
             UpgradeSuccessed();
@@ -732,7 +740,9 @@ public class EquipUpgradeManager : MonoBehaviour
             }
         }
 
-        if(EquipManager.Instance.SelectedEquip.equipData.Level > 10) {
+        // 10성 넘으면 1성 하락 — 강화 규칙 v2: 15성 안전 지점 · 강화 보호권을 켜 두었으면 1장 쓰고 그대로 (EnhanceRules, 2026-12-02)
+        int failStar = EquipManager.Instance.SelectedEquip.equipData.Level;
+        if(EnhanceRules.DropsOnFail(failStar) && !EnhanceRules.TryGuard(failStar)) {
             int index = 0;
             for(int i = 0; i < UpgradedListOfUSP.Count; i++) {
                 if(UpgradedListOfUSP[i].gameObject.activeSelf) {
@@ -859,6 +869,11 @@ public class EquipUpgradeManager : MonoBehaviour
                 SuccessPercent = 10;
                 FailPercent = 90;
                 break;
+        }
+        // 강화 규칙 v2 (2026-12-02 사용자 "+15 이상은 엄청 어렵게"): 13성부터 낮은 표 (EnhanceRules · Tuning enh_p_<성>) · enh_v2 0 = 위의 예전 표
+        if(EnhanceRules.V2) {
+            SuccessPercent = EnhanceRules.Success(star);
+            FailPercent = 100f - SuccessPercent;
         }
     }
 
