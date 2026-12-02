@@ -109,6 +109,7 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
     //  (최대 실드를 넘지 않아요 — 실드 + 증강은 최대가 먼저 늘어서 지금 실드도 +1 이 돼요)
     public void AddShieldNow(int delta)
     {
+        if(delta > 0 && AugmentManager.Instance != null && AugmentManager.Instance.ShieldRestoreOff) return;   // 규칙 유리 대포 · 광전사: 실드 회복 꺼짐
         int v = playerHealth + delta;
         if(ShieldCapOn) v = Mathf.Min(v, StartingShield());
         playerHealth = Mathf.Max(1, v);
@@ -140,9 +141,13 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         DevHitRequest();
 #endif
         if(InBattle && !AugmentManager.DebugTestMode) {   // 테스트 모드: 스테이지가 넘어가지 않아요
+            var augS = AugmentManager.Instance;
+            // 규칙 마지막 별: 10초 안에 못 넘기면 추락 · 모래시계: 시간이 다 되면 이 스테이지 다시
+            if(augS != null && (augS.LastStarExpired() || augS.HourglassOver)) { playerHealth = 0; HealthText.text = "0"; CheckShieldZero(); return; }
             if(KilledEnemy >= setEnemyNumber() && !BossSpawned) {
-                if(CurrentStage % 10 == 0) {
+                if(CurrentStage % (augS != null ? augS.RuleBossEvery : 10) == 0) {   // 규칙 보스 러시: 5스테이지마다
                     BossSpawned = true;
+                    if(augS != null) augS.HourglassBoss();   // 모래시계: 보스가 나오면 시간 새로
                     WarningObject.gameObject.SetActive(true);
                     EnemyManager.Instance.CreateInfiniteBoss(bossPrefab[CurrentBossIndex], KilledEnemy * 0.005f);
                 } else {
@@ -184,6 +189,7 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
             // 처치가 늘수록 조금씩 빨라지지만 최소 30% 간격은 지켜요 (예전엔 0초·음수가 되어 막판에 한꺼번에 쏟아졌어요)
             float speedUp = 0.1f * (KilledEnemy / Mathf.Max(1f, setEnemyNumber() / 8f));
             float interval = SpawnSpeed * RemasterBalance.SpawnIntervalMul(CurrentStage) * Mathf.Max(0.3f, 1f - speedUp) / AugmentManager.DebugSpawnMul;
+            if(AugmentManager.Instance != null) interval *= AugmentManager.Instance.RuleSpawnIntervalMul;   // 규칙 정예: 나오는 간격 ×1.7
             if(first) {
                 first = false;
                 int order = CurrentEnemyIndex.Count > 1 && enemyPrefab[CurrentEnemyIndex[1]] == e && CurrentEnemyIndex[0] != CurrentEnemyIndex[1] ? 1 : 0;
@@ -201,6 +207,7 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
                 EnemyManager.Instance.createInfiniteEnemy(e, EnemyScale);
                 if(AugmentManager.DebugMortal) AugmentManager.DebugMortalSetup(EnemyManager.Instance.enemyData[EnemyManager.Instance.enemyData.Count - 1]);   // 측정: 죽는 적
                 if(SpawnedEnemy >= setEnemyNumber() && !AugmentManager.DebugTestMode) {
+                    if(AugmentManager.Instance != null) AugmentManager.Instance.HourglassArm();   // 모래시계: 적이 다 나온 뒤 15초
                     EnemyManager.Instance.EndSpawnGroup();
                     SpawningEnemy = false;
                     StopAllCoroutines();
@@ -258,6 +265,7 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
         // 맞은 직후 짧은 무적 (2026-11-30 사용자 "연속으로 다 닳아서 죽어 — 시간을 벌게" · HitGuard.cs): 그동안 닿은 적은 실드를 안 깎아요
         if(HitGuard.Invulnerable) return;
         var aug = AugmentManager.Instance;
+        if(aug != null && (aug.LastStarActive || aug.ShieldNeverLost)) return;   // 규칙 마지막 별 창 · 모래시계: 실드가 안 깎여요
         int asked = amount;
         if(aug != null) amount = aug.FilterShieldLoss(amount);
         // 아이기스 · 무적 등 증강이 막았어도 똑같이 충격파 + 짧은 무적 (2026-11-30 사용자 "아이기스가 막았어요 — 실드도 똑같이")
@@ -292,6 +300,8 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
     // 실드 0 이면 적을 치우고 다시 시작 (보통 같은 스테이지, 추락이면 앞 스테이지)
     void CheckShieldZero()
     {
+        // 규칙 마지막 별: 실드가 0 이 되면 10초간 무적 · 피해 ×2.5 (그 안에 넘기면 1칸으로 계속)
+        if(playerHealth <= 0 && AugmentManager.Instance != null && AugmentManager.Instance.LastStarStart()) return;
         if(playerHealth <= 0) {
             SpawningEnemy = false;
             InBattle = false;
@@ -331,6 +341,8 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
     public IEnumerator nextStage()
     {
         SoundManager.Instance.playVictory();
+        // 규칙 마지막 별: 10초 창 안에 스테이지를 넘겼으면 실드 1칸으로 계속 (2026-12-02 증강 v3 5단계)
+        if(AugmentManager.Instance != null && AugmentManager.Instance.LastStarCleared()) { playerHealth = Mathf.Max(1, playerHealth); HealthText.text = playerHealth.ToString(); }
 
         ResultTab_Cleared.SetActive(true);
 
@@ -506,7 +518,8 @@ public class InfiniteStage : MonoBehaviour, IDataPersistence
     public int setEnemyNumber()
     {
         // 리마스터 원정: 10 + 스테이지/5, 최대 30마리 (예전: 10 + 스테이지, 끝없이 늘어남)
-        return Mathf.CeilToInt(RemasterBalance.EnemyCount(CurrentStage) * ExpeditionZones.CountMul(CurrentStage) * AugmentManager.DebugSpawnMul);
+        float rule = AugmentManager.Instance != null ? AugmentManager.Instance.RuleCountMul : 1f;   // 규칙: 혼돈 +50% · 정예 -40%
+        return Mathf.CeilToInt(RemasterBalance.EnemyCount(CurrentStage) * ExpeditionZones.CountMul(CurrentStage) * rule * AugmentManager.DebugSpawnMul);
     }
 
     public void setEnemyScale()

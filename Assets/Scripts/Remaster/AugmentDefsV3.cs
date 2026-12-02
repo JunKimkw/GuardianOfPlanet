@@ -19,7 +19,13 @@ public sealed class N3
         keys = new string[d.Length];
         for(int i = 0; i < d.Length; i++) keys[i] = d.Length == 1 ? "a3_" + key : "a3_" + key + "_" + (i + 1);
     }
-    public float this[int L] { get { int i = Mathf.Clamp(L - 1, 0, def.Length - 1); return Tuning.Get(keys[i], def[i]); } }
+    public float this[int L] {
+        get {
+            // 금지된 지식(규칙)으로 최대 레벨 +1: 마지막 값 + 마지막 단계 증가의 절반
+            if(L > def.Length && def.Length >= 2) { float a = Tuning.Get(keys[def.Length - 1], def[def.Length - 1]), b = Tuning.Get(keys[def.Length - 2], def[def.Length - 2]); return a + (a - b) * 0.5f; }
+            int i = Mathf.Clamp(L - 1, 0, def.Length - 1); return Tuning.Get(keys[i], def[i]);
+        }
+    }
     public int Int(int L) => Mathf.RoundToInt(this[L]);
 }
 
@@ -42,7 +48,8 @@ public static partial class AugmentDefs
     static readonly ComboDef[] NoCombos = new ComboDef[0];
     static bool IsKeywordV3(AugTag t) => t != AugTag.Treasure && t != AugTag.Weapon && t != AugTag.Plague && t != AugTag.Rule;
     // 시너지 효과가 들어간 키워드 (3단계 = 치명 · 수호 · 영혼 · 시간). 나머지(번개 · 냉기 · 단련 · 사냥)는 4단계 — 그 전엔 개수가 차도 '켜짐' 표시를 안 해요 (사용자 12-02)
-    public static bool SynergyReady(AugTag t) => !V3 || t == Kw.Crit || t == Kw.Guard || t == Kw.Soul || t == Kw.Chrono;
+    //  4단계(12-02): 번개 · 냉기 · 단련 · 사냥도 넣어서 키워드 8개 모두 켜져요 (aug_syn_ready_all 0 = 3단계처럼)
+    public static bool SynergyReady(AugTag t) => !V3 || Tuning.Get("aug_syn_ready_all", 1f) > 0f || t == Kw.Crit || t == Kw.Guard || t == Kw.Soul || t == Kw.Chrono;
 
     // 원정 준비 창 축복 3×3 (예전 = 9계열)
     public static AugTag[] BlessingTags => V3 ? BlessV3 : OldMainTags;
@@ -84,10 +91,10 @@ public static partial class AugmentDefs
     public static readonly N3 ArmorBreakMax = new N3("armorbreak", 0.25f, 0.35f, 0.45f);
     public static readonly N3 Hammering = new N3("hammering", 0.30f, 0.45f, 0.60f);
     public static readonly N3 SiegeMax = new N3("siege", 0.20f, 0.30f, 0.40f);
-    public static readonly N3 MeltPct = new N3("melt", 0.02f, 0.03f), MeltBoss = new N3("melt_boss", 0.004f, 0.006f);
-    public static readonly N3 FurnacePerV3 = new N3("blastfurnace_per", 0.04f), FurnaceMaxV3 = new N3("blastfurnace", 0.24f, 0.40f);
+    public static readonly N3 MeltPct = new N3("melt", 0.04f, 0.06f), MeltBoss = new N3("melt_boss", 0.01f, 0.015f);
+    public static readonly N3 FurnacePerV3 = new N3("blastfurnace_per", 0.04f), FurnaceMaxV3 = new N3("blastfurnace", 0.18f, 0.30f);
     public static readonly N3 TemperArmor = new N3("temper", 0.5f, 1f);
-    public static readonly N3 BellowsMax = new N3("bellows", 0.15f, 0.24f);
+    public static readonly N3 BellowsMax = new N3("bellows", 0.12f, 0.20f);
     // 수호
     public static readonly N3 RegenEveryV3 = new N3("regen", 10, 7, 5);
     public static readonly N3 PolishPerV3 = new N3("polish", 0.03f, 0.04f, 0.05f);
@@ -119,11 +126,11 @@ public static partial class AugmentDefs
     public static readonly N3 MarkPrey = new N3("markprey", 0.15f, 0.25f, 0.35f);
     public static readonly N3 FirstShot = new N3("firstshot", 0.10f, 0.18f, 0.25f);
     public static readonly N3 LastHunt = new N3("lasthunt", 0.12f, 0.20f, 0.28f), LastHuntLeft = new N3("lasthunt_left", 10);
-    public static readonly N3 AmbushTaken = new N3("ambush", 0.15f, 0.25f, 0.35f);
+    public static readonly N3 AmbushTaken = new N3("ambush", 0.20f, 0.30f, 0.40f);
     public static readonly N3 FarTarget = new N3("fartarget", 0.30f, 0.45f), FarNear = new N3("fartarget_near", 2f), FarFar = new N3("fartarget_far", 9f);
     public static readonly N3 ExecuteV3 = new N3("execute", 0.10f, 0.14f, 0.18f);
     public static readonly N3 TrophyCC = new N3("trophy_cc", 3), TrophyPer = new N3("trophy_per", 0.06f, 0.10f), TrophyMax = new N3("trophy", 0.60f, 1.00f);
-    public static readonly N3 DriveFreeze = new N3("drive_freeze", 0.05f, 0.08f), DriveTaken = new N3("drive", 0.20f, 0.30f);
+    public static readonly N3 DriveFreeze = new N3("drive_freeze", 0.15f), DriveTaken = new N3("drive", 0.20f, 0.30f);
     // 풍요
     public static readonly N3 SpareShieldV3 = new N3("spareshield", 1, 2, 3);
     public static readonly N3 GoldVein = new N3("goldvein", 0.10f, 0.20f, 0.30f);
@@ -136,6 +143,36 @@ public static partial class AugmentDefs
     public static readonly N3 SynGuard6 = new N3("syn_guard6", 0.25f);
     public static readonly N3 SynSoul2Per = new N3("syn_soul2_per", 0.01f), SynSoul2Cap = new N3("syn_soul2", 0.20f), SynSoul4 = new N3("syn_soul4", 1.5f), SynSoul6 = new N3("syn_soul6", 1.3f);
     public static readonly N3 SynTime2 = new N3("syn_time2", 0.08f), SynTime4 = new N3("syn_time4", 0.08f), SynTime6 = new N3("syn_time6", 0.12f), SynTime6Dur = new N3("syn_time6_dur", 0.30f);
+
+    // ======== 4단계 (12-02): 공통 규칙 · 카드 글에 박힌 숫자 · 시너지 (번개 · 냉기 · 단련 · 사냥) ========
+    // 공통: 칸 = 월드 단위 · 적중 굴림 묶음 · 번개 (옆 적 2마리 · 적중 피해 50% · 초당 40번 · 선 초당 12줄)
+    public static readonly N3 Cell = new N3("cell", 1f), RollWindow = new N3("roll_window", 0.25f);
+    public static readonly N3 BoltRatio = new N3("bolt_ratio", 0.35f), BoltJumps = new N3("bolt_jumps", 2), BoltRadius = new N3("bolt_radius", 3.5f);
+    public static readonly N3 BoltPerSec = new N3("bolt_per_sec", 40), BoltLinesPerSec = new N3("bolt_lines", 12);
+    // 상태 이상: 빙결 2초 · 풀린 뒤 면역 2초 · 보스 최대 1초 + 면역 8초 · 둔화 하한 (일반 50% · 보스 60% 속도) · 넘친 둔화 1%p = 받는 피해 +0.5% (최대 +30%)
+    public static readonly N3 FreezeSec = new N3("freeze_sec", 2f), FreezeImmune = new N3("freeze_immune", 2f), BossCcMax = new N3("boss_cc_max", 1f), BossCcImmune = new N3("boss_cc_immune", 8f);
+    public static readonly N3 SlowCap = new N3("slow_cap", 0.5f), SlowCapBoss = new N3("slow_cap_boss", 0.4f), SlowOverTaken = new N3("slow_over_taken", 0.5f), SlowOverMax = new N3("slow_over_max", 0.30f);
+    // 치명 · 번개 확률 (카드 글의 +N%p)
+    public static readonly N3 OverloadLC = new N3("overload_lc", 4), SwiftLC = new N3("swiftbolt_lc", 4), RodLC = new N3("lightrod_lc", 5), ShockLC = new N3("shock_lc", 6), ChainLC = new N3("chainbolt_lc", 6);
+    public static readonly N3 SwiftPer = new N3("swiftbolt_per", 0.01f), SwiftSec = new N3("swiftbolt_sec", 3f), ShockSec = new N3("shock_sec", 2f), CoilJumps = new N3("coil_jumps", 4);
+    // 냉기
+    public static readonly N3 ColdsnapSlow = new N3("coldsnap_slow", 0.15f), LongWinterP = new N3("longwinter_p", 0.10f), LongWinterSlow = new N3("longwinter_slow", 0.30f), LongWinterSlowSec = new N3("longwinter_slow_sec", 3f);
+    public static readonly N3 IcicleP = new N3("icicle_p", 0.10f), IcicleSlow = new N3("icicle_slow", 0.20f), SupercondSlow = new N3("supercond_slow", 0.15f);
+    public static readonly N3 ShatterFC = new N3("shatter_fc", 4), TundraFC = new N3("tundra_fc", 4), FrostVeilSlow = new N3("frostveil_slow", 0.40f), FrostVeilBoss = new N3("frostveil_boss", 0.20f), DriveSec = new N3("drive_sec", 1f);
+    // 단련
+    public static readonly N3 HotIronPer = new N3("hotiron_per", 0.02f), ArmorBreakPer = new N3("armorbreak_per", 0.05f), MeltEvery = new N3("melt_every", 4), TemperEvery = new N3("temper_every", 4), TemperSec = new N3("temper_sec", 1f);
+    public static readonly N3 SiegePer = new N3("siege_per", 0.04f), SiegeEvery = new N3("siege_every", 2f);
+    public static readonly N3 BellowsEvery = new N3("bellows_every", 4), BellowsPer = new N3("bellows_per", 0.03f), BellowsSec = new N3("bellows_sec", 4f);
+    // 영혼 · 시간 · 사냥
+    public static readonly N3 SoulHunterPer = new N3("soulhunter_per", 0.004f, 0.006f, 0.008f), SoulHunterBoss = new N3("soulhunter_boss", 10);
+    public static readonly N3 SoulDischargePct = new N3("souldischarge_pct", 0.30f), SoulDischargeJumps = new N3("souldischarge_jumps", 3);
+    public static readonly N3 RiftRadius = new N3("timerift_radius", 2f), RiftImmune = new N3("timerift_immune", 3f), AmbushRadius = new N3("ambush_radius", 5f);
+    // 시너지 — 번개 2 피해 +20% · 4 튐 +1 · 6 확률 ×1.5 / 냉기 2 둔화 10% · 4 빙결 +3%p · 6 언 적 치명 +40%p / 단련 2 같은 적 +1% (최대 10%) · 4 방어 관통 +15%p · 6 10번 맞은 적 처치 → 3초간 공속 +20% / 사냥 2 사냥감 피해 +10% · 4 사냥감 2마리 · 6 사냥감 처치 → 체력 20% 이하 일반 적 처형
+    public static readonly N3 SynThunder2 = new N3("syn_thunder2", 0.20f), SynThunder4 = new N3("syn_thunder4", 1), SynThunder6 = new N3("syn_thunder6", 1.5f);
+    public static readonly N3 SynFrost2 = new N3("syn_frost2", 0.10f), SynFrost4 = new N3("syn_frost4", 3), SynFrost6 = new N3("syn_frost6", 40);
+    public static readonly N3 SynForge2Per = new N3("syn_forge2_per", 0.01f), SynForge2Max = new N3("syn_forge2", 0.10f), SynForge4 = new N3("syn_forge4", 0.15f);
+    public static readonly N3 SynForge6 = new N3("syn_forge6", 0.20f), SynForge6Sec = new N3("syn_forge6_sec", 3f), SynForge6Hits = new N3("syn_forge6_hits", 10);
+    public static readonly N3 SynHunt2 = new N3("syn_hunt2", 0.10f), SynHunt6 = new N3("syn_hunt6", 0.20f);
     // 공통 상한
     public static readonly N3 AccTotalCap = new N3("acc_total_cap", 2.5f);      // 누적 주머니 합계 최대 +250%
     public static readonly N3 GoldBonusCap = new N3("gold_bonus_cap", 1f);       // 골드 보너스 합계 최대 +100%
@@ -171,7 +208,7 @@ public static partial class AugmentDefs
             K("overcrit", "초과 치명", Kw.Crit, G, 2, true, L => $"치명타 확률 +{Pp(OverCC[L])}\n넘친 치명타 확률 1%p마다 치명타 피해 +{1f + OverRate[L]:0.#}%"),
             K("critbolt", "치명 방전", Kw.Crit, G, 3, false, L => $"치명타 확률 +{Pp(CritBoltCC[L])}\n치명타 시 {Pc(CritBoltChance[L])} 확률로 번개", Kw.Thunder),
             K("icicle", "얼음 송곳", Kw.Crit, G, 2, false, L => $"적중 시 10% 확률로 2초간 이동속도 -20%\n느려지거나 언 적에게 치명타 확률 +{Pp(IcicleCC[L])}", Kw.Frost),
-            K("apollo", "아폴론의 시선", Kw.Crit, P, 1, false, L => $"치명타 확률 +{Pp(ApolloCC[L])}\n치명타를 맞은 적은 2초간 확정 치명타 · 그 치명타 피해 +50%\n(보스 1초 · 같은 적 3초에 1번)"),
+            K("apollo", "아폴론의 시선", Kw.Crit, P, 1, false, L => $"치명타 확률 +{Pp(ApolloCC[L])}\n치명타를 맞은 적은 1초간 확정 치명타 · 그 치명타 피해 +50%\n(같은 적 3초에 1번)"),
 
             // ---- 2. 번개 · 제우스
             K("static", "정전기", Kw.Thunder, S, 3, true, L => $"적중 시 {Pc(StaticChanceV3[L])} 확률로 번개"),
@@ -200,10 +237,10 @@ public static partial class AugmentDefs
             K("armorbreak", "갑옷 부수기", Kw.Forge, S, 3, true, L => $"적중 시 그 적 방어력 -5% (최대 -{Pc(ArmorBreakMax[L])})\n보스 · 단단한 적에게 효과 큼"),
             K("hammering", "망치질", Kw.Forge, S, 3, true, L => $"3번째 적중마다 피해 +{Pc(Hammering[L])}"),
             K("siege", "장기전", Kw.Forge, S, 3, false, L => $"사냥감을 맞히는 동안 2초마다 그 적에게 피해 +4%\n(최대 +{Pc(SiegeMax[L])})", Kw.Hunt),
-            K("melt", "녹이기", Kw.Forge, G, 2, true, L => $"같은 적 8번째 적중마다 그 적 최대 체력의 {Pc(MeltPct[L])} 피해\n(보스 {Pc(MeltBoss[L])})"),
+            K("melt", "녹이기", Kw.Forge, G, 2, true, L => $"같은 적 {MeltEvery.Int(1)}번째 적중마다 그 적 최대 체력의 {Pc(MeltPct[L])} 피해\n(보스 {Pc(MeltBoss[L])})"),
             K("blastfurnace", "용광로", Kw.Forge, G, 2, true, L => $"쉬지 않고 적중하는 동안 1초마다 피해 +{Pc(FurnacePerV3[L])} (최대 +{Pc(FurnaceMaxV3[L])})\n1초간 적중이 없으면 처음부터"),
-            K("temper", "담금질", Kw.Forge, G, 2, false, L => $"같은 적 10번째 적중마다 1초간 빙결 (보스 제외)\n언 적의 방어력 -{Pc(TemperArmor[L])}", Kw.Frost),
-            K("bellows", "풀무질", Kw.Forge, G, 2, false, L => $"같은 적 10번째 적중마다 4초간 공격속도 +3%\n(최대 +{Pc(BellowsMax[L])})", Kw.Chrono),
+            K("temper", "담금질", Kw.Forge, G, 2, false, L => $"같은 적 {TemperEvery.Int(1)}번째 적중마다 1초간 빙결 (보스 제외)\n언 적의 방어력 -{Pc(TemperArmor[L])}", Kw.Frost),
+            K("bellows", "풀무질", Kw.Forge, G, 2, false, L => $"같은 적 {BellowsEvery.Int(1)}번째 적중마다 4초간 공격속도 +3%\n(최대 +{Pc(BellowsMax[L])})", Kw.Chrono),
             K("anvil", "헤파이스토스의 모루", Kw.Forge, P, 1, false, L => "같은 적 적중마다 그 적이 받는 피해 +2% (최대 +50%)\n그 적이 죽으면 열이 가까운 적에게 옮겨감"),
 
             // ---- 5. 수호 · 아테나
@@ -243,11 +280,11 @@ public static partial class AugmentDefs
             K("markprey", "사냥감 표시", Kw.Hunt, S, 3, true, L => $"사냥감이 받는 피해 +{Pc(MarkPrey[L])}"),
             K("firstshot", "선제 사격", Kw.Hunt, S, 3, true, L => $"남은 체력이 많은 적일수록 피해 증가\n(체력 가득 +{Pc(FirstShot[L])} · 보스는 늘 최대)"),
             K("lasthunt", "사냥 본능", Kw.Hunt, S, 3, true, L => $"스테이지에 남은 적이 {LastHuntLeft[L]:0}마리 이하면\n피해 +{Pc(LastHunt[L])}"),
-            K("ambush", "매복", Kw.Hunt, S, 3, false, L => $"우주선 둘레 3칸에 들어온 적이 곧바로 사냥감\n그 적이 받는 피해 +{Pc(AmbushTaken[L])}", Kw.Guard),
+            K("ambush", "매복", Kw.Hunt, S, 3, false, L => $"우주선 둘레 {AmbushRadius[1]:0.#}칸에 들어온 적이 곧바로 사냥감\n그 적이 받는 피해 +{Pc(AmbushTaken[L])}", Kw.Guard),
             K("fartarget", "먼 과녁", Kw.Hunt, G, 2, true, L => $"우주선에서 먼 적일수록 피해 증가\n(최대 +{Pc(FarTarget[L])})"),
             K("execute", "처형", Kw.Hunt, G, 3, true, L => $"체력 {Pc(ExecuteV3[L])} 이하 일반 적 즉사"),
             K("trophy", "트로피", Kw.Hunt, G, 2, false, L => $"치명타 확률 +{Pp(TrophyCC[L])}\n보스 처치마다 치명타 피해 +{Pc(TrophyPer[L])} (누적 · 최대 +{Pc(TrophyMax[L])})", Kw.Crit),
-            K("drive", "몰이사냥", Kw.Hunt, G, 2, false, L => $"사냥감 적중 시 {Pc(DriveFreeze[L])} 확률로 1초간 빙결\n언 사냥감이 받는 피해 +{Pc(DriveTaken[L])}", Kw.Frost),
+            K("drive", "몰이사냥", Kw.Hunt, G, 2, false, L => $"사냥감이 받는 피해 +{Pc(DriveTaken[L])} (언 사냥감은 2배)\n사냥감 적중 시 {Pc(DriveFreeze[L])} 확률로 1초간 빙결", Kw.Frost),
             K("artemis", "아르테미스의 사냥", Kw.Hunt, P, 1, false, L => "체력이 절반 아래로 떨어진 적은 받는 피해 +40%\n보스는 그 순간 최대 체력의 10% 피해"),
 
             // ---- 10. 풍요 · 데메테르 (결제 재화 · 경험치는 안 늘려요)
@@ -266,28 +303,39 @@ public static partial class AugmentDefs
             K("demeter", "데메테르의 씨앗", Kw.Bounty, P, 1, false, L => "환생할 때 이번 원정 증강 1개를 골라\n다음 원정을 그 증강 ★1로 시작"),
 
             // ---- 9. 규칙 바꾸는 증강 16 (신의 관문을 이길 때 2장 중 1장 · 5단계)
-            Rl("glasscannon", "유리 대포", true, "피해 ×1.6", "최대 실드 1칸 고정 · 실드 회복 · 막기 꺼짐\n실드 0이면 5스테이지 뒤에서 다시 (추락)"),
-            Rl("onestrike", "일격 필살", true, "무기마다 적에게 첫 적중 피해 ×2", "같은 무기로 1초 안에 같은 적을 다시 맞히면\n그 피해 ×0.5"),
-            Rl("barrage", "난사", true, "공격속도 +60%\n(증강 공격속도 상한과 따로)", "피해 -20%"),
-            Rl("chaos", "혼돈의 행성", true, "골드 +50%", "적 수 +50%"),
-            Rl("elite", "정예의 행성", false, "적 수 -40%\n1마리 골드 · 경험치 ×1.7", "적 체력 ×1.7"),
-            Rl("scales", "기울어진 저울", false, "보스 · 관문 보스 체력 -40%", "일반 적 체력 +25%"),
-            Rl("bossrush", "보스 러시", false, "보스 처치마다 이번 원정 환생 보상 +2%\n(최대 +40%)", "5스테이지마다 보스 · 보스 체력 +20%"),
-            Rl("timecompress", "시간 압축", false, "증강 고르는 간격 ×0.8\n(10→8 · 25→20스테이지)", "적 이동속도 +25%"),
-            Rl("twinstar", "쌍둥이 별", false, "고른 키워드 증강 레벨 +2\n(★ 최대까지)", "카드 3장 → 2장 · 리롤 불가"),
-            Rl("forbidden", "금지된 지식", false, "키워드 증강 최대 레벨 +1\n(전설 · 간격 · 횟수 · 실드 카드 제외)", "리롤 불가"),
-            Rl("extraarms", "추가 무장", false, "보조 무기 칸 +1\n(가진 무기 중 골라 장착)", "모든 무기 피해 -15%"),
-            Rl("onewell", "한 우물", false, "가장 많이 가진 키워드의 시너지가\n1개 일찍 켜짐 (1 · 3 · 5개)", "고르기 카드는 그 키워드 · 풍요 · 무기 증강만"),
-            Rl("omnivore", "잡식", false, "가진 키워드 종류 1개마다 피해 +8%\n(두 번째 키워드 포함)", "키워드 시너지 꺼짐"),
-            Rl("berserker", "광전사", false, "잃은 실드 비율만큼 피해 +\n(1칸 남으면 +90%)", "실드를 되돌리거나 막는 효과 꺼짐"),
-            Rl("laststar", "마지막 별", false, "실드가 0이 되면 10초간 무적 · 피해 ×2.5\n그 안에 스테이지를 넘기면 실드 1칸으로 계속", "최대 실드 2칸 고정\n못 넘기면 5스테이지 뒤에서 다시 (추락)"),
-            Rl("hourglass", "모래시계", false, "실드가 깎이지 않음\n(닿은 적은 체력을 채워 처음 자리로)", "적이 다 나온 뒤 15초 · 닿을 때마다 -5초\n넘기면 다시 시작"),
+            //  문구 = 12-02 사용자 "규칙 카드 설명이 이해하기 힘들어 · 짧게, 무엇이 어떻게 되는지" → 한 줄 짧은 문장 (숫자는 코드 그대로)
+            Rl("glasscannon", "유리 대포", true, "주는 피해 1.6배", "실드가 1칸 · 맞으면 5스테이지 뒤로"),
+            Rl("onestrike", "일격 필살", true, "적마다 첫 한 발이 피해 2배", "바로 또 맞히면 피해 절반"),
+            Rl("barrage", "난사", true, "공격이 60% 빨라져요", "주는 피해 -20%"),
+            Rl("chaos", "혼돈의 행성", true, "골드를 30% 더 받아요", "적이 50% 더 많이 나와요"),
+            Rl("elite", "정예의 행성", false, "적이 40% 적게 나와요 · 1마리 보상 2.2배", "적 체력 2배"),
+            Rl("scales", "기울어진 저울", false, "보스 체력 40% 줄어요", "일반 적 체력 25% 늘어요"),
+            Rl("bossrush", "보스 러시", false, "보스를 잡을 때마다 환생 보상 +2%", "보스가 5스테이지마다 나와요"),
+            Rl("timecompress", "시간 압축", false, "증강을 더 자주 골라요", "적이 25% 빨라져요"),
+            Rl("twinstar", "쌍둥이 별", false, "고른 증강이 ★ 2개씩 올라요", "카드가 2장만 나오고 리롤 불가"),
+            Rl("forbidden", "금지된 지식", false, "증강을 ★ 하나 더 올릴 수 있어요", "리롤 불가"),
+            Rl("extraarms", "추가 무장", false, "보조 무기를 하나 더 껴요", "주는 피해 -15%"),
+            Rl("onewell", "한 우물", false, "가장 많은 키워드 시너지가 일찍 켜져요", "그 키워드 증강만 나와요"),
+            Rl("omnivore", "잡식", false, "키워드 종류마다 피해 +8%", "시너지가 꺼져요"),
+            Rl("berserker", "광전사", false, "실드가 적을수록 피해가 세져요", "실드 회복 · 막기가 꺼져요"),
+            Rl("laststar", "마지막 별", false, "실드가 0이 되면 10초간 무적 · 피해 2.5배", "실드 2칸 · 못 깨면 5스테이지 뒤로"),
+            Rl("hourglass", "모래시계", false, "실드가 안 깎여요", "적이 다 나온 뒤 30초 안에 못 깨면 다시"),
         };
     }
 
     // 3단계에서 효과를 넣은 카드 (나머지는 4단계 = 적 상태 · 사냥감 · 상태 이상 · 번개, 5단계 = 전설 · 규칙 · 풍요 M)
     static readonly HashSet<string> ReadyV3 = new HashSet<string> {
         "aim", "vital", "critchain", "overcrit",                                  // 치명
+        // 4단계 (12-02): 남은 키워드 카드 34장
+        "sharpeye", "weakspot", "critbolt", "icicle",
+        "static", "overload", "swiftbolt", "lightrod", "shock", "chainbolt", "coil", "shieldcurrent",
+        "frostshot", "coldsnap", "longwinter", "frostveil", "freeze", "shatter", "supercond", "tundra",
+        "hotiron", "armorbreak", "siege", "melt", "temper", "bellows",
+        "counter", "soulhunter", "souldischarge", "timeslow", "timerift", "markprey", "ambush", "drive",
+        // 5단계 (12-02): 전설 8
+        "apollo", "zeus", "northwind", "anvil", "barrier", "hecate", "chronos", "artemis",
+        // 5단계: 규칙 16 (관문 보상 창으로만 · 일반 고르기엔 안 나와요)
+        "glasscannon", "onestrike", "barrage", "chaos", "elite", "scales", "bossrush", "timecompress", "twinstar", "forbidden", "extraarms", "onewell", "omnivore", "berserker", "laststar", "hourglass",
         "hammering", "blastfurnace",                                              // 단련
         "regen", "polish", "oath", "crisis", "aegis", "armor", "indomitable",     // 수호
         "soul", "wraith", "bloodprice", "deathmark", "slaughter", "mass",         // 영혼

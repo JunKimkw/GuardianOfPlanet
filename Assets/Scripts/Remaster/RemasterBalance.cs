@@ -85,8 +85,12 @@ public static class RemasterBalance
 
     // ---- 증강 뽑는 스테이지: 1~50은 5마다, 51~200은 10마다, 201부터 25마다 (판이 길어져도 넘치지 않게)
     //  (2026-11-25 사용자: "초반에 몬스터 잡는 거 기다리는 거 말고는 아무것도 없어") 1~aug_every_stage_until(10)은 매 스테이지
-    public static bool IsAugmentStage(int stage) =>
-        stage > 0 && (stage <= Tuning.GetInt("aug_every_stage_until", 0) || (stage <= 50 ? stage % 5 == 0 : stage <= 200 ? stage % 10 == 0 : stage % 25 == 0));
+    //  증강 v3 규칙 '시간 압축' = 간격 ×0.8 (5→4 · 10→8 · 25→20)
+    public static bool IsAugmentStage(int stage)
+    {
+        bool c = AugmentManager.PickCompressed;
+        return stage > 0 && (stage <= Tuning.GetInt("aug_every_stage_until", 0) || (stage <= 50 ? stage % (c ? 4 : 5) == 0 : stage <= 200 ? stage % (c ? 8 : 10) == 0 : stage % (c ? 20 : 25) == 0));
+    }
 
     public static int AugmentStagesBefore(int stage)
     {

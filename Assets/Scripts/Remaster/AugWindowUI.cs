@@ -60,6 +60,7 @@ public partial class RemasterUI
 
     void AwOpen()
     {
+        if(awSaved == null) mgr.MarkUnlocksSeen();   // 증강 v3 6단계: 새로 열린 증강 빨간 점 끄기
         mgr.PauseForUI();
         AwCloseNow();
         MapFont();
@@ -446,6 +447,10 @@ public partial class RemasterUI
             string nm = d.name;
             PxTextG(root, nm, x + 31f, y + 46.4f, AwFit(nm, 9f, 57f), has ? Color.white : Hex("#8a90b0"), has ? 1.2f : 0f);
             if(has) PxTextG(root, "★" + mgr.Level(d.id), x + 31f, y + 58.6f, 9f, Hex("#ffd23f"), 1.2f);
+            else if(!mgr.UnlockedV3(d)) {   // 증강 v3 6단계: 잠긴 카드 (자물쇠 · 잠김)
+                PxIcon(root, "Icon_Lock03", x + 52f, y + 10f, 12f);
+                PxTextG(root, "잠김", x + 31f, y + 58.6f, 8.5f, Hex("#7d8bb5"), 0f);
+            }
             else { var gc = AugmentDefs.GradeColor(d.grade); gc.a = 0.7f; PxTextG(root, AugmentDefs.GradeName(d.grade), x + 31f, y + 58.6f, 8.5f, gc, 0f); }
             string id = d.id;
             MdHit(root, x, y, 62f, 74f, () => AwTagPop(tag, id));
@@ -476,8 +481,9 @@ public partial class RemasterUI
             string gn = AugmentDefs.GradeName(sd.grade);
             PxTextG(root, gn, dx, py + 17f, 10f, AugmentDefs.GradeColor(sd.grade), 1f, TextAlignmentOptions.Left); dx += MeasureG(gn, 10f) + 6f;
             if(lv > 0) PxTextG(root, "★" + lv, dx, py + 17f, 10f, Hex("#ffd23f"), 1f, TextAlignmentOptions.Left);
-            else PxTextG(root, "아직 없음", dx, py + 17f, 10f, Hex("#9fb0d8"), 0f, TextAlignmentOptions.Left);
-            var dt = PxTextG(root, sd.describe(Mathf.Max(1, lv)), x0 + 14f + 10f, py + 44f, 11f, Hex("#e6efff"), 0f, TextAlignmentOptions.Left, iw - 28f - 20f);
+            else PxTextG(root, mgr.UnlockedV3(sd) ? "아직 없음" : "잠김", dx, py + 17f, 10f, Hex("#9fb0d8"), 0f, TextAlignmentOptions.Left);
+            string lockTx = mgr.UnlockText(sd);   // 6단계: 여는 조건 (노랑, 설명 위 한 줄)
+            var dt = PxTextG(root, (lockTx.Length > 0 ? "<color=#ffd23f>" + lockTx + "</color>\n" : "") + sd.describe(Mathf.Max(1, lv)), x0 + 14f + 10f, py + 44f, 11f, Hex("#e6efff"), 0f, TextAlignmentOptions.Left, iw - 28f - 20f);
             dt.rectTransform.sizeDelta = new Vector2((iw - 48f) * K, 34f * K);
             dt.textWrappingMode = TextWrappingModes.Normal; dt.overflowMode = TextOverflowModes.Ellipsis; dt.alignment = TextAlignmentOptions.TopLeft;
         }

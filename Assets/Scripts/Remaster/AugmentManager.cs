@@ -154,16 +154,17 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     public void OnGateCleared(int stage)
     {
         int gate = ExpeditionZones.GateNumber(stage);
-        if(AugmentDefs.V3) OnGateClearedV3();   // 신의 하사품: 다음 고르기 금 이상 + 리롤 1번 무료
+        if(AugmentDefs.V3) { OnGateClearedV3(); BuildRuleOffer(); }   // 신의 하사품 + 규칙 카드 2장 중 1장 (5단계)
         if(T(6) > 0) QueuePull(1);   // 환생 트리 "관문의 선물": 관문을 이길 때마다 증강 1개
         string god = ExpeditionZones.PlanetName(ExpeditionZones.Zone(stage)) + "의 신";
+        var unlockBefore = UnlockSnapshot();   // 증강 v3: 관문 첫 돌파로 새로 열린 증강 한 줄
         if(!clearedGates.Add(gate)) {
             ui.Toast($"{god} 처치!", new Color(1f, 0.85f, 0.4f));
             return;
         }
         long dia = GateDiamondReward(gate);
         GameManager.SetDiamond((int)Mathf.Min(int.MaxValue, dia));
-        ui.Toast($"신의 관문 첫 돌파! {god} 처치\n다이아 +{dia}", new Color(1f, 0.85f, 0.4f), true);
+        ui.Toast($"신의 관문 첫 돌파! {god} 처치\n다이아 +{dia}" + NewUnlockLine(unlockBefore), new Color(1f, 0.85f, 0.4f), true);
     }
 
     // 예전 세이브: 깬 행성은 그 구간의 관문도 깬 것으로 (설계서 2-2)
@@ -196,7 +197,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     {
         if(!levels.TryGetValue(id, out int l)) return 0;
         var d = AugmentDefs.Get(id);
-        return d == null ? 0 : Mathf.Min(l, d.maxLevel);
+        return d == null ? 0 : Mathf.Min(l, MaxLv(d));   // 금지된 지식 = 키워드 카드 최대 +1
     }
     int RawLevel(string id) => levels.TryGetValue(id, out int l) ? l : 0;   // 저장용 (다른 판 증강 · 잘리기 전 레벨 그대로)
 
@@ -361,6 +362,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
                 TryWeaponSlotPick();       // 무기 칸이 열렸으면 고르게 (증강 뽑기보다 먼저 나오면 새 무기 증강도 그 뽑기에 나와요)
                 // 쌓아 둔 증강 뽑기 (소행성대에서 돌아왔을 때 · 저장에서 불러왔을 때) — 하나 고르면 AcceptShown 이 다음 것을 이어서 띄워요
                 if(pendingPulls > 0 && !weaponPickShowing && pauseCount == 0 && !ui.Busy) ShowNextPull();
+                if(!pullShowing && !weaponPickShowing && pauseCount == 0) TryShowRuleOffer();   // 규칙 카드 (신의 관문 보상, 5단계)
                 if(!pullShowing && !weaponPickShowing && pauseCount == 0) TryShowRoulette();   // 기본총 룰렛
             }
         }
@@ -468,6 +470,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         foreach(var d in shownAugs) lv.Add(Level(d.id) + 1);
         var done = new List<bool>();
         for(int i = 0; i < shownAugs.Count; i++) done.Add(RerollCostAt(i) < 0);   // 더 못 하는 자리 = 회색
+        ui.ClearRuleMode();   // 규칙 카드 창(임시)이 남긴 표시 지우기
         ui.ShowPull(new List<AugmentDef>(shownAugs), lv, done, RerollLabelShort(), AcceptShown, RequestReroll);
     }
 
@@ -677,6 +680,8 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         var comboBefore = new int[AugmentDefs.Combos.Length];
         for(int i = 0; i < comboBefore.Length; i++) comboBefore[i] = ComboTier(i);
         levels[def.id] = before + 1;
+        int twin = TwinExtra(def);   // 쌍둥이 별: 고른 키워드 증강 레벨 +2 (★ 최대까지)
+        if(twin > 0) levels[def.id] = Mathf.Min(MaxLv(def), before + 1 + twin);
         if(before == 0) order.Add(def.id);
         OnAugmentsChanged();
 
@@ -752,6 +757,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     public int RerollCostAt(int index)
     {
         if(index < 0 || index >= shownRerolls.Count) return -1;
+        if(RerollBlocked) return -1;   // 쌍둥이 별 · 금지된 지식: 리롤 불가
         int n = shownRerolls[index];
         if(n >= RerollMaxPerCard) return -1;
         if(n < RerollFreePerCard) return 0;
@@ -833,7 +839,10 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         get {
             long g = StardustFor(CurrentStage);
             int c = Level("collector");
-            if(c > 0) g = (long)(g * (1f + AugmentDefs.CollectorBonus(c)));
+            // 환생 보상 보너스: 별의 먼지 수집가 + 보스 러시 (v3: 합계 최대 +60%)
+            float rb = (c > 0 ? AugmentDefs.CollectorBonus(c) : 0f) + RushRebirthBonus;
+            if(AugmentDefs.V3) rb = Mathf.Min(Tuning.Get("a3_rebirth_bonus_cap", 0.6f), rb);
+            if(rb > 0f) g = (long)(g * (1f + rb));
             if(T(8) > 0) g = (long)(g * (1f + TreeDustPer * T(8)));   // 환생 트리 "먼지 수집" (8번 칸, 2026-11-28)
             g = (long)(g * (1.0 + PlanetBuffManager.DustBonus));   // 행성 버프 '별의 먼지' (2026-11-25)
             return g;
@@ -940,6 +949,8 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         if(PlanetBuffManager.Lucky("dust2x", 0.05f)) gain *= 2;   // 행성 버프 트리 '행운의 먼지' (2026-11-30)
         if(CurrentStage > bestStage) gain += PlanetBuffManager.RecordDust();   // '기록 보너스': 최고 기록을 넘기고 환생
         stardust += gain;
+        var unlockBefore = UnlockSnapshot();   // 증강 v3: 새로 열린 증강 한 줄
+        NoteRebirthV3();                       // 인정 환생 · 지난 키워드 (rebirthCount · bestStage 를 올리기 전에)
         rebirthCount++;
         if(CurrentStage > bestStage) bestStage = CurrentStage;
         ResetExpeditionState();
@@ -954,7 +965,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         pendingRebirthStart = true;
         pendingSetup = true;
         if(InfiniteStage.Instance != null) InfiniteStage.Instance.JumpToStage(1);
-        ui.Toast($"환생! 별의 먼지 +{gain:N0}", AugmentDefs.TagColor(AugTag.Treasure), true);
+        ui.Toast($"환생! 별의 먼지 +{gain:N0}" + NewUnlockLine(unlockBefore), AugmentDefs.TagColor(AugTag.Treasure), true);
         TryShowSetup();
     }
 
@@ -989,14 +1000,19 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         var got = new List<string>();
         if(pendingRebirthStart) {
             pendingRebirthStart = false;
+            bool v3s = AugmentDefs.V3 && planetSnap == null;   // 증강 v3 6단계: 첫 선물 · 건너뛴 고르기는 주 키워드에서
             if(tree[2] > 0) {
-                var def = Roll(out _, tree[2] - 1);
-                if(def != null) { Apply(def, false); got.Add(def.name); }
+                if(v3s) GrantFirstGiftV3(tree[2], got);
+                else {
+                    var def = Roll(out _, tree[2] - 1);
+                    if(def != null) { Apply(def, false); got.Add(def.name); }
+                }
             }
             GrantSkippedRoulettes(rebirthStartStage, got);   // 건너뛴 기본총 룰렛
             int skippedPulls = RemasterBalance.AugmentStagesBefore(rebirthStartStage);
+            var startKw = v3s ? StartKeywordV3() : null;
             for(int i = 0; i < skippedPulls; i++) {
-                var def = Roll(out _, -1);
+                var def = v3s ? RollStartV3(startKw, -1) : Roll(out _, -1);
                 if(def == null) break;
                 Apply(def, false);
                 got.Add(def.name);
@@ -1055,6 +1071,10 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
                 for(int i = 0; i < tree.Length && i < data.rebirthTree.Count; i++) tree[i] = Mathf.Clamp(data.rebirthTree[i], 0, TreeMax[i]);
             bestStage = Mathf.Max(1, data.bestExpeditionStage);
             rebirthCount = data.rebirthCount;
+            // 증강 v3 6단계: 인정 환생 (예전 저장 = 지금까지 환생 수로 시작) · 지난 키워드 · 본 증강
+            aug3Rebirths = data.aug3Rebirths > 0 ? data.aug3Rebirths : rebirthCount;
+            aug3LastTopKw = data.aug3LastTopKw;
+            aug3Seen.Clear(); if(data.aug3Seen != null) foreach(var id in data.aug3Seen) aug3Seen.Add(id);
         }
         RankRewardClaimed.Clear();   // 랭킹 등급 보상 받은 것 (RankingTierUI.cs)
         if(data.rankRewardClaimed != null) foreach(var k in data.rankRewardClaimed) RankRewardClaimed.Add(k);
@@ -1082,6 +1102,9 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         data.rebirthTree = new List<int>(tree);
         data.bestExpeditionStage = bestStage;
         data.rebirthCount = rebirthCount;
+        data.aug3Rebirths = aug3Rebirths;
+        data.aug3LastTopKw = aug3LastTopKw;
+        data.aug3Seen = new List<string>(aug3Seen);
         data.rankRewardClaimed = new List<int>(RankRewardClaimed);
         data.clearedGates = new List<int>(clearedGates);   // 처음 이긴 신의 관문 (2026-12-01 고침: 예전엔 저장하는 줄이 LoadData 에 잘못 들어가 있어서 앱을 다시 켜면 사라졌어요)
         SavePlanetRuns(data);   // 행성마다 모은 증강 (PlanetRun.cs)
@@ -1217,6 +1240,9 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             // Shift+F1 = 피해 계산 시험 세트 (2026-12-01 사용자 "F1 로는 넣은 증강을 찾기 힘들어")
             if(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) DebugGivePoolTestAugs();
             else QueuePull(1);
+        }
+        if(Input.GetKeyDown(KeyCode.Z) && AugmentDefs.V3) {   // [개발] 규칙 카드 창 바로 (관문 보상과 같은 2장, 잠긴 규칙도) — 2026-12-02 5단계 시험
+            DevRuleOffer();
         }
         if(Input.GetKeyDown(KeyCode.Q)) {   // [개발] 자리 비운 사이 받은 증강 카드 (2026-12-02 사용자 "여러 개 떴을 때 어떻게 나오는지 보게"): 누를 때마다 3 → 7 → 12개, 보여 주기만 (증강은 안 줘요)
             devAwayN = devAwayN == 3 ? 7 : devAwayN == 7 ? 12 : 3;

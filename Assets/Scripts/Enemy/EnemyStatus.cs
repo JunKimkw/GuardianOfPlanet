@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // 적 상태이상 (증강: 독·둔화·빙결·기절). Enemy.cs 와 같은 클래스예요.
@@ -8,6 +9,25 @@ public partial class Enemy
     [System.NonSerialized] public float SlowAmount, SlowLeft;
     [System.NonSerialized] public bool Frozen;
     float poisonTimer;
+
+    // ---- 증강 v3 상태 칸 (2026-12-02 4단계, AugmentStatusV3.cs 가 써요)
+    //  적중 굴림은 적마다 0.25초에 1번 (그 사이 피해는 합쳐서 · 치명이 있었으면 치명) · 같은 적 적중 수도 그 굴림마다 1
+    [System.NonSerialized] public float AugRollAt = -99f;          // 마지막 굴림 시각
+    [System.NonSerialized] public long AugPendDmg;                  // 굴림 사이에 쌓인 적중 피해
+    [System.NonSerialized] public bool AugPendCrit;
+    [System.NonSerialized] public int AugHits;                      // 같은 적 적중 수 (달군 쇠 · 녹이기 · 담금질 · 풀무질 · 단련 2 · 6)
+    [System.NonSerialized] public bool AugSeen;                     // 날카로운 눈: 첫 적중이 지났어요
+    [System.NonSerialized] public float AugArmorBreak;              // 갑옷 부수기 (방어력 -비율)
+    [System.NonSerialized] public float AugShockUntil;              // 감전 (받는 피해 +)
+    [System.NonSerialized] public float AugFreezeImmuneUntil;       // 증강 빙결 면역 (풀린 뒤 2초 · 보스 8초)
+    [System.NonSerialized] public float AugStopImmuneUntil;         // 시간의 틈 (같은 적 3초에 1번)
+    [System.NonSerialized] public float AugSiegeStart = -1f, AugSiegeLast = -99f;   // 장기전: 사냥감을 맞히기 시작한 · 마지막 시각
+    [System.NonSerialized] public bool AugAmbushed;                 // 매복으로 사냥감이 됨
+    [System.NonSerialized] public float[] AugSlowAmt = new float[8], AugSlowLeft = new float[8];   // 증강 둔화 (출처마다 하나 · 합은 더해요)
+    // 전설 (5단계): 아폴론 확정 치명 · 모루 열 · 크로노스 정지 한 번 · 아르테미스 보스 한 번
+    [System.NonSerialized] public float AugApolloUntil, AugApolloCd, AugHeat;
+    [System.NonSerialized] public bool AugChronosDone, AugArtemisDone;
+    [System.NonSerialized] public Dictionary<int, float> AugOneLast;   // 규칙 일격 필살: 무기마다 마지막 적중 시각
 
     const int MaxPoisonStacks = 30;
     static readonly Color IceTint = new Color(0.6f, 0.9f, 1f);
@@ -20,6 +40,11 @@ public partial class Enemy
         PoisonStacks = 0;
         PoisonLeft = SlowLeft = SlowAmount = poisonTimer = 0;
         Frozen = false;
+        AugRollAt = -99f; AugPendDmg = 0; AugPendCrit = false; AugHits = 0; AugSeen = false; AugArmorBreak = 0f;
+        AugShockUntil = AugFreezeImmuneUntil = AugStopImmuneUntil = 0f; AugSiegeStart = -1f; AugSiegeLast = -99f; AugAmbushed = false;
+        AugApolloUntil = AugApolloCd = AugHeat = 0f; AugChronosDone = AugArtemisDone = false;
+        if(AugOneLast != null) AugOneLast.Clear();
+        for(int i = 0; i < AugSlowLeft.Length; i++) { AugSlowLeft[i] = 0f; AugSlowAmt[i] = 0f; }
     }
 
     public void AddPoison(int stacks, float seconds)
@@ -68,6 +93,7 @@ public partial class Enemy
     void TickStatus(float dt)
     {
         if(SlowLeft > 0) SlowLeft -= dt;
+        for(int i = 0; i < AugSlowLeft.Length; i++) if(AugSlowLeft[i] > 0f) AugSlowLeft[i] -= dt;
         if(PoisonLeft > 0) {
             PoisonLeft -= dt;
             poisonTimer += dt;

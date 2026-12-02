@@ -225,6 +225,7 @@ public partial class AugmentManager
                 if(m.L("armor") > 0) f *= 1f - 0.03f * m.L("armor");
                 if(m.L("haste") > 0 && m.hasteClock % 10f < AugmentDefs.HasteSeconds(m.L("haste"))) f *= 1.5f;
             }
+            f *= m.RuleASMul;   // 규칙 난사 +60% (증강 공속 상한과 따로)
             f *= RouletteSpeedAll;   // 기본총 룰렛 연사의 rl_share 만큼 (2026-11-25)
             if(m.L("pl_rapid") > 0) f *= 1f + AugmentDefs.PlRapid(m.L("pl_rapid"));   // 행성 능력치 카드
             return Mathf.Max(0.3f, f);
@@ -508,7 +509,7 @@ public partial class AugmentManager
         // 독 무기 기본 특성 "독 중첩 1당 피해 +2%"가 독 비행기 혼자서도 켜지게)
         if(CurrentHitKind == HitKind.PoisonArea)
             enemy.AddPoison(1, PoisonSeconds);
-        if(V3) return;   // 증강 v3: 적중 효과 카드(번개 · 냉기 · 단련 …)는 4단계에서 (AugmentEffectsV3.cs)
+        if(V3) { OnEnemyHitV3(enemy, damage, crit, direct); return; }   // 증강 v3: 적중 굴림 (AugmentStatusV3.cs)
 
         if(direct) {
             if(L("infect") > 0) enemy.AddPoison(1, PoisonSeconds);
@@ -704,12 +705,15 @@ public partial class AugmentManager
     public int FilterShieldLoss(int loss)
     {
         if(!Active) return loss;
+        if(V3) OnShipHitV3();   // 4단계: 피격 (막아도) — 서리 장막 · 반격
+        if(V3 && ShieldBlockOff) return loss;   // 규칙 유리 대포 · 광전사: 막기 꺼짐
         if(invulnLeft > 0) return 0;
         if(aegisLeft > 0) {
             aegisLeft--;
             // (토스트 "아이기스가 막았어요!" 는 뺐어요 — 막으면 충격파 + 짧은 무적이 보여서 (HitGuard), 2026-11-30 사용자 "토스트 빼 줘")
             return 0;
         }
+        if(V3 && HecateBlock()) return 0;   // 5단계 헤카테: 영혼 100개로 대신 막음 (아이기스 다음)
         return loss;
     }
 
@@ -757,6 +761,7 @@ public partial class AugmentManager
     // 실드가 0이 될 때 버틸 수 있으면 true (아테나의 방벽)
     public bool TrySurviveLethal()
     {
+        if(V3) return Active && !BarrierOff && BarrierV3();   // 5단계: 90초에 1번 · 토스트 없이
         if(!Active || L("barrier") <= 0 || Stack("barrierUsed") >= L("barrier")) return false;
         AddStack("barrierUsed", 1);
         RemasterFx.Shockwave(ShipPos);
@@ -812,8 +817,8 @@ public partial class AugmentManager
 
     // ---- 실드 고정 · 추락 (증강 v3 2단계 · 사용자 결정 3)
     //  규칙 카드 유리 대포(1칸) · 마지막 별(2칸)이 쓸 자리예요 (5단계). 지금은 개발용 Tuning 으로만 켜요 (빌드에선 늘 꺼짐)
-    public int ShieldFix => Tuning.GetInt("dev_shield_fix", 0);          // 0 = 고정 없음, 1 · 2 = 최대 실드를 그 칸으로
-    public bool FallOnZero => Tuning.Get("dev_fall", 0f) > 0f;           // 실드 0 이면 같은 스테이지 대신 추락
+    public int ShieldFix => RuleShieldFix > 0 ? RuleShieldFix : Tuning.GetInt("dev_shield_fix", 0);          // 0 = 고정 없음, 1 · 2 = 최대 실드를 그 칸으로
+    public bool FallOnZero => RuleFall || Tuning.Get("dev_fall", 0f) > 0f;           // 실드 0 이면 같은 스테이지 대신 추락
     // 추락 스테이지: fall_stages(5) 앞, 그 구간 첫 스테이지 아래로는 안 가요 (깬 신의 관문은 다시 안 싸워요)
     public static int FallTarget(int stage)
     {

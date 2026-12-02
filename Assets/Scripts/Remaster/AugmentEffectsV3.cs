@@ -8,7 +8,7 @@ public partial class AugmentManager
 {
     static bool V3 => AugmentDefs.V3;
     // v3 시너지 (키워드 2 · 4 · 6개). 예전 Synergy() 는 v3 에서 늘 꺼져요
-    public bool KwOn(AugTag tag, int tier) => V3 && TagCount(tag) >= tier;
+    public bool KwOn(AugTag tag, int tier) => V3 && RuleKwCount(tag, TagCount(tag)) >= tier;   // 규칙: 잡식 = 꺼짐 · 한 우물 = 1개 일찍
 
     #region v3 상태 (저장 안 하는 짧은 것 · 원정 동안 쌓이는 건 stacks 에)
     float v3HitStreakStart = -99f, v3LastDirectHit = -99f;   // 용광로: 쉬지 않고 맞힌 시작 · 마지막 적중
@@ -30,6 +30,7 @@ public partial class AugmentManager
         v3RewindAt.Clear();
         v3DeathBossClock = v3OnlyBossCheck = 0f; v3OnlyBoss = false;
         pullFreeRerolls = 0; pullFromHarvest = false; harvestQueued = 0;
+        ResetV3bState();   // 4단계: 사냥감 · 번개 · 공속 쌓임 (AugmentStatusV3.cs)
     }
 
     float MaxShieldNow => InfiniteStage.Instance != null ? InfiniteStage.Instance.MaxShield : 3;
@@ -52,6 +53,7 @@ public partial class AugmentManager
         if((L = this.L("blastfurnace")) > 0 && Time.time - v3LastDirectHit <= 1f)
             s += Mathf.Min(AugmentDefs.FurnaceMaxV3[L], Mathf.Floor(Time.time - v3HitStreakStart) * AugmentDefs.FurnacePerV3[L]);
         if(KwOn(Kw.Guard, 6) && !shieldLostThisStage) s += AugmentDefs.SynGuard6[1];
+        s += OmnivoreDmg();   // 규칙 잡식
         return s;
     }
 
@@ -69,6 +71,7 @@ public partial class AugmentManager
             float near = AugmentDefs.FarNear[1], far = Mathf.Max(near + 0.1f, AugmentDefs.FarFar[1]);
             s += AugmentDefs.FarTarget[L] * Mathf.Clamp01((e.distance - near) / (far - near));
         }
+        s += HitDamageAddV3b(e);   // 4단계: 달군 쇠 · 장기전 · 단련 2 · 사냥 2
         return s;
     }
 
@@ -83,13 +86,15 @@ public partial class AugmentManager
         if((L = this.L("slaughter")) > 0) s += Mathf.Min(AugmentDefs.SlaughterCap[L] * capMul, AugmentDefs.SlaughterRate[L] * k);
         if((L = this.L("wraith")) > 0) s += Mathf.Min(AugmentDefs.WraithCap[L] * capMul, AugmentDefs.WraithPer[L] * expBossKills);
         if((L = this.L("oath")) > 0) s += Mathf.Min(AugmentDefs.OathCapV3[L] * capMul, Stack("oath"));
+        s += SoulHunterAccum(capMul);   // 4단계: 영혼 사냥꾼
+        s += HecateAccum();             // 5단계: 헤카테의 계약 (영혼 10개마다 +1%)
         if(KwOn(Kw.Soul, 2)) s += Mathf.Min(AugmentDefs.SynSoul2Cap[1], (expKills / 100) * AugmentDefs.SynSoul2Per[1]);
         if(KwOn(Kw.Soul, 6)) s *= AugmentDefs.SynSoul6[1];
         return Mathf.Min(s, AugmentDefs.AccTotalCap[1]);
     }
 
     // ③ 받는 피해 (맞는 적 쪽) — 4단계 카드(감전 · 한기 · 얼음 깨기 · 사냥감 표시 …)가 여기 들어와요
-    float TakenV3(Enemy e) => 0f;
+    float TakenV3(Enemy e) => TakenV3b(e);
 
     // ⑤ 공격속도 주머니 (최대 +aug_as_cap)
     float AttackSpeedV3()
@@ -104,13 +109,14 @@ public partial class AugmentManager
         if((L = this.L("soulhaste")) > 0) s += Mathf.Min(AugmentDefs.SoulHasteMax[L], (expKills / 100) * AugmentDefs.SoulHastePer[L]);
         if(KwOn(Kw.Chrono, 2)) s += AugmentDefs.SynTime2[1];
         if(KwOn(Kw.Chrono, 6)) s += AugmentDefs.SynTime6[1];
+        s += AttackSpeedV3b();   // 4단계: 전광석화 · 풀무질 · 단련 6
         return Mathf.Min(Tuning.Get("aug_as_cap", 1.5f), s);
     }
 
     // 치명타 확률 + (%p)
-    float CritChanceV3(bool boss)
+    float CritChanceV3(bool boss, Enemy e = null)
     {
-        float b = 0f;
+        float b = CritChanceV3b(e);   // 4단계: 그 적에 따라 (날카로운 눈 · 약점 노출 · 얼음 송곳 · 냉기 6 …)
         int L;
         if((L = this.L("aim")) > 0) b += AugmentDefs.AimCC[L];
         if((L = this.L("vital")) > 0) b += AugmentDefs.VitalCC[L];
@@ -124,16 +130,16 @@ public partial class AugmentManager
     }
 
     // 치명타 피해 + (배율에 더해요) · 100% 넘은 확률 1%p 마다 +crit_over_rate% (초과 치명이면 그만큼 더)
-    float CritDamageV3(bool boss)
+    float CritDamageV3(bool boss, Enemy e = null)
     {
-        float b = 0f;
+        float b = CritDamageV3b(e);   // 4단계: 약점 노출
         int L;
         if((L = this.L("vital")) > 0) b += AugmentDefs.VitalCD[L];
         if((L = this.L("critchain")) > 0) b += AugmentDefs.CritChainPer[L] * Mathf.Min(v3CritStacks, AugmentDefs.CritChainMax.Int(L));
         if((L = this.L("trophy")) > 0) b += Mathf.Min(AugmentDefs.TrophyMax[L], AugmentDefs.TrophyPer[L] * expBossKills);
         if(KwOn(Kw.Crit, 4)) b += AugmentDefs.SynCrit4[1];
         if(KwOn(Kw.Crit, 6)) b += AugmentDefs.SynCrit6CD[1];
-        float over = Player.instance.RawCriticalChance + CritChanceV3(boss) - 100f;
+        float over = Player.instance.RawCriticalChance + CritChanceV3(boss, e) - 100f;
         if(over > 0f) b += over / 100f * (Tuning.Get("crit_over_rate", 1f) + ((L = this.L("overcrit")) > 0 ? AugmentDefs.OverRate[L] : 0f));
         return b;
     }
@@ -157,15 +163,17 @@ public partial class AugmentManager
         int L;
         if((L = this.L("chains")) > 0) f *= 1f - AugmentDefs.SlowWorld[L];
         if(KwOn(Kw.Chrono, 4)) f *= 1f - AugmentDefs.SynTime4[1];
-        if(e.SlowLeft > 0) f *= 1f - e.SlowAmount;   // 무기 · 합체가 거는 둔화는 그대로 (증강 상태 이상 규칙은 4단계)
+        if(e.SlowLeft > 0) f *= 1f - e.SlowAmount;   // 무기 · 합체가 거는 둔화는 그대로
+        f *= 1f - AugSlowCapped(e);   // 4단계: 증강 둔화 (더해요 · 일반 50% · 보스 40% 까지)
         return f;
     }
 
     float EnemySpeedV3()
     {
         int L = this.L("slaughter");
-        if(L <= 0) return 1f;
-        return 1f + Mathf.Min(AugmentDefs.SlaughterSpeedCap[L], (expKills / 1000) * 0.01f);
+        float rule = RuleEnemySpeedMul;   // 시간 압축 +25%
+        if(L <= 0) return rule;
+        return rule * (1f + Mathf.Min(AugmentDefs.SlaughterSpeedCap[L], (expKills / 1000) * 0.01f));
     }
 
     // 골드 보너스 (금맥 · 현상금 · 5단계 혼돈의 행성) — 합계 최대 +100%. 처치 · 클리어 골드에만 (InfiniteStage)
@@ -177,6 +185,7 @@ public partial class AugmentManager
         int L;
         if((L = m.L("goldvein")) > 0) b += AugmentDefs.GoldVein[L];
         if(boss && (L = m.L("bounty")) > 0) b += AugmentDefs.BountyMul[L] - 1f;
+        b += m.RuleGoldBonus;   // 혼돈의 행성
         return 1f + Mathf.Min(AugmentDefs.GoldBonusCap[1], b);
     }
     #endregion
@@ -193,15 +202,19 @@ public partial class AugmentManager
             v3LastDirectHit = Time.time;
             v3HitCount++;
             bool forced = false;
+            bool apollo = ApolloActive(e);   // 아폴론: 확정 치명 창
+            if(apollo) crit = true;
             if(!crit && v3SecondHandReady && L("secondhand") > 0) { crit = true; forced = true; v3SecondHandReady = false; v3SecondHandClock = 0f; }
             if(!crit) {
                 float baseC = Player.instance.FinalCriticalChance;
-                float bonus = CritChanceV3(boss);
+                float bonus = CritChanceV3(boss, e);
                 if(bonus > 0 && baseC < 100f && Random.value < bonus / (100f - baseC)) crit = true;
             }
+            e.AugSeen = true;   // 날카로운 눈: 이 적의 첫 적중이 지났어요
             if(crit) {
-                critDamage += CritDamageV3(boss);
+                critDamage += CritDamageV3(boss, e);
                 if(forced) critDamage += AugmentDefs.SecondHandCD[L("secondhand")];
+                if(apollo) critDamage += AugmentDefs.ApolloCD[1]; else ApolloMark(e);
                 int sl = L("critchain");
                 if(sl > 0) {
                     v3CritStacks = Mathf.Min(v3CritStacks + 1, AugmentDefs.CritChainMax.Int(sl));
@@ -214,6 +227,7 @@ public partial class AugmentManager
         if(effectDepth == 0 && splitGen == 0 && CurrentHitKind != HitKind.Poison) {
             RefreshPools();
             mul *= (1.0 + poolDmg + HitDamageAddV3(e, direct)) * (1.0 + poolAcc);
+            if(direct) mul *= RuleDmgMul(e);   // 규칙 ×N (유리 대포 · 난사 · 광전사 · 마지막 별 · 일격 필살 · 추가 무장)
         }
         return mul;
     }
@@ -222,7 +236,8 @@ public partial class AugmentManager
     {
         bool isBoss = enemy.IsBoss;
         expKills += 1;
-        if(isBoss) expBossKills++;
+        if(isBoss) { expBossKills++; if(R("bossrush")) AddStack("rush", 1); }   // 보스 러시: 환생 보상 +
+        OnEnemyKilledV3b(enemy, effectDepth > 0);   // 4단계: 사냥감 · 영혼 사냥꾼 · 영혼 방전 · 시간의 틈 · 단련 6 · 사냥 6
         int L;
         // 죽음의 손길: 처치 N 마리마다 일반 적 1마리 즉사
         if((L = this.L("deathmark")) > 0) {
@@ -255,6 +270,7 @@ public partial class AugmentManager
 
     void OnStageStartV3()
     {
+        ResetRuleStageState();   // 마지막 별 창 · 모래시계 시간
         v3StageLosses = 0;
         v3RewindUsed = 0;
         if(KwOn(Kw.Guard, 4)) aegisLeft += 1;   // 수호 4: 스테이지마다 피격 1번 방어
@@ -262,6 +278,7 @@ public partial class AugmentManager
 
     void TickV3(float dt)
     {
+        TickV3b(dt);   // 4단계: 사냥감 · 번개 예산 · 공속 쌓임
         int L;
         if(v3CritStackLeft > 0f) { v3CritStackLeft -= dt; if(v3CritStackLeft <= 0f) v3CritStacks = 0; }
         if((L = this.L("secondhand")) > 0 && !v3SecondHandReady) {
@@ -372,7 +389,7 @@ public partial class AugmentManager
         shownKw.Clear();
         rollExcludes.Clear();
         if(exclude != null) foreach(var id in exclude) rollExcludes.Add(id);
-        int n = Mathf.Clamp(Tuning.GetInt("aug_choices", 3), 1, 3);
+        int n = ChoiceCountV3(Mathf.Clamp(Tuning.GetInt("aug_choices", 3), 1, 3));   // 쌍둥이 별: 2장
         // 자리 종류 정하기
         var kinds = new List<AugTag?>();
         if(Stack("pulls") >= 3f) {
@@ -423,7 +440,7 @@ public partial class AugmentManager
             if(def == null) def = PickKeywordV3(kw.Value, grade, minGrade);
         }
         if(def == null) {
-            float share = Tuning.Get("aug_bounty_share", TreasureShare) * (blessing == (int)AugTag.Treasure ? 2f : 1f);   // 풍요 축복 = 15% → 30%
+            float share = Tuning.Get("aug_bounty_share", TreasureShare) * (BlessingOnV3 && blessing == (int)AugTag.Treasure ? 2f : 1f);   // 풍요 축복 = 15% → 30%
             bool bounty = Random.value < share;
             def = PickV3(c => (c.tag == AugTag.Treasure) == bounty, grade, minGrade) ?? PickV3(c => (c.tag == AugTag.Treasure) != bounty, grade, minGrade);
         }
@@ -441,9 +458,11 @@ public partial class AugmentManager
     bool OfferableV3(AugmentDef d)
     {
         if(d.planetOnly || d.tag == AugTag.Rule || d.tag == AugTag.Plague) return false;
-        if(Level(d.id) >= d.maxLevel) return false;
+        if(Level(d.id) >= MaxLv(d)) return false;
         if(rollExcludes.Contains(d.id)) return false;
+        if(!RuleOfferOk(d)) return false;   // 규칙: 그 판에 안 나오는 카드 · 한 우물
         if(!AugmentDefs.Ready(d)) return false;
+        if(!UnlockedV3(d)) return false;   // 6단계: 인정 환생 · 관문 · 행성 · 도감으로 열려요
         if(d.requiredWeapon != SideWeapon.None && !d.fusionCard && !IsEquipped(d.requiredWeapon)) return false;
         if(!WeaponAugAllowed(d)) return false;
         return true;
@@ -466,7 +485,7 @@ public partial class AugmentManager
             if(!OfferableV3(d) || !ok(d)) continue;
             if(grade.HasValue && d.grade != grade.Value) continue;
             float w = 1f;
-            if(blessing >= 0 && blessing != (int)AugTag.Treasure && d.Has((AugTag)blessing)) w = 2f;   // 축복: 두 번째 키워드만 맞아도 2배
+            if(BlessingOnV3 && blessing != (int)AugTag.Treasure && d.Has((AugTag)blessing)) w = 2f;   // 축복: 두 번째 키워드만 맞아도 2배
             cands.Add(d); weights.Add(w); total += w;
         }
         if(cands.Count == 0) return null;

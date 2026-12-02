@@ -45,6 +45,22 @@ public class HitGuard : MonoBehaviour
         }
     }
 
+    // 증강 반격 (2026-12-02 4단계): 무적 없이 밀쳐내기 고리만 (둘레 r 안 적을 멈추고 뒤로, 보스는 멈추기만)
+    public static void PushRing(Vector3 c, float r)
+    {
+        var g = Get();
+        float dist = Tuning.Get("hit_push_dist", 1.5f), stun = Tuning.Get("hit_stun", 0.5f);
+        RemasterFx.Ring(c, r, new Color(1f, 0.95f, 0.75f, 0.9f), 0.35f);
+        foreach(var e in AugmentManager.EnemiesNear(c, r)) {
+            if(e == null || e._state == Enemy.EnemyState.dead) continue;
+            e.Stun(stun);
+            if(e.IsBoss) continue;
+            Vector3 p = e.transform.position, d = p - c; d.z = 0f;
+            if(d.sqrMagnitude < 1e-4f) d = Vector3.up;
+            g.pushes.Add((e, p, p + d.normalized * dist, Time.time));
+        }
+    }
+
     void Update()
     {
         // 밀기 (0.15초에 걸쳐 · 빨리 시작해서 천천히)

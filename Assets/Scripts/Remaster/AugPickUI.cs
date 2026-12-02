@@ -221,8 +221,8 @@ public partial class RemasterUI
         // 제목 + 카드를 aug_pick_tap_dy 만큼 아래로 (2026-12-02 사용자 "가운데로 배치해 줘, 좀 올라가 있는 느낌" — 카드 밑 ~ [받기] 사이가 148 비었어요)
         //  50 = 제목 159 · 카드 216 ~ 502 (아래 빈칸 98). 설명 판이 길어 카드가 올라가야 하면 제목도 같이 올라가요 (layout)
         float apDy = Tuning.Get("aug_pick_tap_dy", 50f);
-        var apTitle = PxTextG(s, mgr.InPlanetRun ? $"레벨 업! Lv.{mgr.PlanetLevel}" : "증강 고르기", 180f, 109f + apDy, 22f, Color.white, 2f);
-        var apSub = PxTextG(s, "눌러서 자세히" + (string.IsNullOrEmpty(rerollLabel) ? "" : " · " + rerollLabel), 180f, 132f + apDy, 11f, Hex("#cfd8ff"), 0f);
+        var apTitle = PxTextG(s, apRuleMode ? "규칙 카드" : mgr.InPlanetRun ? $"레벨 업! Lv.{mgr.PlanetLevel}" : "증강 고르기", 180f, 109f + apDy, 22f, Color.white, 2f);
+        var apSub = PxTextG(s, apRuleMode ? "신의 관문 보상 · 2장 중 1장 · 받지 않아도 돼요" : "눌러서 자세히" + (string.IsNullOrEmpty(rerollLabel) ? "" : " · " + rerollLabel), 180f, 132f + apDy, 11f, Hex("#cfd8ff"), 0f);
 
         int n = Mathf.Min(3, defs.Count);
         var sel = new GameObject[n];
@@ -367,12 +367,15 @@ public partial class RemasterUI
             // 리롤 = 알약 버튼 A (2026-12-02 사용자 "A 좋다" = previews/used/aug_pick12_abc_A선택.png · tools/ui_preview/aug_pick12_preview.js A)
             //  높이 26 · 오른쪽 14.5 · 위 12.5 · 테두리 2 + 왼 여백 7 + [↻ ap4_rr_glyph 13 | ▶ ItemIcon_Video 14 | 다이아 14] + 4 + 글 10.5 외곽선 1.2 + 오른 여백 9 + 테두리 2
             //  '리롤' (그 자리 공짜 · 주머니) · '광고' (그 자리 두 번째) · 다 하면 회색 ap4_rr_off '리롤함' (#c8d0e6, 80%) — 광고는 누르면 확인 창 (ShowCostConfirm)
+            float rw = 0f;
+            if(!apRuleMode) {   // 규칙 카드 창(임시)엔 리롤이 없어요
             bool used = i < rerolled.Count && rerolled[i];
             int cost = used ? 0 : mgr.RerollCostAt(i);   // 자리마다 공짜 1 + 광고 1 (2026-12-02)
             string rl = used ? "리롤함" : cost == 1 ? "광고" : "리롤";
             float riw = used ? 0f : cost == 0 ? 13f : 14f, rgap = used ? 0f : 4f, rtw = MeasureG(rl, 10.5f);
             // '리롤함' (그림 없음) = 좌우 여백 9 똑같이 · 글 가운데 (2026-12-02 사용자 "리롤함 문구 가운데로")
-            float rw = used ? 2f + 9f + rtw + 9f + 2f : 2f + 7f + riw + rgap + rtw + 9f + 2f, rx = cx + 317.5f - rw, ry = cy + 12.5f;
+            rw = used ? 2f + 9f + rtw + 9f + 2f : 2f + 7f + riw + rgap + rtw + 9f + 2f;
+            float rx = cx + 317.5f - rw, ry = cy + 12.5f;
             var rbg = Plate(cr, used ? "ap4_rr_off" : "ap4_rr_on", rx, ry, rw, 26f, 0f);
             if(used) rbg.color = new Color(1f, 1f, 1f, 0.8f);
             if(!used) {
@@ -383,6 +386,7 @@ public partial class RemasterUI
             apRrTexts.Add(used ? PxTextG(cr, rl, rx + rw / 2f, ry + 13f, 10.5f, new Color(0.784f, 0.816f, 0.902f, 0.8f), 1.2f)
                                : PxTextG(cr, rl, rx + 9f + riw + rgap, ry + 13f, 10.5f, Color.white, 1.2f, TextAlignmentOptions.Left));
             if(!used) MdHit(cr, rx - 4f, ry - 6f, rw + 8f, 38f, () => { if(!done) onReroll?.Invoke(idx); });
+            }
             float rightW = Mathf.Max(rw, embW);
             if(syns[i].Count > 0) {
                 float sx = ex - 4f - synW10;
@@ -397,6 +401,7 @@ public partial class RemasterUI
             float lvw = MeasureG(lvs, 13.5f);
             float nsz = Mathf.Min(15.5f, 15.5f * Mathf.Max(40f, mw - lvw - 6f) / Mathf.Max(1f, MeasureG(nm, 15.5f)));
             descs[i] = weaponCard ? "두 번째 무기로 바로 같이 쏴요\n이 행성에서만 · 고르면 더는 안 나와요" : d.describe(lv);
+            if(d.tag == AugTag.Rule && !string.IsNullOrEmpty(d.cost)) descs[i] += "\n<color=#ff8a8a>" + d.cost + "</color>";   // 규칙: 대가 (빨강)
             var dt = PxTextG(cr, descs[i], mx + mw / 2f, 0f, 10.5f, Hex("#e6efff"), 0f, TextAlignmentOptions.TopLeft, mw);
             dt.textWrappingMode = TextWrappingModes.Normal; dt.overflowMode = TextOverflowModes.Ellipsis; dt.alignment = TextAlignmentOptions.TopLeft; dt.lineSpacing = -1.2f;   // 줄 14.5
             dt.rectTransform.sizeDelta = new Vector2(mw * K, 29f * K);
@@ -421,6 +426,16 @@ public partial class RemasterUI
         Plate(s, "ap2_bar_bg", 70f, 652f, 220f, 5f, 0f);
         var fill = Plate(s, "ap2_bar_fill", 70f, 652f, 220f, 5f, 0f); fill.color = Hex("#ffd23f");
         var cd = PxTextG(s, "", 180f, 666.5f, 9.5f, Hex("#9fb0d8"), 0f);
+        Action ruleTimeout = null;
+        if(apRuleMode) {
+            // 규칙 카드 창 (임시 · 창 모양은 사용자 고르기 전): [받지 않기] · 30초 안 고르면 받지 않음
+            //  (2026-12-02 사용자 "30초 대기로 하고 자리를 비웠을 때는 선택 안 되게" — 보류 칸은 일부러 미루는 악용이 돼서 없앴어요.
+            //   규칙은 대가가 있어서 카드를 눌러 둔 채 시간이 다 돼도 받지 않아요)
+            Action dec = () => { if(done) return; done = true; if(apRoutine != null) StopCoroutine(apRoutine); close(); var f = apRuleDecline; ClearRuleMode(); f?.Invoke(); };
+            ruleTimeout = () => { if(done) return; done = true; close(); var f = apRuleDecline; ClearRuleMode(); f?.Invoke(); };
+            PxTextG(s, "받지 않기", 180f, 690f, 11.5f, Hex("#cfd8ff"), 1f);
+            MdHit(s, 120f, 678f, 120f, 26f, () => dec());
+        }
         GameFontAll(s);
         RlBold(takeTx, AugBtnOl);   // [받기] 글 = 남색 외곽선 (GameFontAll 뒤에)
         // 리롤 알약 글도 남색 외곽선 (2026-12-02 사용자 "얘네도 테두리 만들어 주고") — GameFontAll 이 외곽선을 지워요. 10.5 글이라 [받기](18)와 같은 굵기 비율로 ×3.3 → 12-02 사용자 "조금 진한 거 같은데" ×2.0
@@ -430,8 +445,20 @@ public partial class RemasterUI
         if(first) apKeepPick = -1;
         else if(apKeepPick >= 0 && apKeepPick < n) pick(apKeepPick);
         if(first) StartCoroutine(SlideIn(apSheet));
-        apRoutine = StartCoroutine(ApCountdownTap(fill.rectTransform, cd, () => picked, accept));
+        apRoutine = StartCoroutine(ApCountdownTap(fill.rectTransform, cd, () => picked, accept, ruleTimeout));
         return true;
+    }
+
+    // ---- 규칙 카드 창 (임시: 이 고르기 창의 규칙 모드, 2026-12-02 증강 v3 5단계) — 창 모양은 사용자 고르기 대기 (previews/new/rule_window_abc.png)
+    bool apRuleMode; Action apRuleDecline;
+    public void ClearRuleMode() { apRuleMode = false; apRuleDecline = null; }
+    //  12-02 사용자가 A 를 골라서 새 창은 RuleWindowUI.cs — 이건 rule_window_a 0 일 때만 (되돌리기용)
+    void ShowRuleOfferOld(List<AugmentDef> defs, Action<int> onAccept, Action onDecline)
+    {
+        apRuleMode = true; apRuleDecline = onDecline;
+        var lv = new List<int>(); var no = new List<bool>();
+        foreach(var _ in defs) { lv.Add(1); no.Add(true); }
+        ShowPull(defs, lv, no, "", i => { ClearRuleMode(); onAccept?.Invoke(i); }, null);
     }
 
     // 이름 색: 골드 #ffe07a · 프리즘(전설 · 합체) #ffc8f8 · 실버 흰색
@@ -440,19 +467,21 @@ public partial class RemasterUI
     Vector2 PxPos(float x, float y) => new Vector2(x * K, -y * K);
 
     // 시간 막대 ('누르면 자세히'): aug_auto_seconds (30초, 사용자 12-02 "멈추는 옵션은 넣지 말고 30초로") 뒤 고른 카드(없으면 가장 좋은 카드 — BestChoice)
-    IEnumerator ApCountdownTap(RectTransform fill, TextMeshProUGUI cd, Func<int> picked, Action<int> accept)
+    //  ruleTimeout != null = 규칙 카드 창: rule_auto_seconds (30초) 뒤 받지 않음 (고른 카드가 있어도)
+    IEnumerator ApCountdownTap(RectTransform fill, TextMeshProUGUI cd, Func<int> picked, Action<int> accept, Action ruleTimeout = null)
     {
-        float total = Mathf.Max(3f, Tuning.Get("aug_auto_seconds", 30f)), left = total;
+        float total = Mathf.Max(3f, ruleTimeout != null ? Tuning.Get("rule_auto_seconds", 30f) : Tuning.Get("aug_auto_seconds", 30f)), left = total;
         float w0 = fill.sizeDelta.x;
         while(left > 0f) {
             // 리롤 확인 창 · 광고가 떠 있는 동안은 시간이 안 흘러요 (광고 보는 중에 자동으로 받아지지 않게)
             var am = AdmobManager.Instance;
             if(CostConfirmOpen || awayLayer != null || (am != null && am.AdShowing)) { yield return null; continue; }   // + 자리 비운 사이 카드를 보는 동안
             if(fill != null) fill.sizeDelta = new Vector2(Mathf.Max(0f, w0 * left / total), fill.sizeDelta.y);
-            if(cd != null) cd.text = $"{Mathf.CeilToInt(left)}초 뒤 자동으로 받아요";
+            if(cd != null) cd.text = ruleTimeout != null ? $"{Mathf.CeilToInt(left)}초 뒤 받지 않고 넘어가요" : $"{Mathf.CeilToInt(left)}초 뒤 자동으로 받아요";
             left -= Time.unscaledDeltaTime;
             yield return null;
         }
+        if(ruleTimeout != null) { ruleTimeout(); yield break; }   // 규칙 카드: 자동 받기 없음 → 받지 않음
         ApAutoAccept(picked, accept);   // 안 골랐으면 가장 좋은 카드 (2026-12-02 사용자, 예전 첫 카드) + 자리 비운 사이 카드에 모아요
     }
 

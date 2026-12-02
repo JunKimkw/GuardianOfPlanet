@@ -223,6 +223,12 @@ public class EnemyManager : MonoBehaviour, IDataPersistence
             e.Armor = Armor.ForStage(stage, false);   // 방어력 (2026-11-20)
             e.enemy_Money = (long)System.Math.Max(1, RemasterBalance.EnemyGold(stage) * unit * ExpeditionZones.GoldMul(stage));
             e.Enemy_EXP = (int)System.Math.Min(int.MaxValue, System.Math.Max(1, RemasterBalance.EnemyExp(stage) * unit));
+            var augR = AugmentManager.Instance;   // 증강 v3 규칙: 정예 · 기울어진 저울 (체력) · 정예 (1마리 골드 · 경험치)
+            if(augR != null) {
+                e.EnemyHealth *= augR.RuleHpMul(false);
+                double rw = augR.RuleRewardMul;
+                if(rw != 1) { e.enemy_Money = (long)System.Math.Max(1, e.enemy_Money * rw); e.Enemy_EXP = (int)System.Math.Min(int.MaxValue, System.Math.Max(1, e.Enemy_EXP * rw)); }
+            }
         } else {
             ApplyScale(e, scale, false);
         }
@@ -258,6 +264,7 @@ public class EnemyManager : MonoBehaviour, IDataPersistence
                 gate.Setup(ExpeditionZones.Zone(stage), ExpeditionZones.Awakening(stage));
             }
             e.Enemy_EXP = (int)System.Math.Min(int.MaxValue, System.Math.Max(1, RemasterBalance.EnemyExp(stage) * 20));
+            if(AugmentManager.Instance != null) e.EnemyHealth *= AugmentManager.Instance.RuleHpMul(true);   // 규칙: 기울어진 저울 · 보스 러시
         } else {
             ApplyScale(e, scale, false);
         }
@@ -360,6 +367,9 @@ public class EnemyManager : MonoBehaviour, IDataPersistence
     // ---- 우주선 도착
     public static void EnemyReached(Enemy enemy)
     {
+        // 증강 v3 규칙 (마지막 별 창 · 모래시계): 닿은 적은 처음 자리로 (실드 · 처치 수 그대로)
+        if((enemy._typeofEnemy == Enemy.typeofEnemy.InfiniteStage || enemy._typeofEnemy == Enemy.typeofEnemy.InfiniteStageBoss)
+           && AugmentManager.Instance != null && AugmentManager.Instance.TryBounceBack(enemy)) return;
         switch(enemy._typeofEnemy) {
             case Enemy.typeofEnemy.normal:
             case Enemy.typeofEnemy.boss:

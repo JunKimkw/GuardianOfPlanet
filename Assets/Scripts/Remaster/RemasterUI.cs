@@ -1197,7 +1197,7 @@ public partial class RemasterUI : MonoBehaviour
         var p = OpenModal(new Vector2(980, 1540), out Action close);
         SideWeapon left = mgr.LoadoutLeft, right = mgr.LoadoutRight;
         int blessing = mgr.Blessing;
-        if(blessing >= 0 && !mgr.BlessingUnlocked((AugTag)blessing)) blessing = -1;
+        if(blessing >= 0 && !mgr.BlessingUnlocked((AugTag)blessing) && !(AugmentDefs.V3 && (AugTag)blessing != AugTag.Treasure)) blessing = -1;   // v3: 잠긴 신 = 주 키워드만
 
         Title(p, "원정 준비", 680, 62, 940);
         Label(p, "축복을 고르고 출발하세요", new Vector2(860, 48), new Vector2(0, 610), 32, TextDim);
@@ -1240,15 +1240,20 @@ public partial class RemasterUI : MonoBehaviour
             Label(face.transform, AugmentDefs.GodName(tag), new Vector2(150, 44), new Vector2(42, 22), 26, unlocked ? AugmentDefs.TagColor(tag) : TextDim, FontStyles.Bold);
             string sub = unlocked ? $"{AugmentDefs.TagName(tag)} ×2" : $"{AugmentDefs.BlessingGate(tag)}번째 관문";   // 풍요도 ×2 (풍요 카드 몫이 2배)
             Label(face.transform, sub, new Vector2(150, 40), new Vector2(42, -24), 22, TextDim);
-            if(unlocked) {
+            if(unlocked || (AugmentDefs.V3 && tag != AugTag.Treasure)) {   // 증강 v3 6단계: 잠긴 신도 주 키워드로 (출발 보너스만)
                 var b = card.gameObject.AddComponent<Button>();
                 b.onClick.AddListener(() => { blessing = blessing == tagIdx ? -1 : tagIdx; refreshCards(); });
             }
         }
-        Label(blessBox.transform, anyUnlocked ? "고른 신의 계열 증강이 2배 잘 나와요 · 다시 누르면 해제" : "신의 관문(50스테이지마다)을 처음 이기면 그 신의 축복이 열려요", new Vector2(840, 44), new Vector2(0, -262), 26, TextDim);
+        Label(blessBox.transform, AugmentDefs.V3 ? "고른 신 = 주 키워드 (출발 보너스) · 열린 신은 키워드 카드 2배" : anyUnlocked ? "고른 신의 계열 증강이 2배 잘 나와요 · 다시 누르면 해제" : "신의 관문(50스테이지마다)을 처음 이기면 그 신의 축복이 열려요", new Vector2(840, 44), new Vector2(0, -262), 26, TextDim);
         refreshCards = () => {
             for(int i = 0; i < tags.Length; i++) {
-                if(!mgr.BlessingUnlocked(tags[i])) continue;
+                if(!mgr.BlessingUnlocked(tags[i])) {   // 잠긴 신: 고르면 밝은 테두리만 (주 키워드)
+                    bool lockOn = blessing == (int)tags[i];
+                    cards[i].color = lockOn ? Color.Lerp(LockedTint, AugmentDefs.TagColor(tags[i]), 0.45f) : LockedTint;
+                    cards[i].rectTransform.localScale = lockOn ? Vector3.one * 1.06f : Vector3.one;
+                    continue;
+                }
                 bool on = blessing == (int)tags[i];
                 // 고른 카드는 밝고 크게, 나머지는 살짝 어둡게
                 cards[i].color = on ? AugmentDefs.TagColor(tags[i]) : AugmentDefs.TagColor(tags[i]) * new Color(0.55f, 0.55f, 0.55f, 1f);

@@ -269,6 +269,7 @@ public partial class Enemy : MonoBehaviour
         var aug = AugmentManager.Instance;
         bool pool = aug != null && aug.PoolOn;
         bool raw = aug != null && aug.TakeRawHit();   // 새 계산의 '최대 체력의 N%' 피해: 배율 · 방어 없이 그대로 (2026-12-01 증강 v3 1단계)
+        AugmentManager.CurrentHitSrc = src;   // 규칙 일격 필살: 무기마다 첫 적중
         double augMul = aug != null && !raw ? aug.BeforeHit(this, ref Critical, ref CritDamage) : 1;
         // 무기 전직 (2026-11-26): 그 무기의 전직 레벨·고른 칸 (치명·치명 피해·관통을 바꾸고 피해 배율)
         int jobWeapon = WeaponJob.WeaponIndexOf(src);
@@ -294,8 +295,12 @@ public partial class Enemy : MonoBehaviour
             // 합체 보스 추가 피해 (2026-11-24 사용자: 합체 보스 추가 피해 배율): 합체 무기가 보스를 때릴 때만
             if(src != SideWeapon.None && IsBoss) { double fb = AugmentManager.FusionBossMul(src); if(fb != 1.0) baseDamage = WeaponBase.ClampDamage(baseDamage * fb); }
             // 방어력 (2026-11-20): 치명타·배율을 다 곱한 뒤에 깎아요 → 큰 한 방일수록 덜 깎여요. 최소 1
-            if(Armor > 0 && baseDamage > 0)
-                baseDamage = System.Math.Max(1L, (long)global::Armor.Apply(baseDamage, Armor, armorPen));
+            if(Armor > 0 && baseDamage > 0) {
+                // 증강 v3 (4단계): 갑옷 부수기 · 담금질(언 적) = 방어력 깎기 · 단련 4 = 방어 관통 +
+                double arm = Armor; float pen = armorPen;
+                if(pool) { arm *= aug.ArmorMulV3(this); pen = Mathf.Min(1f, pen + aug.ArmorPenV3); }
+                baseDamage = System.Math.Max(1L, (long)global::Armor.Apply(baseDamage, arm, pen));
+            }
         }
         double totalDamage = baseDamage * NumberScale;
         LastHitTotal = totalDamage;   // 저격총 "남는 피해 이월"이 읽어요 (2026-11-20)

@@ -387,7 +387,7 @@ public partial class RemasterUI
         string label = $"원정 {ExAugCount()}";
         // 빨간 점 = 환생할 수 있게 된 뒤 아직 원정 창을 안 열어 봤을 때만 (2026-11-30 사용자 "원정도 계속 켜져 있는데 확인할 게 없던데")
         //  예전엔 환생 문턱만 넘으면 환생할 때까지 계속 켜져 있었어요. 환생 횟수마다 한 번 열어 보면 꺼지고, 다음 환생 뒤 다시 문턱을 넘으면 또 떠요
-        bool can = mgr.CanRebirth && PlayerPrefs.GetInt(ExDotSeenKey, -1) != mgr.RebirthCount;
+        bool can = (mgr.CanRebirth && PlayerPrefs.GetInt(ExDotSeenKey, -1) != mgr.RebirthCount) || mgr.HasUnseenUnlock;   // + 증강 v3 새로 열린 증강 (6단계)
         string key = label + can;
         if(key != exEntryKey) {
             exEntryKey = key;
@@ -509,6 +509,7 @@ public partial class RemasterUI
         PxTextG(s, "눌러서 자세히", 28f + MeasureG("내 계열", 14f) + 6f, ay + 19f, 10f, Hex("#9fb0d8"), 0f, TextAlignmentOptions.Left);
         // 증강 자세히 (가진 증강 목록 · 정렬 · 계열 세트 · 조합) 버튼 = 내 계열 카드 머리 오른쪽 (2026-11-28 사용자 "증강 자세히 보는 걸 내 계열 UI 에 넣자")
         MtSmallBtn(s, "tb_pill_blue", "자세히", 270f, ay + 17f, 64f, 22f, ShowAugmentList);
+        if(mgr.HasUnseenUnlock) Plate(s, "mn_dot", 270f + 64f - 9f, ay + 17f - 11f - 4f, 12f, 12f, 0f);   // 증강 v3 6단계: 새로 열린 증강 (증강 창을 열면 꺼져요)
         int n = Mathf.Min(4, tags.Count);
         if(n == 0) PxTextG(s, "아직 증강이 없어요\n스테이지를 넘으면 하나씩 골라요", 180f, ay + 130f, 12f, Hex("#9fb0d8"), 0f);
         int[] tiers = { 2, 4, 6, 8 };

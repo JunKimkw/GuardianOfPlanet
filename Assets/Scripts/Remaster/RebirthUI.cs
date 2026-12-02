@@ -76,15 +76,19 @@ public partial class RemasterUI
         // 카드: 지금 → 다음 시작 · 받는 먼지
         Plate(s, "ux_card", 16f, 172f, 328f, 56f, 0f);
         if(can) {
+            // 증강 v3 6단계: 카드 안 두 줄 — 아래 줄 = 인정 환생 (최고 기록의 90% 이상이면 증강 해금에 들어가요)
+            string recog = AugmentDefs.V3 ? mgr.RebirthRecogLine(stage) : null;
+            float ly = recog != null ? 192f : 200f;
             string a = $"무한 스테이지 {stage:N0}", arrow = "→", b = $"{mgr.RebirthStartPreview:N0}부터", dot = "·", g = "+" + mgr.RebirthGain.ToString("N0");
             float gw = 20f + 3f + MeasureG(g, 16f);
             float w = MeasureG(a, 14f) + 10f + MeasureG(arrow, 14f) + 10f + MeasureG(b, 14f) + 10f + MeasureG(dot, 14f) + 10f + gw;
             float x = 180f - w / 2f;
-            PxTextG(s, a, x, 200f, 14f, Color.white, 1.6f, TextAlignmentOptions.Left); x += MeasureG(a, 14f) + 10f;
-            PxTextG(s, arrow, x, 200f, 14f, Hex("#9fb0d8"), 0f, TextAlignmentOptions.Left); x += MeasureG(arrow, 14f) + 10f;
-            PxTextG(s, b, x, 200f, 14f, Hex("#ff8a8a"), 1.4f, TextAlignmentOptions.Left); x += MeasureG(b, 14f) + 10f;
-            PxTextG(s, dot, x, 200f, 14f, Hex("#6b7194"), 0f, TextAlignmentOptions.Left); x += MeasureG(dot, 14f) + 10f;
-            RbDust(s, g, x, 200f, 16f, false, Hex("#ffd23f"));
+            PxTextG(s, a, x, ly, 14f, Color.white, 1.6f, TextAlignmentOptions.Left); x += MeasureG(a, 14f) + 10f;
+            PxTextG(s, arrow, x, ly, 14f, Hex("#9fb0d8"), 0f, TextAlignmentOptions.Left); x += MeasureG(arrow, 14f) + 10f;
+            PxTextG(s, b, x, ly, 14f, Hex("#ff8a8a"), 1.4f, TextAlignmentOptions.Left); x += MeasureG(b, 14f) + 10f;
+            PxTextG(s, dot, x, ly, 14f, Hex("#6b7194"), 0f, TextAlignmentOptions.Left); x += MeasureG(dot, 14f) + 10f;
+            RbDust(s, g, x, ly, 16f, false, Hex("#ffd23f"));
+            if(recog != null) PxTextG(s, recog, 180f, 214f, 10f, Hex("#9fb0d8"), 0f);
         } else {
             PxTextG(s, $"무한 스테이지 {mgr.RebirthThreshold:N0}부터 환생할 수 있어요 (지금 {stage:N0})", 180f, 200f, 12.5f, Hex("#ffd23f"), 1.2f);
         }
