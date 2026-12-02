@@ -15,6 +15,7 @@ public partial class RemasterUI
     int awTab;
     static int awSort;   // 가진 증강 정렬: 0 최신 · 1 세트 · 2 등급 (창을 닫아도 기억)
     string awSelId;
+    float awOwnScrollY;   // 가진 증강 칸을 눌러 다시 그릴 때 지켜 둘 스크롤 자리 (0 = 맨 위)
     Coroutine awSlide;
     // 2026-11-28 사용자: 닫기 밑 여백이 너무 많아요 → 판 높이 640 → 600 (닫기 아래 20)
     // 판 높이: 폰 비율이면 600. 화면이 짧으면 가로는 꽉 채운 채로 높이만 줄여요 (가운데 스크롤 칸이 짧아져요) — 2026-11-28 사용자 "가로는 꽉 채워도 돼, A안이랑 똑같이"
@@ -240,7 +241,13 @@ public partial class RemasterUI
         Plate(s, "aw_badge", x, y, size, size, 0f).color = AugmentDefs.TagColor(t);
         PxText(s, AugmentDefs.TagName(t).Substring(0, 1), x + size / 2f, y + size / 2f, size * 0.5f, Color.white, 1.2f, Navy);
     }
-    Sprite AwIcon(AugmentDef d) => d != null && !string.IsNullOrEmpty(d.icon) ? Resources.Load<Sprite>("AugmentIcons/" + d.icon) : null;
+    // 증강 v3 카드 아이콘 100장 (12-02 사용자 "A 로 100개 다", tools/ui_preview/aug_icons_v3.js) 를 먼저 · 없으면 예전 그림 (aug_icon_v3 0 = 예전만)
+    Sprite AwIcon(AugmentDef d)
+    {
+        if(d == null) return null;
+        if(AugmentDefs.V3 && Tuning.Get("aug_icon_v3", 1f) > 0f) { var v = Resources.Load<Sprite>("AugIconV3/" + d.id); if(v != null) return v; }
+        return !string.IsNullOrEmpty(d.icon) ? Resources.Load<Sprite>("AugmentIcons/" + d.icon) : null;
+    }
     void AwIconOrBadge(Transform s, AugmentDef d, float cx, float cy, float size)
     {
         var sp = AwIcon(d);
@@ -297,6 +304,9 @@ public partial class RemasterUI
         // 보는 칸: 정렬 줄 아래 ~ 설명 판 위 (선택 테두리 3px 가 안 잘리게 4px 넓혀요)
         float vTop = y0 + 132f;
         var c = AwScroll(s, 12f, vTop, 336f, (AwB - 154f) - vTop, rows * 80f + 20f);
+        // 칸을 눌러 다시 그려도 스크롤 자리 그대로 (2026-12-02 사용자 "스크롤 내려서 하나 자세히 보면 맨 위로 올라가")
+        if(awOwnScrollY > 0f) c.anchoredPosition = new Vector2(c.anchoredPosition.x, awOwnScrollY);
+        awOwnScrollY = 0f;
         if(ids.Count == 0) PxText(s, awSaved != null ? "아직 기억된 증강이 없어요\n맵을 클리어하면 그때까지 고른 증강이 남아요" : "아직 증강이 없어요\n스테이지를 넘으면 하나씩 얻어요", 180f, (vTop + AwB - 154f) / 2f, 13f, Hex("#9fb0d8"));
         for(int i = 0; i < ids.Count; i++) {
             var d = AugmentDefs.Get(ids[i]); if(d == null) continue;
@@ -311,7 +321,7 @@ public partial class RemasterUI
             PxText(c, d.name, x + 31f, y + 46.4f, AwFit(d.name, 9f, 57f), Color.white, 1.2f, Navy);
             PxText(c, "★" + lv, x + 31f, y + 58.6f, 9f, Hex("#ffd23f"), 1.2f, Navy);
             string id = ids[i];
-            MdHit(c, x, y, 62f, 74f, () => { awSelId = id; AwBuild(); });
+            MdHit(c, x, y, 62f, 74f, () => { awSelId = id; awOwnScrollY = c.anchoredPosition.y; AwBuild(); });
         }
         // 설명 판 (16, 430, 328 × 96)
         float py = AwB - 152f;

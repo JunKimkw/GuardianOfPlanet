@@ -997,7 +997,7 @@ upgrade_fx_burst=0.3
 upgrade_fx_reveal=0.35
 
 # Claude 의 스크린샷 요청 (에디터 플레이 중만). 숫자가 바뀌면 previews/shot_req_<번호>.png 를 찍어요 — 사용자는 손대지 않아도 돼요
-shot_request=167
+shot_request=168
 # 장비 강화 결과 창 바탕 진하기 (0 ~ 1)
 upgrade_result_dim=1
 # 우주선 강화 창 잠긴 무기 자물쇠와 글 사이 (단위, 클수록 위로)

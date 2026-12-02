@@ -142,7 +142,7 @@ public partial class RemasterUI
             // 그림 칸
             Plate(s, "ap2_tile_gold", 28.5f, y + 14.5f, 52f, 52f, 0f);
             var ic = PxAt("Icon", s, 28.5f + 26f, y + 14.5f + 26f, 36.4f, 36.4f).gameObject.AddComponent<Image>();
-            ic.sprite = Skin(RuleIcon(d.id)) ?? Skin(AugmentDefs.TagPic(AugTag.Rule));
+            ic.sprite = AwIcon(d) ?? Skin(RuleIcon(d.id)) ?? Skin(AugmentDefs.TagPic(AugTag.Rule));   // 새 아이콘 (AugIconV3) 먼저
             ic.preserveAspect = true; ic.raycastTarget = false;
             // 글
             float ty = y + 14.5f, tx = 14f + 77.5f;
