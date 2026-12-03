@@ -77,7 +77,7 @@ public partial class RemasterUI
         float cy = EsH / 2f;
         Color dim = Hex("#c9b8ff"), yellow = Hex("#ffe14a"), edge = Hex("#10142a");
         if(!EquipSets.Best(out var st, out int now)) {
-            var t = PxText(esContent, "세트 장비를 2개 이상 끼면 세트 효과가 켜져요", EsW / 2f, cy, 9f, dim);
+            var t = PxText(esContent, "세트 효과 없음", EsW / 2f, cy, 9f, dim);   // 2026-12-04 사용자 고름 (예전 "세트 장비를 2개 이상 끼면 세트 효과가 켜져요")
             GameFont(t, false);
             return;
         }
@@ -89,8 +89,8 @@ public partial class RemasterUI
         x += size * 9.8f + EsGap;
         if(now >= 2) EsSeg(EquipSets.TierText(st, Mathf.Min(now, size)), x, cy, 10.35f, yellow, edge, true);
         else EsSeg($"2개부터 {EquipSets.TierText(st, 2)}", x, cy, 9f, dim, edge, false);
-        if(now >= 2 && now < size) EsSeg($"다음 {now + 1}개 {EquipSets.TierValue(st, now + 1)}", EsW - EsPad, cy, 8.05f, dim, edge, false, true);
-        else if(now >= size) EsSeg("세트 완성", EsW - EsPad, cy, 8.05f, yellow, edge, false, true);
+        // '다음 N개 +x%' 는 뺐어요 (2026-12-04 사용자 "이 문구 없애 줘") — 단계는 세트 창에서 봐요
+        if(now >= size) EsSeg("세트 완성", EsW - EsPad, cy, 8.05f, yellow, edge, false, true);
     }
 
     // 글자 하나 놓기 (왼쪽 끝 x, right 면 오른쪽 끝 x). 게임 글꼴로 바꾼 뒤 실제 폭으로 다시 맞춰요. 돌려주는 값 = 오른쪽 끝 x
@@ -129,9 +129,9 @@ public partial class RemasterUI
         // 위 보라 '세트' 칩
         Plate(box, "es_chip", 180f - 34.5f, wy - 19.55f, 69f, 32.2f, 3f);
         GameFont(PxText(box, "세트", 180f, wy - 3.45f, 13.8f, Color.white, 1f, Hex("#10142a")), true, Hex("#10142a"));
-        // 제목·설명
-        GameFont(PxText(box, EquipSets.SetName(st), 180f, wy + 29.2f, 16.1f, Color.white, 1f, Navy), true);
-        GameFont(PxText(box, $"같은 세트를 많이 낄수록 {EsIGa(EquipSets.ThemeName(st))} 올라요 · 지금 {now}/{size}", 180f, wy + 46.9f, 9.2f, Hex("#e6efff")), false);
+        // 제목 (2026-12-04 사용자: "'같은 세트를 많이 낄수록 … 올라요' 문구 없애 줘 · 세트 이름은 내려서 가운데")
+        //  → 설명 줄을 빼고, 이름을 '세트' 칩 아래 끝(wy + 12.65)과 부위 칸 위 끝(wy + 59.8) 사이 가운데(wy + 36.2)에
+        GameFont(PxText(box, EquipSets.SetName(st), 180f, wy + 36.2f, 16.1f, Color.white, 1f, Navy), true);
         // 부위 칸: 낀 부위 = 노란 테, 안 낀 부위 = 어둡게
         var pieces = EquipSets.Pieces(st);
         const float pb = 47.15f, pg = 8.05f;
@@ -301,12 +301,20 @@ public partial class RemasterUI
         var v3 = new Vector3(sc, sc, 1f);
         if(esMiddle.localScale != v3) esMiddle.localScale = v3;
         float bagTop = soBagTop + (1f - sc) * soMidH;
-        if(Mathf.Abs(soBag.offsetMax.y - bagTop) > 0.01f) soBag.offsetMax = new Vector2(soBag.offsetMax.x, bagTop);
         // 위 판을 '창 맨 위 ~ 가방 위 끝' 사이 세로 가운데로 (2026-11-26 사용자: "좀 더 올려서 가운데로") + equip_top_lift 만큼 더 위로
         float gapBelow = (soMidTop - sc * soMidH) - bagTop;          // 판 아래 끝 ~ 가방 위 끝
         float d = Tuning.Get("equip_top_center", 1f) > 0f ? (-soMidTop - gapBelow) / 2f : 0f;
         d += Tuning.Get("equip_top_lift", 0f);
         float midY = soMidTop + d;
+        // 아이폰 노치 (2026-12-04 사용자 "판 자체를 좀 내리자, 아이폰에서는 위가 가려져"): 판 위 끝(창 위에서 -midY)이 안전선 + equip_safe_gap 보다 위면
+        //  모자란 만큼 판과 가방 위 끝을 같이 내려요. 노치 없는 폰 · 에디터 Game 창은 그대로 (안전선 0)
+        var win = soBag.parent as RectTransform;
+        GenSafe(win != null ? win.rect.height : 2340f, out float safeTop, out _);
+        if(safeTop > 0f) {
+            float need = safeTop + Tuning.Get("equip_safe_gap", 12f);
+            if(-midY < need) { float push = need + midY; midY -= push; bagTop -= push; }
+        }
+        if(Mathf.Abs(soBag.offsetMax.y - bagTop) > 0.01f) soBag.offsetMax = new Vector2(soBag.offsetMax.x, bagTop);
         if(Mathf.Abs(esMiddle.anchoredPosition.y - midY) > 0.01f) esMiddle.anchoredPosition = new Vector2(esMiddle.anchoredPosition.x, midY);
         // 판 양옆 넓히기 (위 영역 바깥으로 equip_top_panel_wide 씩, 단위)
         if(soPanel != null) {

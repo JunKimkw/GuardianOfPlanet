@@ -71,6 +71,29 @@ public class EquipManager : MonoBehaviour, IDataPersistence
     private void Awake()
     {
         Instance = this;
+        SwapPartIcons();
+    }
+
+    // 부위 그림 새로 (2026-12-04 사용자 "나의 유물이랑 가의 별의 핵으로 해 줘", tools/ui_preview/part_picto_preview.js · render_part_picto.js)
+    // 유물 = 성배 + 별 (옛 수정구 PictoIcon_Magic_Ball) · 별의 핵 = 빛나는 구슬 + 네 꼭지 별 (옛 방패 MenuIcon_Shield)
+    // 씬에서 옛 그림을 쓰던 자리(장비 칸 배지 · 장착 칸 · 아래 부위 탭 · 신규 선물 칸 · EquipingData)를 시작할 때 모두 바꿔요 — 씬 파일은 안 건드려요
+    void SwapPartIcons()
+    {
+        if (EquipType_Sprites == null || EquipType_Sprites.Length < 4) return;
+        Sprite relic = Resources.Load<Sprite>("RemasterUI/EqPart_Relic"), core = Resources.Load<Sprite>("RemasterUI/EqPart_Core");
+        if (relic == null || core == null) return;
+        Sprite oldRelic = EquipType_Sprites[2], oldCore = EquipType_Sprites[3];
+        EquipType_Sprites[2] = relic; EquipType_Sprites[3] = core;
+        foreach (var img in Resources.FindObjectsOfTypeAll<Image>()) {
+            if (!img.gameObject.scene.IsValid() || img.sprite == null) continue;
+            if (img.sprite == oldRelic) img.sprite = relic;
+            else if (img.sprite == oldCore) img.sprite = core;
+        }
+        foreach (var d in Resources.FindObjectsOfTypeAll<EquipingData>()) {
+            if (!d.gameObject.scene.IsValid()) continue;
+            if (d.typeSprite == oldRelic) d.typeSprite = relic;
+            else if (d.typeSprite == oldCore) d.typeSprite = core;
+        }
     }
 
     private void Start()
@@ -832,11 +855,10 @@ public class EquipManager : MonoBehaviour, IDataPersistence
         EquipBag.Load(data);
         for(int i = 0; i < Equip_Sets.Count; i++) {
             for(int j = 0; j < Equip_Sets[i].equipSet.Count; j++) {
-                data.Equip_SetData.TryGetValue("setofthedatas" + i + j, out string EquipID);
-
-                if(EquipID != "null") {
-                    Equip_Sets[i].equipSet[j] = EquipBag.Find(EquipID);   // 새 저장은 장비 번호(uid), 예전 저장은 종류 id
-                }
+                // 2026-12-04 저장 점검: 위 EquipBag.Load 가 낀 장비를 끼울 때 아직 예전 CurrentSet(0) 프리셋 칸에 써요.
+                //  예전엔 저장 값이 "null"(빈 칸)이면 건너뛰어서, 프리셋 1 의 빈 칸에 다른 프리셋 장비가 남았어요 → 빈 칸도 그대로 비워요
+                if(!data.Equip_SetData.TryGetValue("setofthedatas" + i + j, out string EquipID)) continue;   // 기록이 없는 예전 저장은 그대로
+                Equip_Sets[i].equipSet[j] = EquipID == "null" ? null : EquipBag.Find(EquipID);   // 새 저장은 장비 번호(uid), 예전 저장은 종류 id
             }
         }
 

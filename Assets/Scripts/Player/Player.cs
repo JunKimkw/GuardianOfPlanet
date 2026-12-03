@@ -274,7 +274,8 @@ public class Player : MonoBehaviour, IDataPersistence
         // 장비 공격력%는 여기 말고 최종 피해에 곱해요 (2026-11-25 장비 다시 맞추기, EquipBalance.DamageMul → WeaponBase.HitDamage). 장비 깡공은 공격력%로 합쳐져서 0
         BaseAttack_Damage = (long)((EquipingManager.Instance.Attack_Damage_Equip + Attack_Damage) * (1 + StatsManager.instance.getStatAmount(StatsData.TypeofStat.Damage)));
         FinalAttack_Damage = (long)(BaseAttack_Damage * (double)augmentDamage);
-        FinalAttack_SpeedPercent = (Attack_Speed + EquipingManager.Instance.Attack_Speed_Equip + StatsManager.instance.getStatAmount(StatsData.TypeofStat.Attack_Speed));
+        // 장비 공속 v4 (2026-12-04): 장비 줄은 '발사 속도 +x%' 를 더한 값 → 게임 공속 a 로 바꿔요 (EquipBalance.AsToGame · v4 아니면 그대로)
+        FinalAttack_SpeedPercent = (Attack_Speed + EquipBalance.AsToGame(EquipingManager.Instance.Attack_Speed_Equip) + StatsManager.instance.getStatAmount(StatsData.TypeofStat.Attack_Speed));
         // 장비·능력치의 탄속·기절은 2026-11-25 부터 '방어 관통'·'보스 피해'예요 (EquipBalance.Pen / BossMul). 여기선 빼요
         FinalAttack_Bullet_SpeedPercent = Attack_Bullet_Speed;
         FinalStunPower = StunPower;   // 행성 버프는 2026-11-25 부터 경제만

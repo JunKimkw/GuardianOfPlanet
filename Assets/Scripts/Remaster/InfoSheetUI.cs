@@ -155,7 +155,7 @@ public partial class RemasterUI
         double atk = p.FinalAttack_Damage * EquipBalance.DamageMul;
         return new[] {
             ("IconV3_Stat_Dmg", "공격력", BigNumber.Format(atk)),
-            ("IconV3_Stat_Rate", "공격 속도", "+" + (p.FinalAttack_SpeedPercent * 100f).ToString("0.#") + "%"),
+            ("IconV3_Stat_Rate", "공격 속도", "+" + (EquipBalance.AsShown(p.FinalAttack_SpeedPercent) * 100f).ToString("0.#") + "%"),   // v4 = 발사 속도 +% (장비 줄과 같은 단위)
             ("IconV3_Stat_CritP", "치명타 확률", Mathf.Clamp(p.FinalCriticalChance, 0f, 100f).ToString("0.#") + "%"),
             ("IconV3_Stat_CritD", "치명타 피해", "+" + (p.FinalCriticalDamage * 100f + 100f).ToString("0.#") + "%"),
             ("IconV3_Pierce", "방어 관통", (EquipBalance.Pen * 100f).ToString("0.#") + "%"),
@@ -176,7 +176,7 @@ public partial class RemasterUI
         if(p == null) return "-";
         switch(t) {
             case StatsData.TypeofStat.Damage: return p.FinalAttack_Damage.ToString("N0");
-            case StatsData.TypeofStat.Attack_Speed: return "+" + (p.FinalAttack_SpeedPercent * 100f).ToString("0.#") + "%";
+            case StatsData.TypeofStat.Attack_Speed: return "+" + (EquipBalance.AsShown(p.FinalAttack_SpeedPercent) * 100f).ToString("0.#") + "%";
             case StatsData.TypeofStat.Attack_Bullet_Speed: return "+" + (p.FinalAttack_Bullet_SpeedPercent * 100f).ToString("0.#") + "%";
             case StatsData.TypeofStat.CritChance: return Mathf.Clamp(p.FinalCriticalChance, 0f, 100f).ToString("0.#") + "%";
             case StatsData.TypeofStat.CritDamage: return "+" + (p.FinalCriticalDamage * 100f + 100f).ToString("0.#") + "%";

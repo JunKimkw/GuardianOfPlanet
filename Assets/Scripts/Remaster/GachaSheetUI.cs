@@ -207,9 +207,11 @@ public partial class RemasterUI
         //  (2026-11-27 사용자: 티켓 부분 새로 맞춰 줘) 둥근 어두운 판 + [뽑기권 그림 | 숫자] 한 덩어리를 판 가운데에. 판 폭 = 내용 + 양옆 22
         var chip = GsBox(GsS("Bottom/Normal Gacha"), 40f, T + 47f, 200f, 62f, new Color(6f / 255f, 20f / 255f, 39f / 255f, 0.6f));
         float gw = GsIconText(GsTicket(), tk.ToString("N0") + "장", 0f, T + 78f, 36f, 36f, W, -1f, true);
-        float chipW = Mathf.Max(150f, gw + 44f);
+        // 판 오른쪽 끝은 리본 제목(260) 앞 12 까지 (2026-12-04 사용자: 1,531장 처럼 많으면 판이 리본을 덮어요) → 넘치면 그림 · 글을 같이 줄여요
+        float chipMax = 260f - 12f - 40f, tkK = gw + 44f > chipMax ? (chipMax - 44f) / gw : 1f;
+        float chipW = Mathf.Max(150f, gw * tkK + 44f);
         chip.rectTransform.sizeDelta = new Vector2(chipW, 62f);
-        GsIconText(GsTicket(), tk.ToString("N0") + "장", 40f + chipW / 2f, T + 78f, 36f, 36f, W, -1f, false, GsTicketColor());
+        GsIconText(GsTicket(), tk.ToString("N0") + "장", 40f + chipW / 2f, T + 78f, 36f * tkK, 36f * tkK, W, -1f, false, GsTicketColor());
 
         // 상자 탭 3개 (아이콘이 탭 위로 30 튀어나와요)
         float tw = 316f, tg = 26f, ty = T + 190f, th = 110f;

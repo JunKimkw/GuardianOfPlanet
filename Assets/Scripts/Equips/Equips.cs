@@ -32,15 +32,22 @@ public class Equips : MonoBehaviour
     // 가방 (2026-11-25, Remaster/EquipBag.cs): 가진 장비 하나하나는 이 프리팹의 복사본이에요
     [System.NonSerialized] public Equips source;    // 복사본이면 원본 프리팹 (도감 칸은 null)
     [System.NonSerialized] public string uid;       // 장비 하나의 번호
-    [System.NonSerialized] public float[] rolls;    // 능력치마다 무작위 ×1.0~×2.0 (없으면 ×1.5 = 평균)
+    [System.NonSerialized] public int extraStat = -1;  // 장비 능력치 v4 랜덤 1줄 (options 칸 번호 1~8 · -1 = 없음 · 도감 칸은 늘 없음, EquipBag 이 정해서 저장)
+    [System.NonSerialized] public float[] rolls;    // 능력치마다 무작위 저장 값 1.0~2.0 (없으면 1.5 = 가운데) → 효과는 PotMul (×0.5~×1.5)
     public float RollOf(int k) => rolls != null && k < rolls.Length ? rolls[k] : Tuning.Get("equip_roll_mid", 1.5f);
-    // 평균이 등급 사다리와 같게 ÷ 1.5
+    // 잠재력 → 실제 배율 (2026-12-04 사용자 "잠재력을 0.5~1.5로"): 저장 값(equip_roll_min~max = 1~2)은 그대로 두고
+    //  그 안의 자리(0~1)를 equip_pot_min~max(×0.5~×1.5)로 옮겨요 → 이미 가진 장비도 순위 그대로 새 범위, 가운데(1.5) = ×1
+    //  예전: 저장 값 ÷ equip_roll_mid(1.5) = ×0.67~×1.33
+    public static float PotMul(float roll)
+    {
+        float t = Mathf.InverseLerp(Tuning.Get("equip_roll_min", 1f), Tuning.Get("equip_roll_max", 2f), roll);
+        return Mathf.Lerp(Tuning.Get("equip_pot_min", 0.5f), Tuning.Get("equip_pot_max", 1.5f), t);
+    }
     void ApplyRolls(options o)
     {
-        float mid = Mathf.Max(0.01f, Tuning.Get("equip_roll_mid", 1.5f));
-        o.damage = (int)(o.damage * RollOf(0) / mid); o.damagePercent *= RollOf(1) / mid; o.AttackSpeed *= RollOf(2) / mid;
-        o.BulletSpeed *= RollOf(3) / mid; o.CritChance *= RollOf(4) / mid; o.CritDamage *= RollOf(5) / mid;
-        o.StunPercent *= RollOf(6) / mid; o.ExtraEXP *= RollOf(7) / mid; o.ExtraMoney *= RollOf(8) / mid;
+        o.damage = (int)(o.damage * PotMul(RollOf(0))); o.damagePercent *= PotMul(RollOf(1)); o.AttackSpeed *= PotMul(RollOf(2));
+        o.BulletSpeed *= PotMul(RollOf(3)); o.CritChance *= PotMul(RollOf(4)); o.CritDamage *= PotMul(RollOf(5));
+        o.StunPercent *= PotMul(RollOf(6)); o.ExtraEXP *= PotMul(RollOf(7)); o.ExtraMoney *= PotMul(RollOf(8));
     }
     // 무작위 값이 얼마나 좋은가 0 (모두 ×1.0) ~ 1 (모두 ×2.0). 있는 능력치만
     public float Quality01 {

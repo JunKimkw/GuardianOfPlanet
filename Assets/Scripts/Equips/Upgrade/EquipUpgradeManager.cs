@@ -195,7 +195,9 @@ public class EquipUpgradeManager : MonoBehaviour
     public List<float> getStatsPrefab(Upgrade_StatsPrefab.StatsType type, Equips equip, int level)
     {
         // 강화 능력치 곡선 v2 (2026-12-02 사용자 "나": +10 ×1.25 · +15 ×2.2 · +20 ×4.0, EnhanceRules) — 골드 · 경험치는 아래 예전 방식
-        if(EnhanceRules.V2 && !EnhanceRules.IsUtil(type)) return EnhanceRules.ScaleToCurve(RawStatsPrefab(type, equip, level), level);
+        // 장비 능력치 v4 (2026-12-04): 장비 힘 기준 — 5칸 모두 +15 면 전체 약 ×2.2 · +20 약 ×4 (EquipBalance.V4EnhStep)
+        if(EnhanceRules.V2 && !EnhanceRules.IsUtil(type) && EquipBalance.V4 && EquipBalance.ComboOf(equip) != null) return EnhanceRules.ScaleToGain(RawStatsPrefab(type, equip, level), EquipBalance.V4EnhStep(equip, level));
+        if(EnhanceRules.V2 && !EnhanceRules.IsUtil(type)) return EnhanceRules.ScaleToCurve(RawStatsPrefab(type, equip, level), level, EquipBalance.V3 && EquipBalance.IsSignature(type));   // v3 고유 능력치 = 부드러운 곡선
         float alpha = EquipBalance.UpgradeAlpha(type, equip.Grade, i => RawStatsPrefab(type, equip, i));
         return EquipBalance.Compress(RawStatsPrefab(type, equip, level), alpha);
     }

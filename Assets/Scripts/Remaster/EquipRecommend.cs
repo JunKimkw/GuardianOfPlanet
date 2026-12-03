@@ -118,7 +118,7 @@ public static class EquipRecommend
             else if(hit > s1) { s2 = s1; i2 = i1; s1 = hit; i1 = i; }
             else if(hit > s2) { s2 = hit; i2 = i; }
         }
-        float asTot = Mathf.Clamp(Mathf.Min((float)(c.asBase + s.asp), c.asCap), 0f, 0.75f);
+        float asTot = Mathf.Clamp(Mathf.Min((float)(c.asBase + EquipBalance.AsToGame((float)s.asp)), c.asCap), 0f, 0.75f);   // v4: 장비 공속 = 발사 속도 +x% (Player 와 같게)
         double asp = 1.0 / (1.0 - asTot);
         double p = Mathf.Clamp((float)(c.ccBase + s.cc), 0f, 100f) / 100.0;
         double cd = System.Math.Max(0.0, c.cdBase + s.cd);

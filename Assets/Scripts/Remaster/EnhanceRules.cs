@@ -31,19 +31,24 @@ public static class EnhanceRules
     //  Tuning enh_mul_10 · enh_mul_15 · enh_mul_20 (enh_v2 0 = 예전 곡선)
     public static bool IsUtil(Upgrade_StatsPrefab.StatsType t) => t == Upgrade_StatsPrefab.StatsType.ExtraMoney || t == Upgrade_StatsPrefab.StatsType.ExtraEXP;
     // level 성 → level + 1 성 에서 능력치가 몇 배로 (중간 칸) − 1
-    public static float StepGain(int level)
+    //  sig = 장비 능력치 v3 고유 능력치 (공속 · 치명 · 보스 · 관통): 부드러운 곡선 enh_sig_10 · 15 · 20 (×1.05 · ×1.15 · ×1.3) → 5칸이 서로 곱해져 터지지 않게 (2026-12-04)
+    public static float StepGain(int level, bool sig = false)
     {
-        float m10 = Mathf.Max(1f, Tuning.Get("enh_mul_10", 1.25f)), m15 = Mathf.Max(m10, Tuning.Get("enh_mul_15", 2.2f)), m20 = Mathf.Max(m15, Tuning.Get("enh_mul_20", 4f));
+        float m10 = Mathf.Max(1f, sig ? Tuning.Get("enh_sig_10", 1.05f) : Tuning.Get("enh_mul_10", 1.25f));
+        float m15 = Mathf.Max(m10, sig ? Tuning.Get("enh_sig_15", 1.15f) : Tuning.Get("enh_mul_15", 2.2f));
+        float m20 = Mathf.Max(m15, sig ? Tuning.Get("enh_sig_20", 1.3f) : Tuning.Get("enh_mul_20", 4f));
         if(level < 10) return Mathf.Pow(m10, 0.1f) - 1f;
         if(level < 15) return Mathf.Pow(m15 / m10, 0.2f) - 1f;
         return Mathf.Pow(m20 / m15, 0.2f) - 1f;
     }
     // 원래 강화표 한 단계 (5칸) → 새 곡선 (가운데 칸 = StepGain, 나머지는 원래 비율대로)
-    public static List<float> ScaleToCurve(List<float> raw, int level)
+    public static List<float> ScaleToCurve(List<float> raw, int level, bool sig = false) => ScaleToGain(raw, StepGain(level, sig));
+    // 가운데 칸 = g, 나머지 칸은 원래 표 비율대로 (장비 능력치 v4 는 EquipBalance.V4EnhStep 이 g 를 줘요)
+    public static List<float> ScaleToGain(List<float> raw, float g)
     {
         var o = new List<float>(raw != null ? raw.Count : 0);
         if(raw == null || raw.Count == 0) return o;
-        float med = raw[raw.Count / 2], g = StepGain(level);
+        float med = raw[raw.Count / 2];
         foreach(float r in raw) o.Add(med > 0f ? r * g / med : g);
         return o;
     }

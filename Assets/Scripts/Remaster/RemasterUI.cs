@@ -653,7 +653,7 @@ public partial class RemasterUI : MonoBehaviour
         UpdateAdCard();          // 모든 광고 보기 = 광고 카드 A (AdCardUI.cs, 2026-11-28)
         UpdateGlobalStyle();     // 게임 전체 스크롤 흐림 · 회색 닫기 (GlobalStyleUI.cs, 2026-11-28)
         UpdateShotRequest();     // Claude 의 스크린샷 요청 (GlobalStyleUI.cs, 에디터만)
-        if(mgr != null && mgr.Loaded) { UpdatePlanetMap(); UpdateWeaponJob(); UpdateEquipSetBar(); UpdateEquipSortBar(); UpdateEquipUpB(); UpdateAutoDismantle(); UpdatePageSlides();
+        if(mgr != null && mgr.Loaded) { UpdatePlanetMap(); UpdateWeaponJob(); UpdateEquipSetBar(); UpdateEquipSortBar(); UpdateEquipFill(); UpdateEquipUpB(); UpdateAutoDismantle(); UpdatePageSlides();
             UpdateInfoSheet();      // 정보 창 A3 (InfoSheetUI.cs)
             UpdateGachaSheet();     // 뽑기 = 원래 그림으로 밑에서 올라오는 판 (GachaSheetUI.cs) — 2026-11-28 점검: 위 줄 주석에 묻혀 안 불리고 있었어요
             UpdateCollectionSheet();   // 도감 A안 = 원래 칸으로 밑에서 올라오는 판 (CollectionSheetUI.cs)

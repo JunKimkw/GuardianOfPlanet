@@ -239,9 +239,10 @@ public partial class RemasterUI
     //   제목 '구매할까요?' 19 흰색 (+31) · 상품 이름 11.5 #cfd8ff (+61.5)
     //   [취소] 회색 120 × 44 (26, +82 + n × 54 + 12) 16 · [값 구매] 금색 180 × 44 (154) 16 — 다이아 값이면 상점 칸과 같은 파란 버튼 + 다이아 그림
     //  바깥(어두운 곳) · [취소] = 아무것도 안 해요. [구매] = SpBuyNow (원래 상품 버튼)
-    void SpShowConfirm(Button b, SpBuyInfo d)
+    //  buy · head (2026-12-04 가방 칸 늘리기): 상점 상품 말고 다른 것을 살 때 — [구매] 를 누르면 SpBuyNow 대신 buy, 제목 '구매할까요?' 대신 head
+    void SpShowConfirm(Button b, SpBuyInfo d, System.Action buy = null, string head = null)
     {
-        if(modalRoot == null || d == null) { SpBuyNow(b, d); return; }
+        if(modalRoot == null || d == null) { if(buy != null) buy(); else SpBuyNow(b, d); return; }
         SpCloseConfirm();
         MapFont();
         spAskLayer = Stretch("ShopConfirm", modalRoot);
@@ -261,7 +262,7 @@ public partial class RemasterUI
         holder.anchorMin = holder.anchorMax = new Vector2(0.5f, 0f); holder.pivot = new Vector2(0.5f, 0f); holder.anchoredPosition = Vector2.zero;
         var s = PxBox("Body", holder, 0f, 0f, 360f, H + safeB / K);
         Plate(s, "q_sheet", 0f, 0f, 360f, H + safeB / K, 0f).raycastTarget = true;   // 판을 눌러도 안 닫혀요
-        PxTextG(s, "구매할까요?", 180f, 31f, 19f, Color.white, 2f);
+        PxTextG(s, head ?? "구매할까요?", 180f, 31f, 19f, Color.white, 2f);
         PxTextG(s, d.title, 180f, 61.5f, 11.5f, Hex("#cfd8ff"));
         SpRows(s, d);
         float by = 82f + n * 54f + 12f;
@@ -287,7 +288,7 @@ public partial class RemasterUI
         MdHit(bt, 154f, by, 180f, 44f, () => {
             if(go || IAPManager.Busy) return;   // 두 번 눌러도 한 번만 · 다른 결제 중
             go = true;
-            if(dia) { SpKillConfirm(); SpBuyNow(b, d); return; }   // 다이아는 바로 끝나요
+            if(dia) { SpKillConfirm(); if(buy != null) buy(); else SpBuyNow(b, d); return; }   // 다이아는 바로 끝나요
             // 원화: 판은 그대로 두고 버튼 줄만 '결제하는 중…' (2026-11-29 사용자) → 끝나면(PurchaseEnded) 닫혀요
             SpConfirmBusy();
             SpBuyNow(b, d);

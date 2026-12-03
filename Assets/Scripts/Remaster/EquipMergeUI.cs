@@ -35,7 +35,7 @@ public partial class RemasterUI
         mgSel.Clear();
         mgScroll = 0f;
         mgGrade = from != null && from.equipData != null ? from.equipData.Grade : Equips.MaterialClass.Normal;
-        if(from != null && !EquipBag.IsEquipped(from)) mgSel.Add(from);
+        if(from != null && !EquipBag.IsProtected(from)) mgSel.Add(from);
         BuildMerge(true);
     }
 
@@ -44,7 +44,7 @@ public partial class RemasterUI
     {
         var em = EquipManager.Instance;
         if(em == null || em.All_Equips == null) return new List<EquipFrame>();
-        return em.All_Equips.Where(f => f != null && f.equipData != null && f.equipData.Grade == g && !EquipBag.IsEquipped(f))
+        return em.All_Equips.Where(f => f != null && f.equipData != null && f.equipData.Grade == g && !EquipBag.IsProtected(f))
             .OrderBy(f => f.equipData.Level).ThenBy(f => f.equipData.Quality01).ToList();
     }
     static int MgNeed => Equips.MergeNeed;

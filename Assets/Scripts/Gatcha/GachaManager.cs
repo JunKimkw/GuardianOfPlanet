@@ -666,6 +666,8 @@ public class GachaManager : MonoBehaviour, IDataPersistence
         if(currentGacha.gacha != GachaData.GachaType.UpgradeStone && currentGacha.gacha != GachaData.GachaType.UpgradeStonex10) {
             int need = currentGacha.gacha == GachaData.GachaType.Normalx10 || currentGacha.gacha == GachaData.GachaType.Specialx10 ? 10 : 1;
             if(!EquipBag.HasRoom(need) && !RemasterUI.AutoMakeRoom(need)) {   // 자동 분해를 켠 등급이 있으면 먼저 자리를 만들어요 (2026-11-26)
+                // 칸을 늘릴 수 있으면 가방 늘리기 창 (2026-12-04 사용자 "뽑기에서 가방 칸 부족하면 창 띄워 줘") · 최대 칸이면 예전 알림
+                if(RemasterUI.AskBagExpand()) return;
                 if(AugmentManager.Instance != null) AugmentManager.Instance.UI.Toast($"가방이 가득 찼어요 ({EquipBag.Count}/{EquipBag.Size})\n분해하거나 합성해서 자리를 만들어요", new Color(1f, 0.6f, 0.5f));
                 return;
             }

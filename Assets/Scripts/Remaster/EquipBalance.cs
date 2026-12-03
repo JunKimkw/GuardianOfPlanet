@@ -117,9 +117,197 @@ public static class EquipBalance
         return quality.TryGetValue(KeyOf(e), out float q) ? q : 0.5f;
     }
 
+    // ── 장비 능력치 v3 (2026-12-04 사용자 "잠재력만 유지시킨 상태로 나머지 규칙 다 무시하고 네 입맛대로") ──
+    // 시뮬 tools/equip_v3_sim.js 와 같은 계산. equip_v3 0 = 아래 예전 계산 (Of 의 나머지)
+    //  1. 모든 장비 = 공격력 (5칸을 더해서 최종 피해 × (1 + 합)) + 부위 고유 능력치 (등급마다 정해진 작은 값)
+    //     반지 = 공격력만 (가장 큼) · 목걸이 = + 치명타 확률·피해 · 유물 = + 공격 속도 · 별의 핵 = + 보스 피해·방어 관통 · 고서 = 공격력 조금 + 골드·경험치
+    //  2. 장비 다 꼈을 때 피해 (일반 적 · 같은 등급·품질 5칸) = 1 + (등급 평균 − 1) × 2^((품질 − 0.5) × 0.8)
+    //     등급 평균 1.3 · 2.5 · 5 · 10 · 20 · 40 (등급 하나 = ×2) · 늘어나는 몫이 한 등급 안 ×0.76 ~ ×1.32 → 품질이 가장 좋은 에픽 < 가장 나쁜 유니크
+    //  3. 공격력 합 = 목표 ÷ (치명 배율 × 공속 배율) − 1 을 부위 무게 (반지 1.3 · 목걸이·유물·별의 핵 0.8 · 고서 0.3) 로 나눠요
+    //  4. 고유 능력치 = 등급 표 × (0.8 + 0.4 × 품질) · 골드·경험치 = 등급 표 × (0.6 + 0.4 × 품질)
+    //  5. 그 뒤 잠재력 ×0.5~1.5 (Equips.PotMul) · 강화는 공격력 곡선 그대로, 고유 능력치는 부드러운 곡선 (EnhanceRules.StepGain sig)
+    public static bool V3 => Tuning.Get("equip_v3", 1f) > 0f;
+    static readonly float[] V3_AVG = { 1.3f, 2.5f, 5f, 10f, 20f, 40f };
+    static readonly float[] V3_AS = { 0.03f, 0.05f, 0.08f, 0.11f, 0.15f, 0.20f };     // 공격 속도 (발사 간격 × (1 − a))
+    static readonly float[] V3_CC = { 3f, 5f, 8f, 12f, 16f, 20f };                     // 치명타 확률 %
+    static readonly float[] V3_CD = { 0.10f, 0.20f, 0.30f, 0.45f, 0.60f, 0.80f };     // 치명타 피해 (1 = 100%)
+    static readonly float[] V3_BOSS = { 3f, 6f, 10f, 15f, 20f, 30f };                  // 보스 피해 %
+    static readonly float[] V3_PEN = { 0.02f, 0.04f, 0.06f, 0.09f, 0.12f, 0.15f };    // 방어 관통
+    static readonly float[] V3_UTIL = { 0.05f, 0.10f, 0.20f, 0.35f, 0.50f, 0.80f };   // 골드·경험치
+    const float V3_CD0 = 0.27f;   // 씬 Player 기본 치명 피해 (목표 계산용)
+
+    // 품질 차이는 '장비로 늘어나는 몫'(평균 − 1)에 곱해요 — 배율 전체에 곱하면 일반 낮은 품질이 ×1 아래로 내려가 공격력 0 이 됐어요 (12-04)
+    public static float V3Target(int g, float q) =>
+        1f + (Tuning.Get("equip_v3_avg_" + g, V3_AVG[g]) - 1f) * Mathf.Pow(2f, (q - 0.5f) * Tuning.Get("equip_v3_q_spread", 0.8f));
+    static float V3W(Equips.Type t)
+    {
+        switch(t) {
+            case Equips.Type.Ring: return Tuning.Get("equip_v3_w_ring", 1.3f);
+            case Equips.Type.Book: return Tuning.Get("equip_v3_w_book", 0.3f);
+            default: return Tuning.Get("equip_v3_w_mid", 0.8f);   // 목걸이 · 유물 · 별의 핵
+        }
+    }
+
+    static options OfV3(Equips e)
+    {
+        int g = Mathf.Clamp((int)e.Grade, 0, 5);
+        float q = QualityOf(e);
+        float sig = (0.8f + 0.4f * q) * Tuning.Get("equip_v3_sig_scale", 1f);
+        float asv = V3_AS[g] * sig, cc = V3_CC[g] * sig, cd = V3_CD[g] * sig;
+        // 같은 등급·품질 5칸을 꼈을 때 치명 · 공속이 맡는 몫을 빼고 남은 만큼 공격력으로
+        float critMul = 1f + cc / 100f * (1f + V3_CD0 + cd), asMul = 1f / Mathf.Max(0.05f, 1f - asv);
+        float atkSum = Mathf.Max(0f, V3Target(g, q) / (critMul * asMul) - 1f);
+        float wSum = V3W(Equips.Type.Ring) + 3f * V3W(Equips.Type.Relics) + V3W(Equips.Type.Book);
+        var o = new options { damagePercent = atkSum * V3W(e.TypeOfEquip) / Mathf.Max(0.01f, wSum) };
+        switch(e.TypeOfEquip) {
+            case Equips.Type.Necklace: o.CritChance = cc; o.CritDamage = cd; break;
+            case Equips.Type.Relics: o.AttackSpeed = asv; break;
+            case Equips.Type.Accessory:   // 별의 핵
+                o.StunPercent = V3_BOSS[g] * sig * Tuning.Get("equip_boss_scale", 1f);
+                o.BulletSpeed = V3_PEN[g] * sig * Tuning.Get("equip_pen_scale", 1f);
+                break;
+            case Equips.Type.Book:
+                float u = V3_UTIL[g] * (0.6f + 0.4f * q) * Tuning.Get("equip_v3_util_scale", 1f);
+                o.ExtraMoney = u; o.ExtraEXP = u; break;
+        }
+        o.damagePercent *= Tuning.Get("equip_power_scale", 1f);
+        return o;
+    }
+    // 강화에서 부드러운 곡선을 쓰는 고유 능력치
+    public static bool IsSignature(Upgrade_StatsPrefab.StatsType t) =>
+        t == Upgrade_StatsPrefab.StatsType.AttackSpeed || t == Upgrade_StatsPrefab.StatsType.CritChance || t == Upgrade_StatsPrefab.StatsType.CritDamage
+        || t == Upgrade_StatsPrefab.StatsType.StunPercent || t == Upgrade_StatsPrefab.StatsType.BulletSpeed;
+
+    // ── 장비 능력치 v4 (2026-12-04 사용자: "한 부위에 한 능력치 몰빵은 싫어" → 장비마다 고정 조합 + 얻을 때 랜덤 1개) ──
+    // 시뮬 tools/equip_v4_sim.js (작업 폴더) 와 같은 계산 · 조합 = Resources/EquipCombos.txt (tools/equip_combo.js 가 만들어요)
+    //  1. 같은 등급·품질 5칸 목표 = V3Target (일반 1.3 · 레어 2.5 · 에픽 5 · 유니크 10 · 전설 20 · 고대 40)
+    //  2. 장비 하나의 힘 B = ln 목표 / 5 · 전투 줄마다 b = K[등급] × B / 줄 수 (고정 + 랜덤 1줄 · 고서는 전투 6줄) → 줄 값 v = e^b − 1
+    //  3. 공격력 +v · 공속 (발사 속도, 줄끼리 더함) +v × 0.417 · 보스 +v × 0.5 · 관통 v × 0.5 · 치명 확률 v / 1.77 · 치명 피해 v / 0.3
+    //     골드·경험치 (고서 고정 · 유물 랜덤) = 등급 표 × 0.5 × (0.6 + 0.4 × 품질)
+    //  4. 랜덤 1줄 후보 (고정에 있는 건 빠짐 · 공격력 없음): 반지 공속·치명 확률·치명 피해·관통 / 목걸이 치명 확률·치명 피해·보스·공속
+    //     유물 골드 10%·경험치 10%·공속·보스·관통 / 별의 핵 보스·관통·치명 피해·치명 확률 / 고서 없음 (모든 능력치가 고정)
+    //  5. 강화 = 장비 힘 기준: 줄의 b × R(L), R = 1 + C[등급] × ln m(L) / ln 등급 평균 (m = enh_mul 곡선 +10 ×1.25 · +15 ×2.2 · +20 ×4)
+    //     → 5칸 모두 +15 면 전체 약 ×2.2 (한 등급 위) · +20 약 ×4 (두 등급 위)
+    //  6. 공속 가장 센 경우 (고대 · 품질 최고 · 잠재력 ×1.5 · +20 · 5칸 모두 공속) = 딱 +300% (= 상한 발사 ×4) → 넘치지 않아요
+    public static bool V4 => Tuning.Get("equip_v4", 1f) > 0f;
+    public const int S_ATK = 1, S_AS = 2, S_PEN = 3, S_CC = 4, S_CD = 5, S_BOSS = 6, S_EXP = 7, S_GOLD = 8;   // options 칸 순서 (EquipBag.StatCount)
+    static readonly float[] V4_K = { 2.554f, 2.242f, 2.133f, 2.153f, 2.163f, 2.38f };    // node tools/equip_v4_sim.js 마지막 줄 K
+    static readonly float[] V4_C = { 0.818f, 0.873f, 0.942f, 1.034f, 1.252f, 1.451f };   // 같은 줄 C (강화)
+    const float V4_AS_W = 0.417f, V4_BOSS_W = 0.5f, V4_PEN_W = 0.5f, V4_CD0 = 0.27f, V4_CD_REF = 0.5f, V4_CC_REF = 0.3f;
+    // 랜덤 후보 (Equips.Type 순서: Ring · Necklace · Book · Accessory(별의 핵) · Relics(유물))
+    static readonly int[][] V4_POOL = {
+        new[] { S_AS, S_CC, S_CD, S_PEN }, new[] { S_CC, S_CD, S_BOSS, S_AS }, new int[0],
+        new[] { S_BOSS, S_PEN, S_CD, S_CC }, new[] { S_GOLD, S_EXP, S_AS, S_BOSS, S_PEN } };
+
+    static Dictionary<string, int[]> combos;
+    static int StatOfKey(string k)
+    {
+        switch(k.Trim()) {
+            case "atk": return S_ATK; case "as": return S_AS; case "pen": return S_PEN; case "cc": return S_CC;
+            case "cd": return S_CD; case "boss": return S_BOSS; case "exp": return S_EXP; case "gold": return S_GOLD;
+        }
+        return -1;
+    }
+    // 이 장비 종류의 고정 능력치 (없으면 null → v3 계산)
+    public static int[] ComboOf(Equips e)
+    {
+        if(combos == null) {
+            combos = new Dictionary<string, int[]>();
+            var ta = Resources.Load<TextAsset>("EquipCombos");
+            if(ta != null) foreach(var raw in ta.text.Split('\n')) {
+                var line = raw.Trim();
+                if(line.Length == 0 || line.StartsWith("#")) continue;
+                int tab = line.IndexOf('\t');
+                if(tab <= 0) continue;
+                var list = new List<int>();
+                foreach(var k in line.Substring(tab + 1).Split(',')) { int s = StatOfKey(k); if(s > 0 && !list.Contains(s)) list.Add(s); }
+                combos[line.Substring(0, tab)] = list.ToArray();
+            }
+        }
+        return e != null && e.id != null && combos.TryGetValue(e.id, out var c) ? c : null;
+    }
+
+    // 얻을 때 랜덤 1줄 고르기 (-1 = 없음 · 고서). 유물은 골드 10% · 경험치 10% · 나머지는 같은 확률
+    public static int RollExtra(Equips e)
+    {
+        var fixedS = ComboOf(e);
+        int t = Mathf.Clamp((int)e.TypeOfEquip, 0, 4);
+        var pool = new List<int>();
+        foreach(int s in V4_POOL[t]) if(fixedS == null || System.Array.IndexOf(fixedS, s) < 0) pool.Add(s);
+        if(pool.Count == 0) return -1;
+        if(e.TypeOfEquip == Equips.Type.Relics) {
+            float r = Random.value, pu = Tuning.Get("equip_v4_util_chance", 0.1f);
+            if(pool.Contains(S_GOLD) && r < pu) return S_GOLD;
+            if(pool.Contains(S_EXP) && r < pu * 2f) return S_EXP;
+            pool.Remove(S_GOLD); pool.Remove(S_EXP);
+            if(pool.Count == 0) return -1;
+        }
+        return pool[Random.Range(0, pool.Count)];
+    }
+
+    // 전투 줄 하나의 log 힘 b (강화 전)
+    static float V4B(Equips e, int[] combo)
+    {
+        int g = Mathf.Clamp((int)e.Grade, 0, 5);
+        int n;
+        if(e.TypeOfEquip == Equips.Type.Book) { n = 0; foreach(int s in combo) if(s != S_GOLD && s != S_EXP) n++; }
+        else n = combo.Length + 1;   // 랜덤 1줄 자리까지 (도감 칸처럼 랜덤이 없어도 고정 줄 값은 같게)
+        float B = Mathf.Log(Mathf.Max(1.0001f, V3Target(g, QualityOf(e)))) / 5f;
+        return Tuning.Get("equip_v4_k_" + g, V4_K[g]) * Tuning.Get("equip_power_scale", 1f) * B / Mathf.Max(1, n);
+    }
+    static void V4Add(options o, int s, float v, float util)
+    {
+        switch(s) {
+            case S_ATK: o.damagePercent += v; break;
+            case S_AS: o.AttackSpeed += v * Tuning.Get("equip_v4_as_w", V4_AS_W); break;
+            case S_PEN: o.BulletSpeed += v * V4_PEN_W * Tuning.Get("equip_pen_scale", 1f); break;
+            case S_CC: o.CritChance += v / (1f + V4_CD0 + V4_CD_REF) * 100f; break;
+            case S_CD: o.CritDamage += v / V4_CC_REF; break;
+            case S_BOSS: o.StunPercent += v * V4_BOSS_W * 100f * Tuning.Get("equip_boss_scale", 1f); break;
+            case S_GOLD: o.ExtraMoney += util; break;
+            case S_EXP: o.ExtraEXP += util; break;
+        }
+    }
+    static options OfV4(Equips e, int[] combo)
+    {
+        int g = Mathf.Clamp((int)e.Grade, 0, 5);
+        float q = QualityOf(e);
+        float v = Mathf.Exp(V4B(e, combo)) - 1f;
+        float util = V3_UTIL[g] * 0.5f * (0.6f + 0.4f * q) * Tuning.Get("equip_v3_util_scale", 1f);
+        var o = new options();
+        foreach(int s in combo) V4Add(o, s, v, util);
+        if(e.extraStat > 0 && System.Array.IndexOf(combo, e.extraStat) < 0) V4Add(o, e.extraStat, v, util);
+        return o;
+    }
+    // 강화: level 성 → level + 1 성 에서 줄 값이 몇 배로 − 1 (모든 전투 줄 같음 · 골드·경험치는 예전 곡선)
+    static float EnhM(int L)
+    {
+        float m10 = Mathf.Max(1f, Tuning.Get("enh_mul_10", 1.25f)), m15 = Mathf.Max(m10, Tuning.Get("enh_mul_15", 2.2f)), m20 = Mathf.Max(m15, Tuning.Get("enh_mul_20", 4f));
+        if(L <= 10) return Mathf.Pow(m10, L / 10f);
+        if(L <= 15) return m10 * Mathf.Pow(m15 / m10, (L - 10) / 5f);
+        return m15 * Mathf.Pow(m20 / m15, Mathf.Min(L - 15, 5) / 5f);
+    }
+    public static float V4EnhStep(Equips e, int level)
+    {
+        var combo = ComboOf(e);
+        if(combo == null) return 0f;
+        int g = Mathf.Clamp((int)e.Grade, 0, 5);
+        float b = V4B(e, combo), lnAvg = Mathf.Log(Mathf.Max(1.01f, Tuning.Get("equip_v3_avg_" + g, V3_AVG[g])));
+        float c = Tuning.Get("equip_v4_c_" + g, V4_C[g]);
+        System.Func<int, float> f = L => Mathf.Exp(b * (1f + c * Mathf.Log(EnhM(L)) / lnAvg)) - 1f;
+        float f0 = f(level), f1 = f(level + 1);
+        return f0 > 0f ? f1 / f0 - 1f : 0f;
+    }
+    // 장비 공속 (발사 속도 +x%, 줄끼리 더함) → 게임 공속 a (발사 간격 × (1 − a)): ×(1 + x) = 1 / (1 − a)
+    public static float AsToGame(float x) => V4 ? 1f - 1f / (1f + Mathf.Max(0f, x)) : x;
+    // 게임 공속 a → 화면 표시 (v4 = 발사 속도 +%)
+    public static float AsShown(float a) => V4 ? 1f / Mathf.Max(0.01f, 1f - a) - 1f : a;
+
     // 강화 전 새 능력치 (탄속·기절은 원래 값 그대로)
     public static options Of(Equips e)
     {
+        if(V4) { var combo = ComboOf(e); if(combo != null) return OfV4(e, combo); }
+        if(V3) return OfV3(e);
         var src = e.baseOption.option;
         int g = Mathf.Clamp((int)e.Grade, 0, 5);
         float q = QualityOf(e);

@@ -48,7 +48,7 @@ public static class EquipDismantle
         if(selected != armed) armed = null;
         // 2026-11-26: 합성 버튼과 같이 보여요 (예전엔 합성 자리에 대신 나왔어요). 버튼 줄이 자동 정렬이라 4개로 나눠져요
         bool show = selected != null && selected.equipData != null && selected.equipData.source != null
-                    && !EquipBag.IsEquipped(selected) && Tuning.GetInt("equip_dismantle_on", 0) == 1;   // 2026-11-28 사용자: 한 개 분해 버튼은 없애요 (위 '분해' 창이 있어서). 1 이면 다시 보여요
+                    && !EquipBag.IsProtected(selected) && Tuning.GetInt("equip_dismantle_on", 0) == 1;   // 2026-11-28 사용자: 한 개 분해 버튼은 없애요 (위 '분해' 창이 있어서). 1 이면 다시 보여요
         button.SetActive(show);
         if(show && label != null)
             label.text = armed == selected ? "한 번 더 누르면 분해" : $"분해 (강화석 {StonesFor(selected)})";
@@ -60,7 +60,7 @@ public static class EquipDismantle
     {
         var em = EquipManager.Instance;
         var sel = em != null ? em.SelectedEquip : null;
-        if(sel == null || EquipBag.IsEquipped(sel)) return;
+        if(sel == null || EquipBag.IsProtected(sel)) return;
         if(armed != sel) { armed = sel; em.ChangeEquipsUI(); return; }
         int stones = StonesFor(sel);
         var grade = sel.equipData.Grade;
