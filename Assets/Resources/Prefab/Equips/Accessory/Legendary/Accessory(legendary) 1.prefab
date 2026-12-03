@@ -49,7 +49,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   id: 08f8983a-e178-4271-9570-d7d89aaeb2fa
-  EquipName: "\uD788\uB4DC\uB77C\uC758 \uBD84\uB178 \uBD80\uC801"
+  EquipName: "\uD310 \uB8EC\uB3CC"
   baseOption:
     option:
       damage: 300
@@ -89,7 +89,7 @@ MonoBehaviour:
   Level: 0
   AmountOfEquip: 1
   RequiredAmountForMerge: 5
-  Sprite_Equip: {fileID: 21300000, guid: 2e093c9cf140b4870a92741adb76b622, type: 3}
+  Sprite_Equip: {fileID: 21300000, guid: 510ea1e567c7675c6ea515c737bb737b, type: 3}
   UpgradeIndex:
   - 
   - 

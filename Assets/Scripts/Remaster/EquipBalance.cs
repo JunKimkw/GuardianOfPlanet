@@ -55,6 +55,24 @@ public static class EquipBalance
         { "총알속도(%)", "방어 관통(%)" }, { "스턴 확률(%)", "보스 피해(%)" },
         { "총알속도", "방어 관통" }, { "스턴 확률", "보스 피해" },
         { "정말 진화하시겠습니까?", "정말 합성하시겠습니까?" } };   // 장비 합성 (2026-11-26)
+    // 장비 새 이름 (2026-12-04, 300종 이름 바꿈): 옛 TMP 글꼴들은 정해진 글자만 들어 있어서 (고정 아틀라스) 새 이름의 글자가 네모로 나올 수 있어요
+    //  → 어느 글꼴이든 없는 글자는 미원 동적 글꼴로 그리게, TMP 전체 대비 글꼴 목록 맨 뒤에 하나 넣어요 (시작할 때 한 번)
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void GlyphFallback()
+    {
+        try {
+            var list = TMPro.TMP_Settings.fallbackFontAssets;
+            if(list == null) { list = new List<TMPro.TMP_FontAsset>(); TMPro.TMP_Settings.fallbackFontAssets = list; }
+            list.RemoveAll(x => x == null || x.name == "MiwonFallback");   // 에디터에서 지난 플레이 때 넣은 것
+            var src = Resources.Load<Font>("Fonts/MiwonDyn");
+            if(src == null) return;
+            var fb = TMPro.TMP_FontAsset.CreateFontAsset(src, 72, 8, UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 2048, 2048, TMPro.AtlasPopulationMode.Dynamic, true);
+            if(fb == null) return;
+            fb.name = "MiwonFallback";
+            list.Add(fb);
+        } catch(System.Exception e) { Debug.LogWarning("[EquipBalance] 대비 글꼴 넣기 실패: " + e.Message); }
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void RelabelScene()
     {

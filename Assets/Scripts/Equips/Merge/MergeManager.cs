@@ -373,7 +373,7 @@ public class MergeManager : MonoBehaviour
                 typeofEquip.text = "유물";
                 break;
             case Equips.Type.Accessory:
-                typeofEquip.text = "장신구";
+                typeofEquip.text = "별의 핵";
                 break;
             case Equips.Type.Book:
                 typeofEquip.text = "고서";

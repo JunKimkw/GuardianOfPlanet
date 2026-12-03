@@ -49,7 +49,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   id: 9d97f61d-cb3b-4448-b3d8-9380197654de
-  EquipName: "\uBD88\uD0C0\uB294 \uC9C0\uC625\uC758 \uBAA9\uAC78\uC774"
+  EquipName: "\uBA85\uACC4 \uBD88\uC528"
   baseOption:
     option:
       damage: 50

@@ -156,7 +156,7 @@ public partial class RemasterUI
                 JobHit(box, "Find" + i, x, py, pb, pb, () => {
                     if(layer != null) Destroy(layer.gameObject);
                     var target = EquipSets.OwnedPiece(st, part);
-                    if(target != null) StartCoroutine(GoToEquip(target));
+                    if(target != null) EqFindStart(target);
                 });
             }
         }
@@ -189,6 +189,32 @@ public partial class RemasterUI
         char c = w[w.Length - 1];
         bool jong = c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 != 0;
         return w + (jong ? "이" : "가");
+    }
+
+    // ---- 장착 칸을 누르면 가방에서 그 장비 찾아 주기 (2026-12-03 사용자 "장비 누르면 밑에 장비 목록에서 찾아 주고 점프하듯이 표시")
+    //  EquipingData.EquipUISelect (장착 5칸) 가 불러요 · Tuning equip_slot_find 0 = 예전 (고르기만)
+    static RemasterUI eqFindInst;
+    Coroutine eqFindCo;
+    List<RectTransform> eqFindKids;
+    List<Vector2> eqFindBase;
+    public static void FindInBag(EquipFrame f)
+    {
+        if(f == null || Tuning.Get("equip_slot_find", 1f) < 0.5f) return;
+        if(eqFindInst == null) eqFindInst = FindFirstObjectByType<RemasterUI>();
+        if(eqFindInst != null && eqFindInst.isActiveAndEnabled) eqFindInst.EqFindStart(f);
+    }
+    // 하나씩만: 앞의 찾기가 아직 뛰는 중이면 멈추고 그림 자리를 되돌린 뒤 새로 시작 (빨리 여러 번 눌러도 그림이 떠 있지 않게)
+    void EqFindStart(EquipFrame f)
+    {
+        if(eqFindCo != null) StopCoroutine(eqFindCo);
+        EqFindRestore();
+        eqFindCo = StartCoroutine(GoToEquip(f));
+    }
+    void EqFindRestore()
+    {
+        if(eqFindKids != null)
+            for(int i = 0; i < eqFindKids.Count; i++) if(eqFindKids[i] != null) eqFindKids[i].anchoredPosition = eqFindBase[i];
+        eqFindKids = null; eqFindBase = null;
     }
 
     // ---- 가방에서 장비 찾아 주기: 그 부위 탭으로 바꾸고 → 보이게 스크롤 → 두 번 점프
@@ -228,6 +254,7 @@ public partial class RemasterUI
         var kids = new List<RectTransform>();
         var basePos = new List<Vector2>();
         foreach(Transform c in f.transform) if(c is RectTransform rt) { kids.Add(rt); basePos.Add(rt.anchoredPosition); }
+        eqFindKids = kids; eqFindBase = basePos;   // 중간에 멈추면 EqFindRestore 가 되돌려요
         float h = Tuning.Get("equip_find_jump", 40f);
         for(int j = 0; j < 2; j++) {
             float t = 0f, dur = 0.32f, hh = j == 0 ? h : h * 0.6f;
@@ -240,6 +267,7 @@ public partial class RemasterUI
             }
         }
         for(int i = 0; i < kids.Count; i++) if(kids[i] != null) kids[i].anchoredPosition = basePos[i];
+        eqFindKids = null; eqFindBase = null;
     }
 
     // ---- 가방 정렬 칩 줄 B안 (2026-11-26 사용자 "추천대로 B"): 부위 탭 바로 아래, 칩 5개 + ↓↑. sort_preview.js 의 B

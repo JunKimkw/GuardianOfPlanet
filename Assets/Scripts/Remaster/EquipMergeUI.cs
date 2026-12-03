@@ -312,7 +312,7 @@ public partial class RemasterUI
             MgCell(card, r, 0f, 0f, 140f, false);
             popTarget = card;
             string part = r.equipData.TypeOfEquip switch {
-                Equips.Type.Ring => "반지", Equips.Type.Necklace => "목걸이", Equips.Type.Book => "고서", Equips.Type.Accessory => "장신구", _ => "유물" };
+                Equips.Type.Ring => "반지", Equips.Type.Necklace => "목걸이", Equips.Type.Book => "고서", Equips.Type.Accessory => "별의 핵", _ => "유물" };
             var bt = GameFont(PxText(box, $"{MgName[gi]} · {part}", 180f, 443.5f, 16f, Color.white, 1.3f, MgEdge), true, MgEdge);
             float bw = bt.GetPreferredValues(bt.text).x / K + 44f;
             Plate(box, "mg_band_" + MgKey[gi], 180f - bw / 2f, 428f, bw, 31f, 0f).transform.SetSiblingIndex(bt.transform.GetSiblingIndex());

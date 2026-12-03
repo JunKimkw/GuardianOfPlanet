@@ -16,7 +16,7 @@ public static class EquipRecommend
 {
     // 화면 줄 순서 = 장착 칸 줄 순서 (EquipManager.setEquipSet 번호: 반지 0 · 목걸이 1 · 유물 2 · 장신구 3 · 고서 4)
     public static readonly Equips.Type[] Parts = { Equips.Type.Ring, Equips.Type.Necklace, Equips.Type.Relics, Equips.Type.Accessory, Equips.Type.Book };
-    public static string PartName(Equips.Type t) => t switch { Equips.Type.Ring => "반지", Equips.Type.Necklace => "목걸이", Equips.Type.Book => "고서", Equips.Type.Accessory => "장신구", _ => "유물" };
+    public static string PartName(Equips.Type t) => t switch { Equips.Type.Ring => "반지", Equips.Type.Necklace => "목걸이", Equips.Type.Book => "고서", Equips.Type.Accessory => "별의 핵", _ => "유물" };
 
     public class Result
     {

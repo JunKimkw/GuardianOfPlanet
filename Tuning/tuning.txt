@@ -922,6 +922,7 @@ merge_spark_interval = 0.12
 merge_lv_spacing = 6
 # 세트 창에서 장비 찾기: 가방 장비가 뛰는 높이
 equip_find_jump = 40
+equip_slot_find = 1          # 장비 창 장착 칸을 누르면 가방에서 그 장비 찾아 스크롤 + 두 번 점프 (0 = 예전, 고르기만)
 # 장비 창: 위 장비 정보 영역 크기 (1 = 원래, 위 끝 기준) / 가방 칸 위 끝 = 정렬 줄 칩 아래 끝 + 이 값 (단위, 2026-11-28 사진처럼 0. 예전 equip_bag_top_inset 은 안 써요)
 equip_top_scale = 0.85
 equip_bag_under_sort = 0

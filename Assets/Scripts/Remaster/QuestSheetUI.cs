@@ -172,7 +172,7 @@ public partial class RemasterUI
         if(n.Contains("행성")) return "ItemIcon_Earth";
         if(n.Contains("스테이지") || n.Contains("사냥터")) return "ItemIcon_Battle";
         if(n.Contains("스탯")) return v3 ? QsStatIcon(n) : "ItemIcon_Damage";
-        if(n.Contains("목걸이") || n.Contains("반지") || n.Contains("유물") || n.Contains("장신구") || n.Contains("고서")) return v3 ? QsEquipIcon(n) : "ItemIcon_Gear_Ring";
+        if(n.Contains("목걸이") || n.Contains("반지") || n.Contains("유물") || n.Contains("장신구") || n.Contains("별의 핵") || n.Contains("고서")) return v3 ? QsEquipIcon(n) : "ItemIcon_Gear_Ring";
         if(n.Contains("레벨")) return "ItemIcon_Star_Gold";
         return "ItemIcon_Trophy_Gold";
     }
@@ -197,7 +197,7 @@ public partial class RemasterUI
         if(n.Contains("반지")) return "EqIcon_Ring";
         if(n.Contains("목걸이")) return "EqIcon_Necklace";
         if(n.Contains("유물")) return "EqIcon_Relic";
-        if(n.Contains("장신구")) return "EqIcon_Accessory";
+        if(n.Contains("장신구") || n.Contains("별의 핵")) return "EqIcon_Accessory";
         if(n.Contains("고서")) return "EqIcon_Book";
         return "ItemIcon_Gear_Ring";
     }

@@ -95,6 +95,10 @@ public class EquipingData : MonoBehaviour
             equipment.transform.localScale = new Vector3(1.05f, 1.05f, 1.05f);
             equipment.Border.color = new Color(0.2649773f, 0.7075472f, 0);
             SoundManager.Instance.playClickSFX();
+            // 장비 창 장착 5칸이면 가방에서 그 장비를 찾아 스크롤 + 두 번 점프 (2026-12-03 사용자)
+            var em = EquipingManager.Instance;
+            if(em != null && (this == em.Ring || this == em.Necklace || this == em.Accessory || this == em.Relics || this == em.Book))
+                RemasterUI.FindInBag(equipment);
         }
     }
 }

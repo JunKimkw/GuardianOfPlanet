@@ -32,7 +32,7 @@ public partial class RemasterUI
             foreach(var f in got) {
                 if(f == null || f.equipData == null) continue;
                 var e = f.equipData;
-                string part = e.TypeOfEquip switch { Equips.Type.Ring => "반지", Equips.Type.Necklace => "목걸이", Equips.Type.Book => "고서", Equips.Type.Accessory => "장신구", _ => "유물" };
+                string part = e.TypeOfEquip switch { Equips.Type.Ring => "반지", Equips.Type.Necklace => "목걸이", Equips.Type.Book => "고서", Equips.Type.Accessory => "별의 핵", _ => "유물" };
                 items.Add(new FxItem { sp = e.Sprite_Equip, g = Mathf.Clamp((int)e.Grade, 0, 5), name = e.EquipName, sub = part });
             }
         } else if(stoneNum != null) {

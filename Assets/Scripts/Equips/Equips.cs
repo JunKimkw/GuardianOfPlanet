@@ -272,7 +272,7 @@ public class Equips : MonoBehaviour
             case Type.Necklace:
                 return "목걸이";
             case Type.Accessory:
-                return "장신구";
+                return "별의 핵";
             case Type.Relics:
                 return "펜던트";
             case Type.Book:

@@ -128,7 +128,7 @@ public partial class RemasterUI
         if(sp.StartsWith("ring")) return "반지 뽑기";
         if(sp.StartsWith("necklace")) return "목걸이 뽑기";
         if(sp.StartsWith("material")) return "유물 뽑기";
-        if(sp.StartsWith("shield")) return "장신구 뽑기";
+        if(sp.StartsWith("shield")) return "별의 핵 뽑기";
         if(sp.StartsWith("book")) return "고서 뽑기";
         if(n.Contains("Diamond")) return "다이아";
         if(n.Contains("AutoAttack")) return "2.5배 가속";   // 2026-11-30 현금 상품 자동 사냥 → 2.5배 가속 (IAPManager)
