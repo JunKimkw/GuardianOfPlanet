@@ -69,7 +69,11 @@ public class Equips : MonoBehaviour
     [Space(7)]
     public Type TypeOfEquip;
 
-    public enum SetType {None, Zeus_Set, Hades_Set, Beginner_Set, Atena_Set, Demeter_Set, Hydra_Set, Jungle_Set, Wood_Set, Warrior_Set, Hunter_Set, Magician_Set, Sea_Set, Evil_Set, Devil_Set, Dark_Set, Ice_Set, Honor_Set, Blood_Set, Iron_Set, ME_Set, Argos_Set, Gaea_Set, Pan_Set, Gold_Set, Ares_Set, Poseidon_Set, Hercules_Set, Cerberus_Set, Hestia_Set, Aphrodite_Set, Hephaistus_Set, Artemis_Set}
+    // 2026-12-03 세트 다시 묶기 (사용자 A · tools/set_groups.js): 프리팹에 숫자로 저장돼서 앞 32자리 순서는 그대로 (이름만 바꿈), 새 세트는 끝에
+    // 이름·주제는 EquipSets.Defs · 장비 묶음은 각 프리팹의 setType (도구가 넣어요). 순서를 바꾸면 프리팹 세트가 다 어긋나요
+    // 12-03 사용자 B (한 세트 안 등급 2칸까지 섞기) 로 새 세트 4 를 끝에: 안드로메다 · 불사조 · 이아손 · 키클롭스
+    // 12-03 초반 세트 10 (사용자 "초반에 더 많이 쓸만한 에픽 레어 일반 섞은 세트 더 만들어 주라") 을 끝에: 알키데스 · 테티스 · 아르카스 · 파에톤 · 하피 · 아말테이아 · 라이라프스 · 페르세포네 · 정비반 · 뮤즈
+    public enum SetType {None, Zeus_Set, Hades_Set, Beginner_Set, Atena_Set, Demeter_Set, Hydra_Set, Nymph_Set, Satyr_Set, Perseus_Set, Orion_Set, Circe_Set, Siren_Set, Typhon_Set, Chimera_Set, Nyx_Set, Boreas_Set, Helen_Set, Minotaur_Set, Icarus_Set, Witch_Set, Argo_Set, Gaea_Set, Pan_Set, Pandora_Set, Ares_Set, Poseidon_Set, Hercules_Set, Cerberus_Set, Hecate_Set, Aphrodite_Set, Hephaistus_Set, Artemis_Set, Kronos_Set, Chaos_Set, Uranus_Set, Apollo_Set, Dionysus_Set, Orpheus_Set, Odysseus_Set, Labyrinth_Set, Iris_Set, Griffin_Set, Sphinx_Set, Centaur_Set, Selene_Set, Andromeda_Set, Phoenix_Set, Jason_Set, Cyclops_Set, Alcides_Set, Thetis_Set, Arcas_Set, Phaethon_Set, Harpy_Set, Amalthea_Set, Laelaps_Set, Persephone_Set, Mechanic_Set, Muse_Set}
     [Header("장비 세트 효과")]
     [Space(7)]
     public SetType setType;

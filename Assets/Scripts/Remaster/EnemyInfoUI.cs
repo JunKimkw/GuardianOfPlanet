@@ -57,15 +57,16 @@ public partial class RemasterUI
         // 리본 제목 · 닫기
         float rw = MeasureG("적 정보", 18f) + 44f;
         Plate(s, "mg_title", 164f - rw / 2f, -18f, rw, 36f, 0f);
-        BtnText(s, "적 정보", 164f, 0f, 18f, TextAlignmentOptions.Center, 0f, Hex("#10142a"));
+        PxTextG(s, "적 정보", 164f, 0f, 18f, Color.white, 2f);   // 2026-12-04 사용자 "적 정보 문구 테두리 만들어 줘" (BtnText 는 게임 글꼴로 바뀌며 테두리가 빠졌어요)
         Plate(s, "ex_close", 328f - 10f - 38f, -16f, 38f, 38f, 38f * 4f / 30f);   // 모든 창 공통 회색 ✕ (2026-11-28, 예전 btn_close)
         var cl = PxBox("Close", s, 328f - 10f - 38f, -16f, 38f, 38f);
         cl.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.001f);
         cl.gameObject.AddComponent<Button>().onClick.AddListener(CloseEnemyInfo);
         // 이름 · 칩 · 줄 이름
         PxText(s, enTitle, 16f, 38f, 16f, Color.white, 2f, Navy, TextAlignmentOptions.Left);
-        float cw = 1.5f + 9f + MeasureG(enChip, 13f) + 9f + 1.5f;
-        Chip(s, "chip_dark", null, enChip, 328f - 16f - cw, 31f);   // (2026-11-28 사용자: 조금 내려 줘) 26 → 31
+        float chipPadR = Tuning.Get("en_chip_pad_r", 15f);   // 2026-12-04 사용자 "보스 1 이 너무 배경에 가까워" 9 → 15
+        float cw = 1.5f + 9f + MeasureG(enChip, 13f) + chipPadR + 1.5f;
+        Chip(s, "chip_dark", null, enChip, 328f - 16f - cw, 31f, null, false, chipPadR);   // (2026-11-28 사용자: 조금 내려 줘) 26 → 31
         PxText(s, enRow, 16f, 67f, 11f, Hex(enDungeon ? "#c9b8ff" : "#9fb4ff"), 0f, null, TextAlignmentOptions.Left);
 
         // 적 칸 (58, 사이 6, 가운데 정렬 · 6개 넘으면 좁혀요)
@@ -84,7 +85,7 @@ public partial class RemasterUI
             float ts = tile * 0.84f;   // (2026-11-28 사용자: 크기는 다 똑같이, 가운데 배치만) 모든 적 같은 칸 크기
             var im = PxAt("Img", s, x + tile / 2f, y + tile * 0.47f, ts, ts).gameObject.AddComponent<Image>();
             im.sprite = e.img; im.preserveAspect = true; im.raycastTarget = false; if(e.img == null) im.color = Color.clear;
-            if(e.count > 0) PxText(s, "×" + e.count, x + tile - 3f, y + tile - 9f, 12f, Color.white, 2f, Navy, TextAlignmentOptions.Right);
+            if(e.count > 1) PxText(s, "×" + e.count, x + tile - 3f, y + tile - 9f, 12f, Color.white, 2f, Navy, TextAlignmentOptions.Right);
             if(e.boss) {
                 Plate(s, "en_pill", x + tile / 2f - 20f, y - 11f, 40f, 16f, 0f);
                 PxText(s, "BOSS", x + tile / 2f, y - 3f, 10f, Color.white, 1f, Hex("#5a0010"));
@@ -109,7 +110,8 @@ public partial class RemasterUI
             Plate(s, "en_pill", 28f, 170f, tw, 22f, 0f);
             PxText(s, sel.tag, 28f + tw / 2f, 181f, 12f, Color.white, 1f, Hex("#5a0010"));
         }
-        if(sel.count > 0) PxText(s, "×" + sel.count, 312f - 12f, 181f, 13f, Color.white, 2f, Navy, TextAlignmentOptions.Right);
+        // ×1 은 안 보여요 (2026-12-04 사용자 "여기서 x1 은 없애 줘" · 보스 큰 칸) — 2마리 이상만
+        if(sel.count > 1) PxText(s, "×" + sel.count, 312f - 12f, 181f, 13f, Color.white, 2f, Navy, TextAlignmentOptions.Right);
 
         // 능력치 4칸 (148 × 64)
         string spd = sel.speed < 0.3f ? "느림" : sel.speed < 0.6f ? "보통" : "빠름";

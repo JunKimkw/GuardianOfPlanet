@@ -18,12 +18,21 @@ public partial class RemasterUI
     RectTransform spdLayer;
     Image mdSpeedImg;
     float spdNext;
+    // 판 자리 (미리보기 px · 판 왼쪽 위). 원정 = (8, 466) · 행성 네모 버튼 B = 오른쪽 아래 (PlanetBtnUI.cs) · spdPlanet = 행성 버튼이 연 판 (원정 서랍이 닫지 않게)
+    float spdX = 8f, spdY = 466f;
+    bool spdPlanet;
 
     void SpdToggle()
     {
         if(spdLayer != null) { SpdClose(); return; }
         if(mdBase == null) return;
-        spdLayer = PxBox("SpeedPick", mdBase, 0f, 0f, 360f, 780f);
+        SpdOpenAt(mdBase, 8f, 466f, false);
+    }
+    void SpdOpenAt(Transform parent, float x, float y, bool planet)
+    {
+        if(spdLayer != null) SpdClose();
+        spdX = x; spdY = y; spdPlanet = planet;
+        spdLayer = PxBox("SpeedPick", parent, 0f, 0f, 360f, 780f);
         spdLayer.SetAsLastSibling();
         spdNext = 0f;
         SpdBuild();
@@ -44,12 +53,12 @@ public partial class RemasterUI
         var outImg = PxBox("Out", s, 0f, 0f, 360f, 780f).gameObject.AddComponent<Image>();
         outImg.color = new Color(0f, 0f, 0f, 0.001f);
         outImg.gameObject.AddComponent<Button>().onClick.AddListener(SpdClose);
-        Plate(s, "sp_panel", 8f, 466f, 162f, 140f, 3f).raycastTarget = true;
+        Plate(s, "sp_panel", spdX, spdY, 162f, 140f, 3f).raycastTarget = true;
         float cur = GameManager.DisplaySpeed;
         for(int i = 0; i < 4; i++) {
             int k = i;
             bool have = SpdHave(i), on = Mathf.Abs(cur - SpdValue(i)) < 0.01f;
-            var row = PxBox("Row" + i, s, 14f, 474f + 32f * i, 150f, 28f);
+            var row = PxBox("Row" + i, s, spdX + 6f, spdY + 8f + 32f * i, 150f, 28f);
             if(!have) row.gameObject.AddComponent<CanvasGroup>().alpha = 0.5f;
             if(on) Plate(row, "sp_row_on", 0f, 0f, 150f, 28f, 0f);
             Plate(row, i < 2 ? "sp_mini_gray" : i == 2 ? "sp_mini_blue" : "sp_mini_purple", 8f, 4f, 40f, 20f, 0f);
@@ -97,7 +106,7 @@ public partial class RemasterUI
             var sp = MapSprite(want);
             if(mdSpeedImg.sprite != sp) mdSpeedImg.sprite = sp;
         }
-        if(spdLayer == null) return;
+        if(spdLayer == null || spdPlanet) return;   // 행성 버튼이 연 판은 PlanetBtnUI 가 새로 그려요
         if(!pillsShown) { SpdClose(); return; }
         if(Time.unscaledTime < spdNext) return;
         spdNext = Time.unscaledTime + 0.5f;

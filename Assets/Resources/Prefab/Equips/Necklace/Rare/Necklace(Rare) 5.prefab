@@ -85,7 +85,7 @@ MonoBehaviour:
       ExtraMoney: 0
   Grade: 1
   TypeOfEquip: 1
-  setType: 18
+  setType: 0
   Level: 0
   AmountOfEquip: 1
   RequiredAmountForMerge: 20

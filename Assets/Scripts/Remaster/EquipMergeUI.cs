@@ -47,6 +47,14 @@ public partial class RemasterUI
         return em.All_Equips.Where(f => f != null && f.equipData != null && f.equipData.Grade == g && !EquipBag.IsProtected(f))
             .OrderBy(f => f.equipData.Level).ThenBy(f => f.equipData.Quality01).ToList();
     }
+    // 자동으로 고르는 재료 (자동 채우기 · 모두 합성 · 한 번 더): 강화 안 한 것만 + 세트 조각 지키기
+    //  2026-12-03 사용자 "A": 분해의 '세트 1개씩'(DsKeepSet)처럼 세트·부위마다 가장 좋은 1개는 자동으로 안 써요 (손으로 고르면 써요)
+    //  Tuning merge_keep_set 0 = 예전처럼 세트 조각도 자동 재료로
+    static List<EquipFrame> MgAutoPool(Equips.MaterialClass g)
+    {
+        var keep = Tuning.GetInt("merge_keep_set", 1) != 0 ? DsKeepSet() : null;
+        return MgPool(g).Where(f => f.equipData.Level == 0 && (keep == null || !keep.Contains(f))).ToList();
+    }
     static int MgNeed => Equips.MergeNeed;
 
     void BuildMerge(bool pop)
@@ -152,7 +160,7 @@ public partial class RemasterUI
         Plate(box, "mg_btn_b", 24f, 634f, 100f, 44f, 3f);
         GameFont(PxText(box, "자동 채우기", 74f, 656f, 14f, Color.white, 1.3f, MgEdge), true, MgEdge);
         JobHit(box, "Auto", 24f, 634f, 100f, 44f, () => {
-            foreach(var f in pool) { if(mgSel.Count >= 3) break; if(f.equipData.Level == 0 && !mgSel.Contains(f)) mgSel.Add(f); }   // 강화 안 한 장비만
+            foreach(var f in MgAutoPool(mgGrade)) { if(mgSel.Count >= 3) break; if(!mgSel.Contains(f)) mgSel.Add(f); }   // 강화 안 한 장비만 · 세트 조각 지킴
             BuildMerge(false);
         });
         bool ready = mgSel.Count >= 3;
@@ -166,11 +174,11 @@ public partial class RemasterUI
             mgArmed = false;
             StartCoroutine(MergeRun(box, slots, false));
         });
-        int times = pool.Count(x => x.equipData.Level == 0) / MgNeed;   // 모두 합성 = 강화 안 한 장비만
+        int times = MgAutoPool(mgGrade).Count / MgNeed;   // 모두 합성 = 강화 안 한 장비만 · 세트 조각 지킴
         var all = Plate(box, "mg_btn_p", 80f, 690f, 200f, 30f, 3f);
         if(times == 0) all.color = new Color(0.55f, 0.55f, 0.6f);
         GameFont(PxText(box, $"{MgName[gi]} 모두 합성 ({times}번)", 180f, 705f, 12f, Color.white, 1f, MgEdge), true, MgEdge);
-        JobHit(box, "All", 80f, 690f, 200f, 30f, () => { if(MgPool(mgGrade).Count(x => x.equipData.Level == 0) >= MgNeed && !mgBusy) StartCoroutine(MergeRun(box, slots, true)); });
+        JobHit(box, "All", 80f, 690f, 200f, 30f, () => { if(MgAutoPool(mgGrade).Count >= MgNeed && !mgBusy) StartCoroutine(MergeRun(box, slots, true)); });
 
         box.localScale = new Vector3(fit, fit, 1f);
         if(pop) StartCoroutine(SlideIn(box, fit)); else box.localScale = new Vector3(fit, fit, 1f);   // 아래에서 올라와요 (2026-11-28 사용자: 모든 창)
@@ -221,7 +229,7 @@ public partial class RemasterUI
     {
         mgBusy = true;
         var pool = MgPool(mgGrade);
-        if(all) pool = pool.Where(x => x.equipData.Level == 0).ToList();   // 모두 합성은 강화 안 한 장비만
+        if(all) pool = MgAutoPool(mgGrade);   // 모두 합성은 강화 안 한 장비만 · 세트 조각 지킴
         var mats = all ? pool.Take(pool.Count / MgNeed * MgNeed).ToList() : mgSel.Take(MgNeed).ToList();
         if(mats.Count < MgNeed) { mgBusy = false; yield break; }
         // 재료 칸이 가운데 ? 카드로 (0.35초)
@@ -353,7 +361,7 @@ public partial class RemasterUI
         GameFont(PxText(box, "한 번 더", 115f, by + 23f, 16f, Color.white, 1.3f, MgEdge), true, MgEdge);
         JobHit(box, "Again", 55f, by, 120f, 46f, () => {
             mgSel.Clear();
-            foreach(var f in MgPool(mgGrade)) { if(mgSel.Count >= 3) break; mgSel.Add(f); }
+            foreach(var f in MgAutoPool(mgGrade)) { if(mgSel.Count >= 3) break; mgSel.Add(f); }   // 자동 채우기와 같은 재료 (12-03: 강화한 것 · 세트 조각은 자동으로 안 넣어요)
             BuildMerge(true);
         });
         Plate(box, "mg_btn_y2", 185f, by, 120f, 46f, 3f);

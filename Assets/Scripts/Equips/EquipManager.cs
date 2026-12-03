@@ -76,23 +76,28 @@ public class EquipManager : MonoBehaviour, IDataPersistence
 
     // 부위 그림 새로 (2026-12-04 사용자 "나의 유물이랑 가의 별의 핵으로 해 줘", tools/ui_preview/part_picto_preview.js · render_part_picto.js)
     // 유물 = 성배 + 별 (옛 수정구 PictoIcon_Magic_Ball) · 별의 핵 = 빛나는 구슬 + 네 꼭지 별 (옛 방패 MenuIcon_Shield)
-    // 씬에서 옛 그림을 쓰던 자리(장비 칸 배지 · 장착 칸 · 아래 부위 탭 · 신규 선물 칸 · EquipingData)를 시작할 때 모두 바꿔요 — 씬 파일은 안 건드려요
+    // 반지 = 같은 팩 흰 반지 PictoIcon_Ring (EqPart_Ring) — 옛 RoleIcon_Ring 은 37×40 작은 그림에 검은 테가 들어 있어 배지에서 테가 굵어 보였어요
+    //  (2026-12-03 사용자 "왼쪽 위 아이콘 보면 반지만 윤곽선이 굵어서 이상해 보여" · 미리보기 previews/new/part_ring_fix.png · 그림 node tools/ui_preview/render_part_picto.js ring)
+    // 씬에서 옛 그림을 쓰던 자리(장비 칸 배지 · 장착 칸 · 아래 부위 탭 · 합성 결과 · 신규 선물 칸 · EquipingData)를 시작할 때 모두 바꿔요 — 씬 파일은 안 건드려요
     void SwapPartIcons()
     {
         if (EquipType_Sprites == null || EquipType_Sprites.Length < 4) return;
-        Sprite relic = Resources.Load<Sprite>("RemasterUI/EqPart_Relic"), core = Resources.Load<Sprite>("RemasterUI/EqPart_Core");
+        Sprite relic = Resources.Load<Sprite>("RemasterUI/EqPart_Relic"), core = Resources.Load<Sprite>("RemasterUI/EqPart_Core"), ring = Resources.Load<Sprite>("RemasterUI/EqPart_Ring");
         if (relic == null || core == null) return;
-        Sprite oldRelic = EquipType_Sprites[2], oldCore = EquipType_Sprites[3];
+        Sprite oldRelic = EquipType_Sprites[2], oldCore = EquipType_Sprites[3], oldRing = ring != null ? EquipType_Sprites[0] : null;
         EquipType_Sprites[2] = relic; EquipType_Sprites[3] = core;
+        if (ring != null) EquipType_Sprites[0] = ring;
         foreach (var img in Resources.FindObjectsOfTypeAll<Image>()) {
             if (!img.gameObject.scene.IsValid() || img.sprite == null) continue;
             if (img.sprite == oldRelic) img.sprite = relic;
             else if (img.sprite == oldCore) img.sprite = core;
+            else if (oldRing != null && img.sprite == oldRing) img.sprite = ring;
         }
         foreach (var d in Resources.FindObjectsOfTypeAll<EquipingData>()) {
             if (!d.gameObject.scene.IsValid()) continue;
             if (d.typeSprite == oldRelic) d.typeSprite = relic;
             else if (d.typeSprite == oldCore) d.typeSprite = core;
+            else if (oldRing != null && d.typeSprite == oldRing) d.typeSprite = ring;
         }
     }
 
@@ -636,76 +641,13 @@ public class EquipManager : MonoBehaviour, IDataPersistence
         ReorderSets();
         */
     }
+    // 세트 한국어 이름 (2026-12-03 세트 다시 묶기: 이름은 EquipSets.Defs 한 곳에만 둬요)
     public string setSetNameInKorean(Equips.SetType type)
     {
-        switch(type) {
-            case Equips.SetType.Aphrodite_Set:
-                return "아프로디테 세트";
-            case Equips.SetType.Ares_Set:
-                return "아레스 세트";
-            case Equips.SetType.Argos_Set:
-                return "아르고스 세트";
-            case Equips.SetType.Artemis_Set:
-                return "아르테미스 세트";
-            case Equips.SetType.Atena_Set:
-                return "아테나 세트";
-            case Equips.SetType.Beginner_Set:
-                return "초보자 세트";
-            case Equips.SetType.Blood_Set:
-                return "혈의 세트";
-            case Equips.SetType.Cerberus_Set:
-                return "케르베로스 세트";
-            case Equips.SetType.Dark_Set:
-                return "어둠 세트";
-            case Equips.SetType.Demeter_Set:
-                return "****** 세트";
-            case Equips.SetType.Devil_Set:
-                return "악마 세트";
-            case Equips.SetType.Evil_Set:
-                return "악의 세트";
-            case Equips.SetType.Gaea_Set:
-                return "가이아 세트";
-            case Equips.SetType.Gold_Set:
-                return "황금 세트";
-            case Equips.SetType.Hades_Set:
-                return "하데스 세트";
-            case Equips.SetType.Hephaistus_Set:
-                return "헤파이스토스 세트";
-            case Equips.SetType.Hercules_Set:
-                return "헤라클레스 세트";
-            case Equips.SetType.Hestia_Set:
-                return "헤스티아 세트";
-            case Equips.SetType.Honor_Set:
-                return "정복자 세트";
-            case Equips.SetType.Hunter_Set:
-                return "사냥꾼 세트";
-            case Equips.SetType.Hydra_Set:
-                return "히드라 세트";
-            case Equips.SetType.Ice_Set:
-                return "서리 세트";
-            case Equips.SetType.Iron_Set:
-                return "철 세트";
-            case Equips.SetType.Jungle_Set:
-                return "정글 세트";
-            case Equips.SetType.Magician_Set:
-                return "마법사 세트";
-            case Equips.SetType.ME_Set:
-                return "ME 세트";
-            case Equips.SetType.Pan_Set:
-                return "판 세트";
-            case Equips.SetType.Poseidon_Set:
-                return "포세이돈 세트";
-            case Equips.SetType.Sea_Set:
-                return "바다 세트";
-            case Equips.SetType.Warrior_Set:
-                return "전사 세트";
-            case Equips.SetType.Wood_Set:
-                return "나무 세트";
-            case Equips.SetType.Zeus_Set:
-                return "제우스 세트";
-        }
-        return "";
+        return EquipSets.KoreanName(type);
     }
+    // 예전 세트 창(SetScript)용 — 지금은 부르는 곳이 없어요 (SetScript.setInterface 는 주석 속에서만 불려요). 실제 세트 효과는 EquipSets.Apply
+    //  2026-12-03 enum 이름을 바꿀 때 컴파일되게 이름만 1:1 로 바꿨어요 (값은 예전 그대로 · 의미 없음)
     public void setSetEffect(Equips.SetType type, EquipsOption option)
     {
         switch(type) {
@@ -716,7 +658,7 @@ public class EquipManager : MonoBehaviour, IDataPersistence
             case Equips.SetType.Ares_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Argos_Set:
+            case Equips.SetType.Argo_Set:
                 option.option.CritChance = 15;
                 break;
             case Equips.SetType.Artemis_Set:
@@ -728,28 +670,28 @@ public class EquipManager : MonoBehaviour, IDataPersistence
             case Equips.SetType.Beginner_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Blood_Set:
+            case Equips.SetType.Minotaur_Set:
                 option.option.CritChance = 15;
                 break;
             case Equips.SetType.Cerberus_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Dark_Set:
+            case Equips.SetType.Nyx_Set:
                 option.option.CritChance = 15;
                 break;
             case Equips.SetType.Demeter_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Devil_Set:
+            case Equips.SetType.Chimera_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Evil_Set:
+            case Equips.SetType.Typhon_Set:
                 option.option.CritChance = 15;
                 break;
             case Equips.SetType.Gaea_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Gold_Set:
+            case Equips.SetType.Pandora_Set:
                 option.option.CritChance = 15;
                 break;
             case Equips.SetType.Hades_Set:
@@ -761,31 +703,31 @@ public class EquipManager : MonoBehaviour, IDataPersistence
             case Equips.SetType.Hercules_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Hestia_Set:
+            case Equips.SetType.Hecate_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Honor_Set:
+            case Equips.SetType.Helen_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Hunter_Set:
+            case Equips.SetType.Orion_Set:
                 option.option.CritChance = 15;
                 break;
             case Equips.SetType.Hydra_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Ice_Set:
+            case Equips.SetType.Boreas_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Iron_Set:
+            case Equips.SetType.Icarus_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Jungle_Set:
+            case Equips.SetType.Nymph_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Magician_Set:
+            case Equips.SetType.Circe_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.ME_Set:
+            case Equips.SetType.Witch_Set:
                 option.option.CritChance = 15;
                 break;
             case Equips.SetType.Pan_Set:
@@ -794,13 +736,13 @@ public class EquipManager : MonoBehaviour, IDataPersistence
             case Equips.SetType.Poseidon_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Sea_Set:
+            case Equips.SetType.Siren_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Warrior_Set:
+            case Equips.SetType.Perseus_Set:
                 option.option.CritChance = 15;
                 break;
-            case Equips.SetType.Wood_Set:
+            case Equips.SetType.Satyr_Set:
                 option.option.CritChance = 15;
                 break;
             case Equips.SetType.Zeus_Set:

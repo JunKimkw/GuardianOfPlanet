@@ -658,6 +658,7 @@ public partial class RemasterUI : MonoBehaviour
             UpdateGachaSheet();     // 뽑기 = 원래 그림으로 밑에서 올라오는 판 (GachaSheetUI.cs) — 2026-11-28 점검: 위 줄 주석에 묻혀 안 불리고 있었어요
             UpdateCollectionSheet();   // 도감 A안 = 원래 칸으로 밑에서 올라오는 판 (CollectionSheetUI.cs)
             UpdateMainDrawer();     // 메인 화면 C안 끌어올리는 서랍 (MainDrawerUI.cs)
+            UpdatePlanetBtns();     // 행성 스테이지 아래 일시 정지 · 속도 네모 버튼 B (PlanetBtnUI.cs, 2026-12-04)
             UpdateBossHp();         // 보스 체력 L = 위쪽 굵은 막대 + 해골 메달 (BossHpUI.cs, 2026-11-30)
             UpdateBuffTree();       // 행성 버프 = 30칸 뿌리 트리 (BuffTreeUI.cs, 2026-11-30) — buff_tree 0 이면 예전 창
             UpdateAsteroid();       // 소행성대 화면 (AsteroidUI.cs, 2026-11-30)

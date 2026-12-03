@@ -1070,10 +1070,11 @@ public partial class RemasterUI
     }
 
     // 작은 띠 (칩): 높이 24, 글자 13px, 아이콘 16 (왼쪽 여백 5) 또는 글자만 (여백 9). 폭을 돌려줘요
-    float Chip(Transform parent, string sprite, string icon, string text, float x, float y, Color? textColor = null, bool centerX = false)
+    // padR = 글 오른쪽 여백 (2026-12-04 사용자: 적 정보 칩 "보스 1" 이 테두리에 너무 붙어 → 적 정보는 넓게)
+    float Chip(Transform parent, string sprite, string icon, string text, float x, float y, Color? textColor = null, bool centerX = false, float padR = 9f)
     {
         float tw = MeasureG(text, 13f);
-        float w = 1.5f + (icon != null ? 5f + 16f + 4f : 9f) + tw + 9f + 1.5f;
+        float w = 1.5f + (icon != null ? 5f + 16f + 4f : 9f) + tw + padR + 1.5f;
         if(centerX) x -= w / 2f;
         Plate(parent, sprite, x, y, w, 24f, 1f);
         float cx = x + 1.5f + (icon != null ? 5f : 9f);
@@ -1477,17 +1478,20 @@ public partial class RemasterUI
         bool cleared = MapCleared(dim, p, i), open = MapOpen(dim, p, i), sel = i == selected;
         bool abyss = dim == PlanetDimension.Abyss;
         float sz = sel ? 62f : 52f;
-        string sprite = sel ? (abyss ? "node_next_red" : "node_next") : cleared ? "node_green" : open ? "node_yellow" : "node_lock";
+        // 고른 칸이 깬 칸이면 초록 + 빛 (2026-12-04 사용자 "선택된 게 클리어 상태면 초록색으로 · 지금은 노란색이 된다")
+        string sprite = sel ? (cleared ? "node_next_green" : abyss ? "node_next_red" : "node_next") : cleared ? "node_green" : open ? "node_yellow" : "node_lock";
         Plate(s, sprite, c.x - sz / 2f, c.y - sz / 2f, sz, sz, sel ? 26f : 6f);
         if(!open) {
             PxIcon(s, "Icon_Lock03", c.x, c.y - 7f, 16f).color = new Color(1, 1, 1, 0.7f);
             PxText(s, st.StageName, c.x, c.y + 9f, 13f, Hex("#7d84a6"));
         } else {
-            Color ol = sel ? (abyss ? Hex("#5a0010") : Hex("#6a3a00")) : cleared ? Hex("#0b4a1c") : Hex("#6a3a00");
+            Color ol = cleared ? Hex("#0b4a1c") : sel && abyss ? Hex("#5a0010") : Hex("#6a3a00");
             PxText(s, st.StageName, c.x, c.y, sel ? 20f : 17f, Color.white, 2f, ol);
         }
-        if(st.bossPrefab.Length > 0) PxIcon(s, "ItemIcon_Skull", c.x + sz / 2f + 9f - 12f, c.y - sz / 2f - 10f + 12f, 24f, 2f);
-        if(cleared) PxIcon(s, "PictoIcon_Check_1", c.x - sz / 2f - 7f + 9f, c.y + sz / 2f + 7f - 9f, 18f, 1f);
+        // 보스 맵 = 왕관 쓴 해골 (2026-12-04 사용자 "해골이 아니라 해골에 왕관 있는 보스 아이콘" · 게임 보스 피해 아이콘과 같은 그림)
+        if(st.bossPrefab.Length > 0) PxIcon(s, "IconV3_Boss", c.x + sz / 2f + 9f - 12f, c.y - sz / 2f - 10f + 12f, 24f, 2f);
+        // 깬 칸 왼쪽 아래 체크는 없앴어요 (2026-12-04 사용자 "체크 표시는 없애 줘" · 깬 칸은 초록 칸으로 보여요) · map_tile_check 1 = 다시 보이기
+        if(cleared && Tuning.Get("map_tile_check", 0f) > 0f) PxIcon(s, "PictoIcon_Check_1", c.x - sz / 2f - 7f + 9f, c.y + sz / 2f + 7f - 9f, 18f, 1f);
         var hit = PxAt("Map" + i, s, c.x, c.y, sz, sz);
         hit.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.001f);
         int mi = i;

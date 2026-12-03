@@ -53,9 +53,12 @@ public class EquipSorting : MonoBehaviour
                 o = items.OrderByDescending(x => x.equipData.Level).ThenByDescending(x => (int)x.equipData.Grade).ThenByDescending(x => x.equipData.Quality01); break;
             case 2:   // 잠재력 좋은 순 → 등급
                 o = items.OrderByDescending(x => x.equipData.Quality01).ThenByDescending(x => (int)x.equipData.Grade); break;
-            case 3:   // 세트끼리 (세트 없는 장비는 뒤) → 등급 → 강화
-                o = items.OrderBy(x => x.equipData.setType == Equips.SetType.None ? 1 : 0).ThenBy(x => (int)x.equipData.setType)
-                    .ThenByDescending(x => (int)x.equipData.Grade).ThenByDescending(x => x.equipData.Level); break;
+            case 3:   // 세트끼리 (세트 없는 장비는 뒤) → 세트 등급 높은 것부터 → 같은 세트끼리 → 부위 → 강화
+                //  2026-12-03 세트 다시 묶기: 세트 등급을 먼저 (enum 번호는 예전 자리 + 새 세트라 등급과 상관없어요)
+                //  12-03 사용자 B: 한 세트 안 등급이 섞여서 장비 등급 대신 세트 등급 (EquipSets.GradeOf) — 섞인 세트 조각도 한데 모여요 · 세트 없는 장비는 장비 등급
+                o = items.OrderBy(x => x.equipData.setType == Equips.SetType.None ? 1 : 0)
+                    .ThenByDescending(x => x.equipData.setType == Equips.SetType.None ? (int)x.equipData.Grade : EquipSets.GradeOf(x.equipData.setType))
+                    .ThenBy(x => (int)x.equipData.setType).ThenBy(x => (int)x.equipData.TypeOfEquip).ThenByDescending(x => x.equipData.Level); break;
             case 4:   // 최신 (가방에 늦게 들어온 것부터)
                 o = items.OrderByDescending(x => all != null ? all.IndexOf(x) : 0); break;
             default:
