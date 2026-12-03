@@ -279,7 +279,11 @@ public partial class RemasterUI : MonoBehaviour
     {
         var rt = Rect("Icon", parent, size, pos);
         var img = rt.gameObject.AddComponent<Image>();
-        var sp = Resources.Load<Sprite>("AugmentIcons/" + icon);
+        // 증강 v3 그림 (AugIconV3/<id> · 증강의 icon = id) 먼저 — 테스트 창 증강 목록 · 예전 창도 새 그림 (2026-12-04 사용자 "게임에 다 적용")
+        //  계열 · 축복 그림 (tag_ · bless_) 은 AugIconV3 에 없어서 예전 그대로 · aug_icon_v3 0 = 예전 그림만
+        Sprite sp = null;
+        if(AugmentDefs.V3 && Tuning.Get("aug_icon_v3", 1f) > 0f) sp = Resources.Load<Sprite>("AugIconV3/" + icon);
+        if(sp == null) sp = Resources.Load<Sprite>("AugmentIcons/" + icon);
         if(sp != null) img.sprite = sp;
         else {
             // 아직 그림이 없는 증강·계열은 이름 첫 글자로 대신해요 (그림은 P7에서)

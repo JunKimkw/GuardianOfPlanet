@@ -160,7 +160,9 @@ public class StageManager : MonoBehaviour
     }
     public bool PlanetBattle => InBattle;
     public static bool PlanetManual => Tuning.Get("planet_manual", 1f) > 0f;
-    public static bool PlanetManualNow => PlanetManual && instance != null && instance.InBattle;   // 지금 행성 전투 중 (직접 조준)
+    // 지금 행성 화면 (직접 조준) — 전투뿐 아니라 들어가서 적이 나오기 전 2초 · 끝난 뒤 결과 화면도 (2026-12-04 사용자 "행성 스테이지 들어가면 잠시 동안 자동 공격 UI 가 뜬다":
+    //  예전엔 InBattle 만 봐서 StartSpawningEnemy 전 2초 동안 AdventureUIs/AutoFarmActive 가 보였어요 · planetScreen = ToPlanet 순간부터 마을로 갈 때까지)
+    public static bool PlanetManualNow => PlanetManual && instance != null && (instance.InBattle || instance.planetScreen);
     public int PlanetMapIndex => currentPlanet == null || currentStage == null ? 0 : Mathf.Max(0, System.Array.IndexOf(currentPlanet.StagesOfThisPlanet, currentStage));
 
     // 행성 안 뒤쪽 맵일수록 더 단단하게 (2026-11-25 사용자: 증강이 맵마다 이어지니까 뒤쪽 맵은 어렵게, x-1 은 무난하게. 막 고르면 질 수 있게)
