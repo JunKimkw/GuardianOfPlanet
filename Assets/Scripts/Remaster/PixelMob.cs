@@ -100,6 +100,28 @@ public class PixelMob : MonoBehaviour
         if(!PlanetPools.TryGetValue(planet, out var pools) || slot < 0 || slot >= pools.Length) return null;
         return pools[slot];
     }
+    // 적 프리팹이 나오는 행성 (StageManager 의 스테이지 표에서 찾아요, 없으면 -1)
+    public static int PlanetOfPrefab(Enemy prefab)
+    {
+        var sm = StageManager.instance;
+        if(prefab == null || sm == null || sm.planets == null) return -1;
+        for(int i = 0; i < sm.planets.Count; i++) {
+            var ps = sm.planets[i];
+            if(ps == null || ps.StagesOfThisPlanet == null) continue;
+            foreach(var st in ps.StagesOfThisPlanet) {
+                if(st == null) continue;
+                if((st.enemiesPrefab != null && System.Array.IndexOf(st.enemiesPrefab, prefab) >= 0) || (st.bossPrefab != null && System.Array.IndexOf(st.bossPrefab, prefab) >= 0)) return i;
+            }
+        }
+        return -1;
+    }
+    // 일반 적 프리팹 자리의 픽셀 몬스터 종류 (도감이 종류마다 칸을 만들어요). 보스 · 픽셀 그림 없는 행성은 null
+    public static string[] KindsForPrefab(Enemy prefab)
+    {
+        if(prefab == null || prefab._typeofEnemy != Enemy.typeofEnemy.normal) return null;
+        return PoolFor(PlanetOfPrefab(prefab), SlotOf(prefab.name));
+    }
+    public static int SlotOfName(string name) => SlotOf(name);
     static int SlotOf(string name)
     {
         int i = name.IndexOf("Normal - ");

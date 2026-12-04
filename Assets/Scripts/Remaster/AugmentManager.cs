@@ -723,6 +723,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         int twin = TwinExtra(def);   // 쌍둥이 별: 고른 키워드 증강 레벨 +2 (★ 최대까지)
         if(twin > 0) levels[def.id] = Mathf.Min(MaxLv(def), before + 1 + twin);
         if(before == 0) order.Add(def.id);
+        if(before == 0) DexMark(def);   // 증강 도감 (AugDexSheetUI.cs)
         OnAugmentsChanged();
 
         if(def.fusionCard) DoFuse(def, announce);
@@ -1138,6 +1139,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         if(data.rankRewardClaimed != null) foreach(var k in data.rankRewardClaimed) RankRewardClaimed.Add(k);
         LoadPlanetRuns(data);   // 행성마다 모은 증강 (PlanetRun.cs)
         LoadDimensionData(data);   // 심연 클리어·정복, 평행 첫 완주 (PlanetRun.cs)
+        DexLoad(data);   // 증강 도감 (AugDexSheetUI.cs)
         clearedGates.Clear();
         if(data.clearedGates != null) foreach(var g in data.clearedGates) clearedGates.Add(g);
         else MigrateGatesFromPlanets();
@@ -1164,6 +1166,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         data.aug3LastTopKw = aug3LastTopKw;
         data.aug3Seen = new List<string>(aug3Seen);
         data.aug3Seed = aug3Seed ?? "";
+        DexSave(data);   // 증강 도감 (AugDexSheetUI.cs)
         data.rankRewardClaimed = new List<int>(RankRewardClaimed);
         data.clearedGates = new List<int>(clearedGates);   // 처음 이긴 신의 관문 (2026-12-01 고침: 예전엔 저장하는 줄이 LoadData 에 잘못 들어가 있어서 앱을 다시 켜면 사라졌어요)
         SavePlanetRuns(data);   // 행성마다 모은 증강 (PlanetRun.cs)

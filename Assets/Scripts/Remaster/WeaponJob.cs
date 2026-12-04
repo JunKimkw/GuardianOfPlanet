@@ -283,7 +283,7 @@ public static class WeaponJob
             mul *= 1.0 + L * T("job_first_dmg", 0.016f);
         }
         int s5 = Active(w, 5);
-        if(s5 == 0) armorPen = Mathf.Clamp01(armorPen + L * T("job_pen", 0.006f));
+        if(s5 == 0) armorPen = Armor.Stack(armorPen, L * T("job_pen", 0.006f));   // 방어 관통 곱 (2026-12-04)
         else if(s5 == 1 && crit) critDamage += L * T("job_cdmg", 0.02f);
         return mul;
     }

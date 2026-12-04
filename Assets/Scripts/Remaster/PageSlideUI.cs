@@ -310,6 +310,7 @@ public partial class RemasterUI
                 if(slideRun.TryGetValue(go, out var c) && c != null) StopCoroutine(c);
                 rt.anchoredPosition = slideHome[go];   // 지난번에 중간에 닫혔어도 제자리에서 시작
                 slideRun[go] = StartCoroutine(SlideIn(rt, rt.localScale.x));
+                GsKick(go);   // 새로 열린 창 꾸미기 훑기 (GlobalStyleUI)
             } else if(!on && was) {
                 if(slideRun.TryGetValue(go, out var c) && c != null) StopCoroutine(c);
                 ((RectTransform)go.transform).anchoredPosition = slideHome[go];

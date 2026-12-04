@@ -16,22 +16,48 @@ public partial class RemasterUI
     float gsNext;
     readonly HashSet<int> gsDone = new HashSet<int>();
 
+    // 창이 열리면 곧 한 번 훑어요 (닫기 ✕ 회색 · 스크롤 흐림 · 숫자 사이) — UpdatePageSlides 가 불러요
+    //  (2026-12-04 렉 투어: 창마다 장면 전체를 훑어 9ms → 그 창 안만 훑어요)
+    readonly List<GameObject> gsKickPages = new List<GameObject>();
+    float gsKickAt;
+    void GsKick(GameObject page) { if(page == null) return; if(!gsKickPages.Contains(page)) gsKickPages.Add(page); gsKickAt = Time.unscaledTime + 0.3f; }
+    void GsKickRun()
+    {
+        if(gsKickPages.Count == 0 || Time.unscaledTime < gsKickAt) return;
+        var pages = gsKickPages.ToArray(); gsKickPages.Clear();
+        if(Tuning.Get("global_style", 1f) <= 0f) return;
+        float fade = Tuning.Get("scroll_fade", 30f), v = NlValue;
+        var close = MapSprite("ex_close");
+        foreach(var pg in pages) {
+            if(pg == null) continue;
+            foreach(var t in pg.GetComponentsInChildren<TMP_Text>(true)) { NsAttach(t); if(NsIsMiwon(t.font)) NlApply(t, v); }
+            foreach(var sr in pg.GetComponentsInChildren<ScrollRect>(true)) if(sr != null && gsDone.Add(sr.GetInstanceID())) GsFadeScroll(sr, fade);
+            if(close == null) continue;
+            foreach(var img in pg.GetComponentsInChildren<Image>(true)) {
+                if(img == null || img.sprite == null) continue;
+                string n = img.sprite.name;
+                if(!(n.StartsWith("Icon_Close") || n == "closeIcon") || !gsDone.Add(img.GetInstanceID())) continue;
+                GsGrayClose(img, close);
+            }
+        }
+    }
     void UpdateGlobalStyle()
     {
         NsTick();   // 숫자 사이 넓히기 (매 프레임: 새로 그려진 미원 글자)
+        GsKickRun();
         if(Time.unscaledTime < gsNext) return;
-        gsNext = Time.unscaledTime + 5f;
+        gsNext = Time.unscaledTime + Tuning.Get("gs_scan_sec", 20f);   // 렉 줄이기 (2026-12-04: 5초마다 34ms) → 20초 + 창이 열릴 때 (GsKick) · 켜진 것만 훑어요
         NsScan();
         if(Tuning.Get("global_style", 1f) <= 0f) return;
         MapFont();
         float fade = Tuning.Get("scroll_fade", 30f);
-        foreach(var sr in FindObjectsByType<ScrollRect>(FindObjectsInactive.Include, FindObjectsSortMode.None)) {
+        foreach(var sr in FindObjectsByType<ScrollRect>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) {
             if(sr == null || !gsDone.Add(sr.GetInstanceID())) continue;
             GsFadeScroll(sr, fade);
         }
         var close = MapSprite("ex_close");
         if(close == null) return;
-        foreach(var img in FindObjectsByType<Image>(FindObjectsInactive.Include, FindObjectsSortMode.None)) {
+        foreach(var img in FindObjectsByType<Image>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) {
             if(img == null || img.sprite == null) continue;
             string n = img.sprite.name;
             if(!(n.StartsWith("Icon_Close") || n == "closeIcon")) continue;
@@ -236,7 +262,7 @@ public partial class RemasterUI
     {
         nlDone.RemoveWhere(x => x == null); nlSkip.RemoveWhere(x => x == null);   // 지워진 글 정리 (목록이 끝없이 커지지 않게)
         float v = NlValue;
-        foreach(var t in FindObjectsByType<TMP_Text>(FindObjectsInactive.Include, FindObjectsSortMode.None)) { NsAttach(t); if(NsIsMiwon(t.font)) NlApply(t, v); }
+        foreach(var t in FindObjectsByType<TMP_Text>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) { NsAttach(t); if(NsIsMiwon(t.font)) NlApply(t, v); }
     }
     // 글 폭 재기 (넓힌 숫자 사이까지): GetPreferredValues(글) 은 전처리를 안 거쳐서 숫자가 많으면 좁게 재요
     //  (2026-11-28 화면 비교 shot_req_25: 레벨 배지 "452" 줄이기 · 강화 창 숫자 줄 사이가 그만큼 틀렸어요)
@@ -245,6 +271,83 @@ public partial class RemasterUI
         if(t == null) return 0f;
         bool sp = NumSpacing.Em != null && t.richText && NsIsMiwon(t.font) && t.GetComponentInParent<TMP_InputField>(true) == null;
         return t.GetPreferredValues(sp ? NumSpacing.I.PreprocessText(s) : s, 99999f, 99999f).x;
+    }
+    // ---- 렉 기록 (2026-12-04 사용자 "모든 창들 렉 걸리는 애들이 있어 · 게임 전체 확인"): 에디터에서만 · Tuning lag_log 1
+    //  ① 한 프레임이 lag_frame_ms (60) 보다 길면 "[렉] 프레임 …ms" + 그 프레임에 오래 걸린 창 업데이트 (1ms 넘은 것) 를 콘솔(Editor.log)에
+    //  ② 창 업데이트 하나가 lag_item_ms (8) 를 넘으면 바로 "[렉] UpdateXxx …ms"
+    readonly System.Diagnostics.Stopwatch lagSw = new System.Diagnostics.Stopwatch();
+    double lagLast;
+    readonly System.Text.StringBuilder lagFrame = new System.Text.StringBuilder(), lagPrev = new System.Text.StringBuilder();
+    bool lagOn;
+    void LagStart()
+    {
+        lagOn = Application.isEditor && Tuning.Get("lag_log", 1f) > 0f;
+        if(!lagOn) return;
+        lagPrev.Clear(); lagPrev.Append(lagFrame); lagFrame.Clear();
+        float dt = Time.unscaledDeltaTime * 1000f;
+        if(dt > Tuning.Get("lag_frame_ms", 60f) && Time.frameCount > 60)
+            Debug.Log($"[렉] 프레임 {dt:0}ms · 창 업데이트: {(lagPrev.Length > 0 ? lagPrev.ToString() : "1ms 넘은 것 없음 (다른 스크립트)")} · 열린 창: {LagOpenPages()}");
+        lagSw.Restart(); lagLast = 0;
+        LagTourTick();
+    }
+    // ---- 렉 투어 (2026-12-04 사용자 "너가 혼자 열면서 확인해 봐"): Tuning dev_lag_tour 숫자 +1 → 창을 하나씩 켜고 (2초) 끄고 (1초) "[렉투어]" 줄을 남겨요 (에디터 · 플레이 중)
+    //  도감은 몬스터 → 증강 일반 · 규칙 · 무기 탭까지. 코루틴 · 람다 없이 (Hot Reload 로 바로 들어가게)
+    const int LagTourCount = 13;
+    static string LagTourPage(int i, out string parent)
+    {
+        parent = i >= 11 ? "Tabs" : "Tabs Above Buttons";
+        switch(i) {
+            case 0: return "Collection"; case 1: return "Gacha Panel"; case 2: return "Shop"; case 3: return "Buffs"; case 4: return "Settings"; case 5: return "Achievement";
+            case 6: return "Attendance Tab"; case 7: return "Daily Gacha"; case 8: return "Package"; case 9: return "LeaderBoards"; case 10: return "Equipment"; case 11: return "Player Info"; default: return "Upgrade Ship";
+        }
+    }
+    float lagTourSeen = -1f, lagTourNext;
+    int lagTourStep = -1, lagTourSub;
+    GameObject lagTourGo;
+    void LagTourTick()
+    {
+        float v = Tuning.Get("dev_lag_tour", 0f);
+        if(lagTourSeen < 0f) lagTourSeen = v;
+        if(v > lagTourSeen) { lagTourSeen = v; lagTourStep = 0; lagTourSub = 0; lagTourNext = Time.unscaledTime + 0.5f; Debug.Log("[렉투어] 시작"); }
+        if(lagTourStep < 0 || Time.unscaledTime < lagTourNext) return;
+        int n = LagTourCount;
+        if(lagTourStep >= n) { Debug.Log("[렉투어] 끝"); lagTourStep = -1; return; }
+        string name = LagTourPage(lagTourStep, out string parent);
+        if(lagTourSub == 0) {   // 열기
+            lagTourGo = GenFindPage(name, parent);
+            if(lagTourGo == null) { Debug.Log("[렉투어] 못 찾음 " + name); lagTourStep++; return; }
+            Debug.Log("[렉투어] 열기 " + name);
+            lagTourGo.SetActive(true); lagTourSub = 1; lagTourNext = Time.unscaledTime + 2f; return;
+        }
+        if(name == "Collection" && lagTourSub >= 1 && lagTourSub <= 4) {   // 도감: 증강 도감 일반 → 규칙 → 무기 → 몬스터로
+            if(lagTourSub == 1) { Debug.Log("[렉투어] 도감 → 증강 일반"); CoSetMode(1); dxTab = 0; }
+            else if(lagTourSub == 2) { Debug.Log("[렉투어] 증강 규칙"); dxTab = 1; coKey = null; coNext = 0f; coContent = null; }
+            else if(lagTourSub == 3) { Debug.Log("[렉투어] 증강 무기"); dxTab = 2; coKey = null; coNext = 0f; coContent = null; }
+            else { Debug.Log("[렉투어] 몬스터 도감으로"); dxTab = 0; CoSetMode(0); }
+            lagTourSub++; lagTourNext = Time.unscaledTime + 2f; return;
+        }
+        // 닫기
+        Debug.Log("[렉투어] 닫기 " + name);
+        if(lagTourGo != null) lagTourGo.SetActive(false);
+        lagTourSub = 0; lagTourStep++; lagTourNext = Time.unscaledTime + 1f;
+    }
+    void LagMark(string name)
+    {
+        if(!lagOn) return;
+        double now = lagSw.Elapsed.TotalMilliseconds, ms = now - lagLast;
+        lagLast = now;
+        if(ms >= 1.0) lagFrame.Append(name).Append(' ').Append(ms.ToString("0.0")).Append("ms ");
+        if(ms >= Tuning.Get("lag_item_ms", 8f)) Debug.Log($"[렉] {name} {ms:0.0}ms · 열린 창: {LagOpenPages()}");
+        lagLast = lagSw.Elapsed.TotalMilliseconds;   // 기록(Debug.Log) 시간은 다음 항목에 안 넣어요
+    }
+    // 열린 창 이름 (Canvas/Tabs Above Buttons 아래 켜진 것)
+    string LagOpenPages()
+    {
+        var t = GameObject.Find("Canvas/Tabs Above Buttons");
+        if(t == null) return "-";
+        var sb = new System.Text.StringBuilder();
+        foreach(Transform c in t.transform) if(c.gameObject.activeInHierarchy) sb.Append(c.name).Append(' ');
+        return sb.Length > 0 ? sb.ToString() : "-";
     }
 }
 

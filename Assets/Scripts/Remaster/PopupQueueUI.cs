@@ -54,7 +54,7 @@ public partial class RemasterUI
         if(why == null) why = PqOtherWindow();
         pqWindow = why != null;
         // 어떤 창이 증강을 막고 있는지 (바뀔 때만 콘솔에) — 켜진 채 남는 창이 있으면 증강이 안 떠서, 찾기 쉽게
-        if(why != pqWhy) { pqWhy = why; if(why != null) Debug.Log($"[창 줄] 열린 창: {why} → 증강 뽑기 · 룰렛은 닫힌 뒤에"); }
+        if(why != pqWhy) { pqWhy = why; if(why != null && Tuning.Get("popup_log", 0f) > 0f) Debug.Log($"[창 줄] 열린 창: {why} → 증강 뽑기 · 룰렛은 닫힌 뒤에"); }
     }
     string pqWhy;
 

@@ -298,7 +298,7 @@ public partial class Enemy : MonoBehaviour
             if(Armor > 0 && baseDamage > 0) {
                 // 증강 v3 (4단계): 갑옷 부수기 · 담금질(언 적) = 방어력 깎기 · 단련 4 = 방어 관통 +
                 double arm = Armor; float pen = armorPen;
-                if(pool) { arm *= aug.ArmorMulV3(this); pen = Mathf.Min(1f, pen + aug.ArmorPenV3); }
+                if(pool) { arm *= aug.ArmorMulV3(this); pen = global::Armor.Stack(pen, aug.ArmorPenV3); }   // 방어 관통 곱 (2026-12-04)
                 baseDamage = System.Math.Max(1L, (long)global::Armor.Apply(baseDamage, arm, pen));
             }
         }

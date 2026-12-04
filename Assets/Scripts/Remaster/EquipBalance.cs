@@ -37,8 +37,8 @@ public static class EquipBalance
     public static float Pen {
         get {
             float p = EquipingManager.Instance != null ? EquipingManager.Instance.Bullet_Speed_Equip : 0f;
-            if(StatsManager.instance != null) p += StatsManager.instance.getStatAmount(StatsData.TypeofStat.Attack_Bullet_Speed) * Tuning.Get("stat_pen_mul", 0.2f);
-            return Mathf.Clamp(p, 0f, 0.9f);
+            if(StatsManager.instance != null) p = Armor.Stack(p, StatsManager.instance.getStatAmount(StatsData.TypeofStat.Attack_Bullet_Speed) * Tuning.Get("stat_pen_mul", 0.2f));
+            return Mathf.Clamp01(p);   // 곱으로 합쳐서 100% 에 안 닿아요 (예전 90% 상한 뺌)
         }
     }
     // 보스 피해 배율: 장비 + 능력치 '보스 피해'(옛 기절 칸, 레벨당 기절 값 × stat_boss_mul) — % 단위

@@ -139,7 +139,11 @@ public static class Armor
     // 장비·증강 관통력이 들어올 자리 (지금은 0)
     public static float PlayerPen => EquipBalance.Pen;   // 장비 '방어 관통' + 능력치 (2026-11-25)
 
-    public static float Pen(TraitsData.WeaponType w)
+    // 방어 관통 합치기 (2026-12-04 사용자 "1 − (1−a)(1−b) 방식으로 · 100% 는 너무 사기"): 더하지 않고 '남은 방어' 를 곱해요 → 100% 에 안 닿아요
+    public static float Stack(float a, float b) => 1f - (1f - Mathf.Clamp01(a)) * (1f - Mathf.Clamp01(b));
+    public static float Pen(TraitsData.WeaponType w) => Stack(BasePen(w), PlayerPen);
+    // 무기 기본 관통 (장비 · 능력치 빼고)
+    public static float BasePen(TraitsData.WeaponType w)
     {
         float p;
         switch(w) {
@@ -156,12 +160,12 @@ public static class Armor
             case TraitsData.WeaponType.Meteor: p = Tuning.Get("pen_meteor", 0.2f); break;
             default: p = 0f; break;
         }
-        return Mathf.Clamp01(p + PlayerPen);
+        return Mathf.Clamp01(p);
     }
 
     // 증강 효과(분열 파편·전염 독·연쇄 등)와 종결 증강
-    public static float EffectPen => Mathf.Clamp01(Tuning.Get("pen_effect", 0.5f) + PlayerPen);
-    public static float UltPen => Mathf.Clamp01(Tuning.Get("pen_ult", 1f) + PlayerPen);
+    public static float EffectPen => Stack(Tuning.Get("pen_effect", 0.5f), PlayerPen);
+    public static float UltPen => Stack(Tuning.Get("pen_ult", 1f), PlayerPen);
 
     public static double Apply(double damage, double armor, float pen)
     {

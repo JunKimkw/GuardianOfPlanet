@@ -8,11 +8,17 @@ using TMPro;
 // - 미리보기 tools/ui_preview/set_preview.js 의 B 와 같은 모양. 판·점 그림은 render_sprites.js 의 es_* (크롬으로 찍음)
 // - 장착 칸 판(Group_Slots)을 아래로 EsGrow 만큼 늘리고, 그 아래 장비 정보·버튼·가방은 그만큼 내려요
 // - 가장 많이 낀 세트 하나를 보여 줘요: 이름 · 점(낀 개수/세트 크기) · 지금 효과(노랑) · 다음 단계 (오른쪽)
+// - 2026-12-04 사용자 A (previews/used/set2_A_single.png · tools/ui_preview/set2_preview.js): 세트가 두 개 켜지면 같은 띠를 한 줄 더 (5px 아래)
+//   그때만 장착 판을 한 줄 (EsRow2 = 30px) 더 늘리고 아래 정보 · 버튼 · 가방을 그만큼 더 내려요 (두 번째 세트가 꺼지면 되돌려요)
 public partial class RemasterUI
 {
     const float EsGrow = 107f;   // 늘리는 높이 (게임 단위) = 띠 위 여백 7 + 띠 75 + 아래 여백 25
     const float EsW = 324f, EsH = 25f, EsPad = 6.9f, EsGap = 5.75f;   // 띠 크기·안쪽 여백·사이 (미리보기 px, 1px = 3단위)
-    RectTransform esMiddle, esBar, esContent;
+    const float EsRow2 = 30f;   // 두 번째 띠 줄 (미리보기 px): 사이 5 + 띠 25
+    RectTransform esMiddle, esBar, esContent, esBar2, esContent2, esDraw;
+    RectTransform esSlots, esInfo, esPreset, esBtns, esBag;
+    HorizontalOrVerticalLayoutGroup esLay;
+    float esOldH, esExtra;   // esExtra = 지금 더 늘린 높이 (게임 단위, 0 또는 EsRow2 × K)
     string esKey;
 
     void UpdateEquipSetBar()
@@ -21,11 +27,34 @@ public partial class RemasterUI
         if(!esMiddle.gameObject.activeInHierarchy) return;
         EqLayout();   // 고른 장비 칸 자리 (원래 코드가 옮겨도 다시)
         string key;
-        if(EquipSets.Best(out var st, out int now)) key = $"{st}_{now}_{Tuning.Get("equip_set_scale", 1f):0.###}";
+        if(EquipSets.Best(out var st, out int now)) {
+            key = $"{st}_{now}_{Tuning.Get("equip_set_scale", 1f):0.###}";
+            if(EquipSets.Second(st, out var st2, out int now2, 1)) key += $"|{st2}_{now2}";
+        }
         else key = "none";
         if(key == esKey && esContent != null) return;
         esKey = key;
         BuildEquipSetBar();
+    }
+
+    // 장착 판을 더 늘리기 · 되돌리기 (SetupEquipSetBar 가 EsGrow 를 늘린 것과 같은 방법 · 차이만큼)
+    void EsSetExtra(float extra)
+    {
+        float d = extra - esExtra;
+        if(Mathf.Abs(d) < 0.01f || esMiddle == null) return;
+        esExtra = extra;
+        esMiddle.sizeDelta += new Vector2(0f, d);
+        // 위 끝은 그대로: 기준점이 가운데면 반만큼 내리고, 정렬 줄 설정 뒤 (기준점 = 위 끝) 엔 그대로 (자리는 ApplyBagLayout 이 매 프레임)
+        esMiddle.anchoredPosition -= new Vector2(0f, d * (1f - esMiddle.pivot.y));
+        if(esSlots != null) esSlots.sizeDelta += new Vector2(0f, d);
+        if(esLay != null) esLay.padding.bottom += Mathf.RoundToInt(d);
+        if(esPreset != null) esPreset.anchoredPosition += new Vector2(0f, d / 2f);
+        if(esInfo != null) esInfo.anchoredPosition -= new Vector2(0f, d / 2f);
+        if(esBtns != null) esBtns.anchoredPosition -= new Vector2(0f, d / 2f);
+        // 가방 (부위 탭 · 칸): 정렬 줄 설정 뒤엔 ApplyBagLayout 이 저장값 (soMidH · soBagTop) 으로 매 프레임 자리를 맞춰서 → 저장값을 같이 고쳐요
+        //  (2026-12-04 사용자 "창이 밑 UI 랑 겹쳐져" — 예전엔 저장값이 그대로라 늘어난 판이 부위 탭을 덮었어요)
+        if(soBag != null) { soMidH += d; soBagTop -= d; }
+        else if(esBag != null) esBag.offsetMax -= new Vector2(0f, d);
     }
 
     // 장비 창 배치 바꾸기 (한 번)
@@ -54,6 +83,7 @@ public partial class RemasterUI
         if(btns != null) btns.anchoredPosition -= new Vector2(0f, g / 2f);
         var bag = mid.parent != null ? mid.parent.Find("Equips") as RectTransform : null;
         if(bag != null) bag.offsetMax -= new Vector2(0f, g);   // 가방 위 끝을 g 내려요
+        esSlots = slots; esLay = lay; esPreset = preset; esInfo = info; esBtns = btns; esBag = bag; esOldH = oldH; esExtra = 0f;   // 두 번째 띠 줄 (EsSetExtra) 용
         // 띠 (장착 칸 판 안, 원래 아래 끝에서 7 아래)
         esBar = Rect("SetBar (remaster)", slots, new Vector2(EsW * K, EsH * K), Vector2.zero);
         esBar.anchorMin = esBar.anchorMax = new Vector2(0f, 1f);
@@ -73,19 +103,41 @@ public partial class RemasterUI
     void BuildEquipSetBar()
     {
         if(esContent != null) Destroy(esContent.gameObject);
+        if(esContent2 != null) { Destroy(esContent2.gameObject); esContent2 = null; }
         esContent = PxBox("Content", esBar, 0f, 0f, EsW, EsH);
+        esDraw = esContent;
         float cy = EsH / 2f;
-        Color dim = Hex("#c9b8ff"), yellow = Hex("#ffe14a"), edge = Hex("#10142a");
+        Color dim = Hex("#c9b8ff");
+        bool two = false;
         if(!EquipSets.Best(out var st, out int now)) {
             var t = PxText(esContent, "세트 효과 없음", EsW / 2f, cy, 9f, dim);   // 2026-12-04 사용자 고름 (예전 "세트 장비를 2개 이상 끼면 세트 효과가 켜져요")
             GameFont(t, false);
-            return;
+        } else {
+            EsRow(st, now);
+            // 두 번째 세트 (2026-12-04 사용자 A): 같은 띠를 한 줄 더 · 장착 판을 그만큼 더 늘려요
+            if(EquipSets.Second(st, out var st2, out int now2, 1)) {
+                two = true;
+                EnsureEsBar2();
+                esContent2 = PxBox("Content", esBar2, 0f, 0f, EsW, EsH);
+                esDraw = esContent2;
+                EsRow(st2, now2);
+                esDraw = esContent;
+            }
         }
+        if(esBar2 != null) esBar2.gameObject.SetActive(two);
+        EsSetExtra(two ? EsRow2 * K : 0f);
+    }
+
+    // 띠 한 줄: 이름 · 점 (낀 개수 / 세트 크기) · 지금 효과 (노랑) · 다 모으면 오른쪽 '세트 완성' — esDraw 안에
+    void EsRow(Equips.SetType st, int now)
+    {
+        float cy = EsH / 2f;
+        Color dim = Hex("#c9b8ff"), yellow = Hex("#ffe14a"), edge = Hex("#10142a");
         int size = EquipSets.SizeOf(st);
         float x = EsPad;
         x = EsSeg(EquipSets.SetName(st), x, cy, 10.9f, Color.white, edge, true) + EsGap;
         // 점: 미리보기 14px(+여백 1.5×2) → 8px, 한 칸 9.8px
-        for(int k = 0; k < size; k++) Plate(esContent, k < now ? "es_pip_on" : "es_pip_off", x + 0.85f + k * 9.8f, cy - 4f, 8f, 8f, 0f);
+        for(int k = 0; k < size; k++) Plate(esDraw, k < now ? "es_pip_on" : "es_pip_off", x + 0.85f + k * 9.8f, cy - 4f, 8f, 8f, 0f);
         x += size * 9.8f + EsGap;
         if(now >= 2) EsSeg(EquipSets.TierText(st, Mathf.Min(now, size)), x, cy, 10.35f, yellow, edge, true);
         else EsSeg($"2개부터 {EquipSets.TierText(st, 2)}", x, cy, 9f, dim, edge, false);
@@ -93,10 +145,27 @@ public partial class RemasterUI
         if(now >= size) EsSeg("세트 완성", EsW - EsPad, cy, 8.05f, yellow, edge, false, true);
     }
 
+    // 두 번째 띠 (첫 띠 바로 아래 5px · 같은 그림 · 누르면 그 세트 창)
+    void EnsureEsBar2()
+    {
+        if(esBar2 != null || esSlots == null) return;
+        esBar2 = Rect("SetBar2 (remaster)", esSlots, new Vector2(EsW * K, EsH * K), Vector2.zero);
+        esBar2.anchorMin = esBar2.anchorMax = new Vector2(0f, 1f);
+        esBar2.pivot = new Vector2(0f, 1f);
+        esBar2.anchoredPosition = new Vector2(esBar.anchoredPosition.x, -(esOldH + 7f + EsRow2 * K));
+        esBar2.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+        Plate(esBar2, "es_bar", 0f, 0f, EsW, EsH, 0f);
+        JobHit(esBar2, "Hit", 0f, 0f, EsW, EsH, () => {
+            if(!EquipSets.Best(out var t, out _) || !EquipSets.Second(t, out var t2, out _, 1)) return;
+            if(SoundManager.Instance != null) SoundManager.Instance.playClickSFX();
+            ShowSetInfo(t2);
+        });
+    }
+
     // 글자 하나 놓기 (왼쪽 끝 x, right 면 오른쪽 끝 x). 게임 글꼴로 바꾼 뒤 실제 폭으로 다시 맞춰요. 돌려주는 값 = 오른쪽 끝 x
     float EsSeg(string s, float x, float cy, float size, Color c, Color edge, bool outline, bool right = false)
     {
-        var t = PxText(esContent, s, x, cy, size, c, outline ? 1f : 0f, edge, right ? TextAlignmentOptions.Right : TextAlignmentOptions.Left);
+        var t = PxText(esDraw != null ? esDraw : esContent, s, x, cy, size, c, outline ? 1f : 0f, edge, right ? TextAlignmentOptions.Right : TextAlignmentOptions.Left);
         if(outline) GameFont(t, true, edge); else GameFont(t, false);
         t.color = c;
         float w = t.GetPreferredValues(s, 99999f, 99999f).x / K;
@@ -166,10 +235,14 @@ public partial class RemasterUI
             bool on = now >= n, sel = n == Mathf.Min(now, size);
             float y = wy + 118.45f + k * rowStep, x = wx + 13.8f;
             Plate(box, sel ? "es_row_sel" : on ? "es_row_on" : "es_row_off", x, y, 248.4f, 25.3f, 0f);
-            Plate(box, on ? "es_n_on" : "es_n_off", x + 4.6f, y + 4f, 35.65f, 14.95f, 0f);
-            var nt = PxText(box, $"{n}개", x + 4.6f + 17.8f, y + 11.5f, 8.6f, on ? Color.white : Hex("#8a97b8"));
-            if(on) StyleBtnText(nt, 8.6f, OnGreen); else GameFont(nt, false);
             bool edge = on && !sel;
+            // 'n개' = 칩 없이 큰 글자 + 세로 구분선 (2026-12-04 사용자 C · previews/used/set_tier_C_single.png · set_tier_preview.js)
+            //  글자 11.5 (왼쪽 x + 8, 줄 가운데) · 지금 줄 #3a2000 · 켜짐 흰색 + 남색 외곽선 1.1 · 잠김 #9fb0d8 / 구분선 1.3 × 14 (x + 40.5)
+            var nt = PxText(box, $"{n}개", x + 8f, y + 12.65f, 11.5f, sel ? Hex("#3a2000") : on ? Color.white : Hex("#9fb0d8"), edge ? 1.1f : 0f, Navy, TextAlignmentOptions.Left);
+            GameFont(nt, edge);
+            var div = PxAt("TierDiv", box, x + 40.5f + 0.65f, y + 12.65f, 1.3f, 14f).gameObject.AddComponent<Image>();
+            div.color = sel ? new Color(58f / 255f, 32f / 255f, 0f, 0.35f) : on ? new Color(1f, 1f, 1f, 0.35f) : new Color(159f / 255f, 176f / 255f, 216f / 255f, 0.25f);
+            div.raycastTarget = false;
             var tt = PxText(box, EquipSets.TierText(st, n), x + 48.3f, y + 12.65f, 10.9f, sel ? Hex("#3a2000") : on ? Color.white : Hex("#9fb0d0"), edge ? 1f : 0f, Navy, TextAlignmentOptions.Left);
             GameFont(tt, edge);
             var ic = PxIcon(box, on ? "Icon_Check03_l" : "Icon_Lock03", x + 248.4f - 6.9f - 7.5f, y + 12.1f, 14.95f);
@@ -228,7 +301,13 @@ public partial class RemasterUI
             for(int i = 0; i < tg.objectsToSwap.Count && idx < 0; i++)
                 if(tg.objectsToSwap[i] != null && f.transform.IsChildOf(tg.objectsToSwap[i].transform)) idx = i;
             if(idx < 0) continue;
-            foreach(var b in tg.tabButtons) if(b != null && b.transform.GetSiblingIndex() == idx) { tg.SelectTabbyIndex(b); break; }
+            // 2026-12-04 사용자 "장착 칸 누르면 이동하는데 부위 탭 줄이 안 바뀌어" → 진짜 탭 누르기와 똑같이 (TabButton · Button 의 누르기를 모두 불러요)
+            foreach(var b in tg.tabButtons) if(b != null && b.transform.GetSiblingIndex() == idx) {
+                if(UnityEngine.EventSystems.EventSystem.current != null)
+                    UnityEngine.EventSystems.ExecuteEvents.Execute(b.gameObject, new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current), UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
+                else tg.SelectTabbyIndex(b);
+                break;
+            }
             break;
         }
         yield return null;   // 탭이 켜지고 칸 배치가 끝나게
@@ -279,6 +358,7 @@ public partial class RemasterUI
     // 가방을 크게 (2026-11-26 사용자: "장비가 너무 안 보여, 장비가 메인이 돼야") — 위 장비 정보 영역을 위 기준으로 줄이고 가방을 그만큼 올려요
     RectTransform soBag;
     float soMidH, soBagTop, soMidTop, soMenuH;
+    float soBtnUp;   // 장착 · 강화 · 합성 버튼 줄을 올린 만큼 (게임 단위, equip_btn_up)
     RectTransform soPanel;
     readonly System.Collections.Generic.List<RectTransform> soViews = new System.Collections.Generic.List<RectTransform>();
 
@@ -315,6 +395,8 @@ public partial class RemasterUI
             if(-midY < need) { float push = need + midY; midY -= push; bagTop -= push; }
         }
         if(Mathf.Abs(soBag.offsetMax.y - bagTop) > 0.01f) soBag.offsetMax = new Vector2(soBag.offsetMax.x, bagTop);
+        // 장착 · 강화 · 합성 버튼 줄을 위로 (2026-12-04 사용자 "세 버튼 높이 좀만 올려 줘") — 바뀐 만큼만 더해요 (다른 코드의 += 와 같이 써도 되게)
+        if(esBtns != null) { float up = Tuning.Get("equip_btn_up", 18f); if(Mathf.Abs(up - soBtnUp) > 0.01f) { esBtns.anchoredPosition += new Vector2(0f, up - soBtnUp); soBtnUp = up; } }
         if(Mathf.Abs(esMiddle.anchoredPosition.y - midY) > 0.01f) esMiddle.anchoredPosition = new Vector2(esMiddle.anchoredPosition.x, midY);
         // 판 양옆 넓히기 (위 영역 바깥으로 equip_top_panel_wide 씩, 단위)
         if(soPanel != null) {

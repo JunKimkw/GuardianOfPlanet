@@ -133,13 +133,27 @@ public partial class RemasterUI
 
     // 예전 페이지 찾기 (이름 + 부모 이름). 못 찾으면 1초 뒤에 다시 (매 프레임 장면 전체를 뒤지지 않게)
     readonly Dictionary<string, float> genFindNext = new Dictionary<string, float>();
+    // 렉 줄이기 (2026-12-04 렉 기록: 못 찾은 창마다 1초에 한 번씩 장면 전체를 훑어 14ms 씩 걸렸어요)
+    //  → 장면 전체 목록(부모 이름/이름 → 물건)을 한 번 만들어 두고 같이 써요 · 목록은 최소 3초에 한 번만 새로 · 계속 못 찾는 창은 1 → 2 → 4 … 30초 간격으로만 다시 찾아요
+    readonly Dictionary<string, GameObject> genIndex = new Dictionary<string, GameObject>();
+    readonly Dictionary<string, int> genMiss = new Dictionary<string, int>();
+    float genIndexAt = -99f;
     GameObject GenFindPage(string name, string parentName)
     {
         string key = parentName + "/" + name;
+        if(genIndex.TryGetValue(key, out var hit) && hit != null) return hit;
         if(genFindNext.TryGetValue(key, out float t) && Time.unscaledTime < t) return null;
-        genFindNext[key] = Time.unscaledTime + 1f;
-        foreach(var tr in FindObjectsByType<Transform>(FindObjectsInactive.Include))
-            if(tr.name == name && tr.parent != null && tr.parent.name == parentName) return tr.gameObject;
+        int miss = genMiss.TryGetValue(key, out var m) ? m : 0;
+        genFindNext[key] = Time.unscaledTime + Mathf.Min(30f, Mathf.Pow(2f, miss));
+        if(Time.unscaledTime - genIndexAt > 3f) {
+            genIndexAt = Time.unscaledTime;
+            genIndex.Clear();
+            foreach(var tr in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if(tr.parent != null) { string k = tr.parent.name + "/" + tr.name; if(!genIndex.ContainsKey(k)) genIndex[k] = tr.gameObject; }
+        }
+        if(genIndex.TryGetValue(key, out hit) && hit != null) { genMiss.Remove(key); return hit; }
+        genMiss[key] = miss + 1;
+        if(miss + 1 == 4 && Application.isEditor && Tuning.Get("lag_log", 1f) > 0f) Debug.Log("[렉] 계속 못 찾는 창: " + key);   // 이런 창은 찾을 때마다 장면 목록을 새로 만들어요
         return null;
     }
 

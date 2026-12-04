@@ -652,38 +652,39 @@ public partial class RemasterUI : MonoBehaviour
     }
     void Update()
     {
-        UpdatePopupQueue();      // 창 줄 세우기: 공지 창 한 번에 하나 · 증강은 창이 다 닫힌 뒤 (PopupQueueUI.cs, 2026-12-01)
-        UpdateNoticeRestyle();   // 게임 전체 안내 창 B안 (NoticeRestyleUI.cs)
-        UpdateAdCard();          // 모든 광고 보기 = 광고 카드 A (AdCardUI.cs, 2026-11-28)
-        UpdateGlobalStyle();     // 게임 전체 스크롤 흐림 · 회색 닫기 (GlobalStyleUI.cs, 2026-11-28)
-        UpdateShotRequest();     // Claude 의 스크린샷 요청 (GlobalStyleUI.cs, 에디터만)
-        if(mgr != null && mgr.Loaded) { UpdatePlanetMap(); UpdateWeaponJob(); UpdateEquipSetBar(); UpdateEquipSortBar(); UpdateEquipFill(); UpdateEquipUpB(); UpdateAutoDismantle(); UpdatePageSlides();
-            UpdateInfoSheet();      // 정보 창 A3 (InfoSheetUI.cs)
-            UpdateGachaSheet();     // 뽑기 = 원래 그림으로 밑에서 올라오는 판 (GachaSheetUI.cs) — 2026-11-28 점검: 위 줄 주석에 묻혀 안 불리고 있었어요
-            UpdateCollectionSheet();   // 도감 A안 = 원래 칸으로 밑에서 올라오는 판 (CollectionSheetUI.cs)
-            UpdateMainDrawer();     // 메인 화면 C안 끌어올리는 서랍 (MainDrawerUI.cs)
-            UpdatePlanetBtns();     // 행성 스테이지 아래 일시 정지 · 속도 네모 버튼 B (PlanetBtnUI.cs, 2026-12-04)
-            UpdateBossHp();         // 보스 체력 L = 위쪽 굵은 막대 + 해골 메달 (BossHpUI.cs, 2026-11-30)
-            UpdateBuffTree();       // 행성 버프 = 30칸 뿌리 트리 (BuffTreeUI.cs, 2026-11-30) — buff_tree 0 이면 예전 창
-            UpdateAsteroid();       // 소행성대 화면 (AsteroidUI.cs, 2026-11-30)
-            UpdateDungeonSheet();   // 던전 B안 = 밑에서 올라오는 판 + 목록 + 입장 창 (DungeonSheetUI.cs)
-            UpdateAttendGacha();    // 출석 A · 일일 뽑기 A = 밑에서 올라오는 판 (AttendGachaUI.cs, 2026-11-28)
-            UpdateQuestSheet();     // 퀘스트 A = 밑에서 올라오는 판 (QuestSheetUI.cs, 2026-11-28)
-            UpdateShopRestyle();    // 상점 A = 원래 상점 색만 남색으로 (ShopRestyleUI.cs, 2026-11-28)
-            UpdateShopSheet();      // 상점 A = 새로 그린 전체 화면 (ShopSheetUI.cs, 2026-11-28)
-            UpdateShopDone();       // 상점 구매 완료 B (ShopDoneUI.cs, 2026-11-29)
-            UpdateRewardCard();     // 옛 보상 창 5곳 → 광고 카드 모양 (RewardCardUI.cs, 2026-11-29)
-            if(Tuning.Get("ranking_b_tier", 1f) > 0f && Tuning.Get("ui_new_pages", 0f) <= 0f) UpdateRankingPage();   // 랭킹 B + 등급은 따로 켜요 (2026-11-29 사용자 "랭킹 B + 등급") — 다른 덮는 페이지는 그대로 꺼 둬요
-            if(Tuning.Get("settings_c", 1f) > 0f && Tuning.Get("ui_new_pages", 0f) <= 0f) UpdateSettingsC();   // 설정 C + 구매 내역 A (SettingsCUI.cs, 2026-11-29)
-            UpdateArtTest();        // 새 그림 시험: AI 로 그린 적을 일반 적에 씌워 봐요 (ArtTestUI.cs, 2026-11-29)
-            UpdatePixelShip();      // 새 픽셀 우주선 A '가디언' (PixelShip.cs, 2026-11-30) — pixel_ship 0 이면 원래 그림
+        LagStart();   // 렉 기록 (GlobalStyleUI.cs · 에디터 · lag_log)
+        UpdatePopupQueue(); LagMark("UpdatePopupQueue");      // 창 줄 세우기: 공지 창 한 번에 하나 · 증강은 창이 다 닫힌 뒤 (PopupQueueUI.cs, 2026-12-01)
+        UpdateNoticeRestyle(); LagMark("UpdateNoticeRestyle");   // 게임 전체 안내 창 B안 (NoticeRestyleUI.cs)
+        UpdateAdCard(); LagMark("UpdateAdCard");          // 모든 광고 보기 = 광고 카드 A (AdCardUI.cs, 2026-11-28)
+        UpdateGlobalStyle(); LagMark("UpdateGlobalStyle");     // 게임 전체 스크롤 흐림 · 회색 닫기 (GlobalStyleUI.cs, 2026-11-28)
+        UpdateShotRequest(); LagMark("UpdateShotRequest");     // Claude 의 스크린샷 요청 (GlobalStyleUI.cs, 에디터만)
+        if(mgr != null && mgr.Loaded) { UpdatePlanetMap(); LagMark("UpdatePlanetMap"); UpdateWeaponJob(); LagMark("UpdateWeaponJob"); UpdateEquipSetBar(); LagMark("UpdateEquipSetBar"); UpdateEquipSortBar(); LagMark("UpdateEquipSortBar"); UpdateEquipFill(); LagMark("UpdateEquipFill"); UpdateEquipUpB(); LagMark("UpdateEquipUpB"); UpdateAutoDismantle(); LagMark("UpdateAutoDismantle"); UpdatePageSlides(); LagMark("UpdatePageSlides");
+            UpdateInfoSheet(); LagMark("UpdateInfoSheet");      // 정보 창 A3 (InfoSheetUI.cs)
+            UpdateGachaSheet(); LagMark("UpdateGachaSheet");     // 뽑기 = 원래 그림으로 밑에서 올라오는 판 (GachaSheetUI.cs) — 2026-11-28 점검: 위 줄 주석에 묻혀 안 불리고 있었어요
+            UpdateCollectionSheet(); LagMark("UpdateCollectionSheet");   // 도감 A안 = 원래 칸으로 밑에서 올라오는 판 (CollectionSheetUI.cs)
+            UpdateMainDrawer(); LagMark("UpdateMainDrawer");     // 메인 화면 C안 끌어올리는 서랍 (MainDrawerUI.cs)
+            UpdatePlanetBtns(); LagMark("UpdatePlanetBtns");     // 행성 스테이지 아래 일시 정지 · 속도 네모 버튼 B (PlanetBtnUI.cs, 2026-12-04)
+            UpdateBossHp(); LagMark("UpdateBossHp");         // 보스 체력 L = 위쪽 굵은 막대 + 해골 메달 (BossHpUI.cs, 2026-11-30)
+            UpdateBuffTree(); LagMark("UpdateBuffTree");       // 행성 버프 = 30칸 뿌리 트리 (BuffTreeUI.cs, 2026-11-30) — buff_tree 0 이면 예전 창
+            UpdateAsteroid(); LagMark("UpdateAsteroid");       // 소행성대 화면 (AsteroidUI.cs, 2026-11-30)
+            UpdateDungeonSheet(); LagMark("UpdateDungeonSheet");   // 던전 B안 = 밑에서 올라오는 판 + 목록 + 입장 창 (DungeonSheetUI.cs)
+            UpdateAttendGacha(); LagMark("UpdateAttendGacha");    // 출석 A · 일일 뽑기 A = 밑에서 올라오는 판 (AttendGachaUI.cs, 2026-11-28)
+            UpdateQuestSheet(); LagMark("UpdateQuestSheet");     // 퀘스트 A = 밑에서 올라오는 판 (QuestSheetUI.cs, 2026-11-28)
+            UpdateShopRestyle(); LagMark("UpdateShopRestyle");    // 상점 A = 원래 상점 색만 남색으로 (ShopRestyleUI.cs, 2026-11-28)
+            UpdateShopSheet(); LagMark("UpdateShopSheet");      // 상점 A = 새로 그린 전체 화면 (ShopSheetUI.cs, 2026-11-28)
+            UpdateShopDone(); LagMark("UpdateShopDone");       // 상점 구매 완료 B (ShopDoneUI.cs, 2026-11-29)
+            UpdateRewardCard(); LagMark("UpdateRewardCard");     // 옛 보상 창 5곳 → 광고 카드 모양 (RewardCardUI.cs, 2026-11-29)
+            if(Tuning.Get("ranking_b_tier", 1f) > 0f && Tuning.Get("ui_new_pages", 0f) <= 0f) UpdateRankingPage(); LagMark("UpdateRankingPage");   // 랭킹 B + 등급은 따로 켜요 (2026-11-29 사용자 "랭킹 B + 등급") — 다른 덮는 페이지는 그대로 꺼 둬요
+            if(Tuning.Get("settings_c", 1f) > 0f && Tuning.Get("ui_new_pages", 0f) <= 0f) UpdateSettingsC(); LagMark("UpdateSettingsC");   // 설정 C + 구매 내역 A (SettingsCUI.cs, 2026-11-29)
+            UpdateArtTest(); LagMark("UpdateArtTest");        // 새 그림 시험: AI 로 그린 적을 일반 적에 씌워 봐요 (ArtTestUI.cs, 2026-11-29)
+            UpdatePixelShip(); LagMark("UpdatePixelShip");      // 새 픽셀 우주선 A '가디언' (PixelShip.cs, 2026-11-30) — pixel_ship 0 이면 원래 그림
             mgr.DebugArenaPatrolTick();   // 테스트실 '적 왕복' (WeaponAugments.cs)
-            UpdatePixelMob();       // 1 베헤모스 일반 적 = 새 픽셀 짐승 (PixelMob.cs, 2026-11-30) — pixel_mob 0 이면 원래
-            UpdateHitHp();          // 맞았을 때만 HP 막대 + 붉은 가장자리 (HitHpBarUI.cs, 2026-11-30)
-            UpdatePixelGround();    // 행성 픽셀 바닥 (PixelGround.cs, 2026-11-30) — pixel_ground 0 이면 원래 배경
+            UpdatePixelMob(); LagMark("UpdatePixelMob");       // 1 베헤모스 일반 적 = 새 픽셀 짐승 (PixelMob.cs, 2026-11-30) — pixel_mob 0 이면 원래
+            UpdateHitHp(); LagMark("UpdateHitHp");          // 맞았을 때만 HP 막대 + 붉은 가장자리 (HitHpBarUI.cs, 2026-11-30)
+            UpdatePixelGround(); LagMark("UpdatePixelGround");    // 행성 픽셀 바닥 (PixelGround.cs, 2026-11-30) — pixel_ground 0 이면 원래 배경
             // 새로 덮는 페이지 창(뽑기·던전·도감·버프·랭킹·설정)은 꺼 둬요 — 2026-11-27 사용자 "다른 창은 다 원래대로 돌려 두고, 원래 UI 를 이용해서".
             //  코드는 남겨 두고 ui_new_pages 1 이면 다시 켜져요 (켜고 끄면 플레이 다시 시작)
-            if(Tuning.Get("ui_new_pages", 0f) > 0f) { UpdateGachaPage(); UpdateDungeonPage(); UpdateCollectionPage(); UpdateBuffPage(); UpdateRankingPage(); UpdateSettingsPage(); }
+            if(Tuning.Get("ui_new_pages", 0f) > 0f) { UpdateGachaPage(); LagMark("UpdateGachaPage"); UpdateDungeonPage(); LagMark("UpdateDungeonPage"); UpdateCollectionPage(); LagMark("UpdateCollectionPage"); UpdateBuffPage(); LagMark("UpdateBuffPage"); UpdateRankingPage(); LagMark("UpdateRankingPage"); UpdateSettingsPage(); LagMark("UpdateSettingsPage"); }
         }   // 무기 전직 (WeaponJobUI.cs)   // 행성 지도 (A안, PlanetMapUI.cs)
         hudTimer -= Time.unscaledDeltaTime;
         if(hudTimer > 0) return;

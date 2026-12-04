@@ -70,7 +70,7 @@ public static class EquipRecommend
                     main = isMain,
                     add = (double)w.BaseDamage * w.DamageMultiplier,
                     rest = WeaponBase.Ratio(w.Side) * AugmentManager.AbyssWeaponMul(w.Side) * (1.0 + WeaponJob.Level(w.JobType) * WeaponJob.DamagePer),
-                    pen = Mathf.Clamp01(Armor.Pen(w.JobType) - Armor.PlayerPen),   // 무기 관통만 (장비 관통은 조합마다 더해요)
+                    pen = Armor.BasePen(w.JobType),   // 무기 관통만 (장비 관통은 조합마다 더해요)
                 });
             }
         }
@@ -86,7 +86,7 @@ public static class EquipRecommend
         for(int i = 0; i < 5; i++) {
             int k = L[i]; if(k < 0) continue;
             var o = c.st[i][k];
-            s.flat += o.flat; s.pct += o.pct; s.asp += o.asp; s.cc += o.cc; s.cd += o.cd; s.boss += o.boss; s.pen += o.pen;
+            s.flat += o.flat; s.pct += o.pct; s.asp += o.asp; s.cc += o.cc; s.cd += o.cd; s.boss += o.boss; s.pen = Armor.Stack((float)s.pen, (float)o.pen);
         }
         for(int i = 0; i < 5; i++) {
             int k = L[i]; if(k < 0) continue;
@@ -105,7 +105,7 @@ public static class EquipRecommend
                 case EquipSets.Theme.Crit: s.cc += v; break;
                 case EquipSets.Theme.CritDamage: s.cd += v; break;
                 case EquipSets.Theme.Boss: s.boss += v; break;
-                case EquipSets.Theme.Pen: s.pen += v; break;
+                case EquipSets.Theme.Pen: s.pen = Armor.Stack((float)s.pen, (float)v); break;
             }
         }
         double a = (s.flat + c.atkBase) * c.statMul * c.star;
@@ -125,7 +125,7 @@ public static class EquipRecommend
         power = (main + s1 + s2) * asp * (1.0 + p * (1.0 + cd));
         // 보스: 1발마다 (치명 · 아닌 때) × 보스 피해 → 방어력 깎기 (Enemy.OnHit 순서)
         double bm = 1.0 + System.Math.Max(0.0, c.bossBase + s.boss) / 100.0;
-        float pen = Mathf.Clamp((float)(c.penBase + s.pen), 0f, 0.9f);
+        float pen = Armor.Stack((float)c.penBase, (float)s.pen);   // 방어 관통 곱 (2026-12-04)
         boss = (BossHit(c, iM, a, eq, bm, pen, p, cd) + BossHit(c, i1, a, eq, bm, pen, p, cd) + BossHit(c, i2, a, eq, bm, pen, p, cd)) * asp;
     }
     // 무기 하나가 보스에게 1발에 주는 피해 (평균: 치명 아닐 때 · 치명일 때 × (2 + 치명 피해), 방어력은 다 곱한 뒤에)
@@ -133,7 +133,7 @@ public static class EquipRecommend
     {
         if(i < 0) return 0.0;
         double d = (a + c.w[i].add) * c.w[i].rest * eq * bm;
-        double ar = c.armor * (1.0 - Mathf.Clamp01(c.w[i].pen + pen));
+        double ar = c.armor * (1.0 - Armor.Stack(c.w[i].pen, pen));
         return (1.0 - p) * Armor.Apply(d, ar, 0f) + p * Armor.Apply(d * (2.0 + cd), ar, 0f);
     }
 

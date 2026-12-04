@@ -118,7 +118,7 @@ public class EquipingManager : MonoBehaviour
         if(Ring.equipment != null) {
             Attack_Damage_Equip += Ring.equipment.equipData.FinalOption.option.damage;
             Attack_DamagePercent_Equip += Ring.equipment.equipData.FinalOption.option.damagePercent;
-            Bullet_Speed_Equip += Ring.equipment.equipData.FinalOption.option.BulletSpeed;
+            Bullet_Speed_Equip = Armor.Stack(Bullet_Speed_Equip, Ring.equipment.equipData.FinalOption.option.BulletSpeed);   // 방어 관통 = 1 − (1−a)(1−b) (2026-12-04 사용자)
             Attack_Speed_Equip += Ring.equipment.equipData.FinalOption.option.AttackSpeed;
             Critical_Chance_Equip += Ring.equipment.equipData.FinalOption.option.CritChance;
             Critical_Damage_Equip += Ring.equipment.equipData.FinalOption.option.CritDamage;
@@ -131,7 +131,7 @@ public class EquipingManager : MonoBehaviour
         if(Necklace.equipment != null) {
             Attack_Damage_Equip += Necklace.equipment.equipData.FinalOption.option.damage;
             Attack_DamagePercent_Equip += Necklace.equipment.equipData.FinalOption.option.damagePercent;
-            Bullet_Speed_Equip += Necklace.equipment.equipData.FinalOption.option.BulletSpeed;
+            Bullet_Speed_Equip = Armor.Stack(Bullet_Speed_Equip, Necklace.equipment.equipData.FinalOption.option.BulletSpeed);   // 방어 관통 = 1 − (1−a)(1−b) (2026-12-04 사용자)
             Attack_Speed_Equip += Necklace.equipment.equipData.FinalOption.option.AttackSpeed;
             Critical_Chance_Equip += Necklace.equipment.equipData.FinalOption.option.CritChance;
             Critical_Damage_Equip += Necklace.equipment.equipData.FinalOption.option.CritDamage;
@@ -144,7 +144,7 @@ public class EquipingManager : MonoBehaviour
         if(Accessory.equipment != null) {
             Attack_Damage_Equip += Accessory.equipment.equipData.FinalOption.option.damage;
             Attack_DamagePercent_Equip += Accessory.equipment.equipData.FinalOption.option.damagePercent;
-            Bullet_Speed_Equip += Accessory.equipment.equipData.FinalOption.option.BulletSpeed;
+            Bullet_Speed_Equip = Armor.Stack(Bullet_Speed_Equip, Accessory.equipment.equipData.FinalOption.option.BulletSpeed);   // 방어 관통 = 1 − (1−a)(1−b) (2026-12-04 사용자)
             Attack_Speed_Equip += Accessory.equipment.equipData.FinalOption.option.AttackSpeed;
             Critical_Chance_Equip += Accessory.equipment.equipData.FinalOption.option.CritChance;
             Critical_Damage_Equip += Accessory.equipment.equipData.FinalOption.option.CritDamage;
@@ -157,7 +157,7 @@ public class EquipingManager : MonoBehaviour
         if(Relics.equipment != null) {
             Attack_Damage_Equip += Relics.equipment.equipData.FinalOption.option.damage;
             Attack_DamagePercent_Equip += Relics.equipment.equipData.FinalOption.option.damagePercent;
-            Bullet_Speed_Equip += Relics.equipment.equipData.FinalOption.option.BulletSpeed;
+            Bullet_Speed_Equip = Armor.Stack(Bullet_Speed_Equip, Relics.equipment.equipData.FinalOption.option.BulletSpeed);   // 방어 관통 = 1 − (1−a)(1−b) (2026-12-04 사용자)
             Attack_Speed_Equip += Relics.equipment.equipData.FinalOption.option.AttackSpeed;
             Critical_Chance_Equip += Relics.equipment.equipData.FinalOption.option.CritChance;
             Critical_Damage_Equip += Relics.equipment.equipData.FinalOption.option.CritDamage;
@@ -170,7 +170,7 @@ public class EquipingManager : MonoBehaviour
         if(Book.equipment != null) {
             Attack_Damage_Equip += Book.equipment.equipData.FinalOption.option.damage;
             Attack_DamagePercent_Equip += Book.equipment.equipData.FinalOption.option.damagePercent;
-            Bullet_Speed_Equip += Book.equipment.equipData.FinalOption.option.BulletSpeed;
+            Bullet_Speed_Equip = Armor.Stack(Bullet_Speed_Equip, Book.equipment.equipData.FinalOption.option.BulletSpeed);   // 방어 관통 = 1 − (1−a)(1−b) (2026-12-04 사용자)
             Attack_Speed_Equip += Book.equipment.equipData.FinalOption.option.AttackSpeed;
             Critical_Chance_Equip += Book.equipment.equipData.FinalOption.option.CritChance;
             Critical_Damage_Equip += Book.equipment.equipData.FinalOption.option.CritDamage;

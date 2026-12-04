@@ -185,7 +185,7 @@ public static class EquipSets
                 case Theme.Crit: m.Critical_Chance_Equip += v; break;
                 case Theme.CritDamage: m.Critical_Damage_Equip += v; break;
                 case Theme.Boss: m.StunPower_Equip += v; break;      // 보스 피해 칸 (EquipBalance.BossMul)
-                case Theme.Pen: m.Bullet_Speed_Equip += v; break;    // 방어 관통 칸 (EquipBalance.Pen)
+                case Theme.Pen: m.Bullet_Speed_Equip = Armor.Stack(m.Bullet_Speed_Equip, v); break;    // 방어 관통 칸 (EquipBalance.Pen)
                 case Theme.Gold: m.ExtraGold_Equip += v; break;
                 case Theme.Exp: m.ExtraEXP_Equip += v; break;
             }
@@ -229,6 +229,18 @@ public static class EquipSets
             if(kv.Value > now || (kv.Value == now && p > bp)) { t = kv.Key; now = kv.Value; bp = p; }
         }
         return now > 0;
+    }
+    // 두 번째로 많이 낀 세트 (2026-12-04 사용자 A "세트 2개 보여 주기 = 띠 두 줄"): first 가 아닌 세트 중 min 개 이상 낀 것 · 같은 개수면 효과가 큰 것
+    //  장비 창 띠는 min 1 (사용자 "한 줄밖에 안 떠" → 1개만 낀 세트도 '2개부터 …' 로) · 정보 창은 켜진 세트만 (2)
+    public static bool Second(Equips.SetType first, out Equips.SetType t, out int now, int min = 2)
+    {
+        t = Equips.SetType.None; now = 0; float bp = -1f;
+        foreach(var kv in counts) {
+            if(kv.Key == first || kv.Value < min || SizeOf(kv.Key) < 2) continue;
+            float p = Power(kv.Key, kv.Value);
+            if(kv.Value > now || (kv.Value == now && p > bp)) { t = kv.Key; now = kv.Value; bp = p; }
+        }
+        return now >= min;
     }
     // 세트 창 부위 칸: 부위 순서대로 (부위 번호, 그 세트 장비 그림)
     // owned = 그 부위의 이 세트 장비를 하나라도 가방에 가졌나 (2026-11-26 사용자: 안 가진 장비는 검게)

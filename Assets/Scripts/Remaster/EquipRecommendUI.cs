@@ -107,7 +107,7 @@ public partial class RemasterUI
     static readonly string[] RqGradeName = { "일반", "레어", "에픽", "유니크", "전설", "고대" };
     static readonly string[] RqGradeText = { "#82a0ab", "#35fbff", "#ff8aff", "#fffe00", "#ff8f9c", "#ff8d00" };   // 등급 글 = 장비 칸(mg_cell) 그림의 밝은 색
 
-    struct RqLay { public List<int> rows; public bool best, hasSet; public Equips.SetType set; public int setNow, setRec; public float r0, by, ph; }
+    struct RqLay { public List<int> rows; public bool best, hasSet, hasSet2; public Equips.SetType set, set2; public int setNow, setRec, setNow2, setRec2; public float r0, by, ph; }
 
     RqLay RqLayoutOf(EquipRecommend.Result r, int tab)
     {
@@ -116,13 +116,14 @@ public partial class RemasterUI
         L.best = L.rows.Count == 0;
         L.r0 = 110f + (tab == 1 ? 14f : 0f);
         if(!L.best) L.hasSet = RqSetChange(r, out L.set, out L.setNow, out L.setRec);
-        L.by = L.best ? L.r0 + 64f + 14f : L.r0 + L.rows.Count * 44f + (L.hasSet ? 24f : -4f) + 14f;
+        if(L.hasSet) L.hasSet2 = RqSetChange(r, out L.set2, out L.setNow2, out L.setRec2, L.set);   // 두 번째 세트 줄 (2026-12-04 사용자 A "띠 두 줄")
+        L.by = L.best ? L.r0 + 64f + 14f : L.r0 + L.rows.Count * 44f + (L.hasSet ? 24f : -4f) + (L.hasSet2 ? 28f : 0f) + 14f;
         L.ph = L.by + 44f + (L.best ? 18f : 24f);
         return L;
     }
 
-    // 추천에서 새로 맞거나 늘어나는 세트 중 가장 센 것
-    static bool RqSetChange(EquipRecommend.Result r, out Equips.SetType set, out int now, out int rec)
+    // 추천에서 새로 맞거나 늘어나는 세트 중 가장 센 것 (skip = 이미 보여 준 세트는 빼고 · 두 번째 줄용)
+    static bool RqSetChange(EquipRecommend.Result r, out Equips.SetType set, out int now, out int rec, Equips.SetType skip = Equips.SetType.None)
     {
         var a = new Dictionary<Equips.SetType, int>(); var b = new Dictionary<Equips.SetType, int>();
         for(int i = 0; i < 5; i++) {
@@ -132,7 +133,7 @@ public partial class RemasterUI
         set = Equips.SetType.None; now = 0; rec = 0; float bp = -1f;
         foreach(var kv in b) {
             int was = a.TryGetValue(kv.Key, out int n) ? n : 0;
-            if(kv.Value < 2 || kv.Value <= was || EquipSets.SizeOf(kv.Key) < 2) continue;
+            if(kv.Key == skip || kv.Value < 2 || kv.Value <= was || EquipSets.SizeOf(kv.Key) < 2) continue;
             float p = EquipSets.Power(kv.Key, kv.Value);
             if(p > bp) { bp = p; set = kv.Key; now = was; rec = kv.Value; }
         }
@@ -234,18 +235,21 @@ public partial class RemasterUI
                 PxTextG(s, e.EquipName, 176f, ry + 14.05f, fs, Color.white, 1.4f, TextAlignmentOptions.Left);
                 PxTextG(s, $"{RqGradeName[g]} · Lv.{e.Level}", 176f, ry + 27.4f, 9.5f, Hex(RqGradeText[g]), 1f, TextAlignmentOptions.Left);
             }
-            if(L.hasSet) {
-                float sy = r0 + L.rows.Count * 44f, cy = sy + 12f, x = 48f + 6.9f;
+            // 세트 줄 (두 번째는 28 아래 · 같은 모양)
+            System.Action<float, Equips.SetType, int, int> setRow = (sy, st, setNow, setRec) => {
+                float cy = sy + 12f, x = 48f + 6.9f;
                 Plate(s, "es_bar", 48f, sy, 264f, 24f, 0f);
-                string nm = EquipSets.SetName(L.set);
+                string nm = EquipSets.SetName(st);
                 PxTextG(s, nm, x, cy, 10f, Color.white, 1f, TextAlignmentOptions.Left);
                 x += MeasureG(nm, 10f) + 5.75f;
-                int size = EquipSets.SizeOf(L.set);
-                for(int k = 0; k < size; k++) Plate(s, k < L.setRec ? "es_pip_on" : "es_pip_off", x + 0.85f + k * 9.8f, cy - 4f, 8f, 8f, 0f);
+                int size = EquipSets.SizeOf(st);
+                for(int k = 0; k < size; k++) Plate(s, k < setRec ? "es_pip_on" : "es_pip_off", x + 0.85f + k * 9.8f, cy - 4f, 8f, 8f, 0f);
                 x += size * 9.8f + 5.75f;
-                PxTextG(s, EquipSets.TierText(L.set, Mathf.Min(L.setRec, size)), x, cy, 10f, Hex("#ffe14a"), 1f, TextAlignmentOptions.Left);
-                PxTextG(s, L.setNow < 2 ? "새로 맞아요" : $"{L.setNow}개 → {L.setRec}개", 312f - 6.9f, cy, 8f, Hex("#c9b8ff"), 0f, TextAlignmentOptions.Right);
-            }
+                PxTextG(s, EquipSets.TierText(st, Mathf.Min(setRec, size)), x, cy, 10f, Hex("#ffe14a"), 1f, TextAlignmentOptions.Left);
+                PxTextG(s, setNow < 2 ? "새로 맞아요" : $"{setNow}개 → {setRec}개", 312f - 6.9f, cy, 8f, Hex("#c9b8ff"), 0f, TextAlignmentOptions.Right);
+            };
+            if(L.hasSet) setRow(r0 + L.rows.Count * 44f, L.set, L.setNow, L.setRec);
+            if(L.hasSet2) setRow(r0 + L.rows.Count * 44f + 28f, L.set2, L.setNow2, L.setRec2);
         }
         // [장착하기]
         float by = py + L.by;

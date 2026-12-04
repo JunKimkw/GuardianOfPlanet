@@ -269,10 +269,18 @@ public partial class RemasterUI
         GameFont(PxText(floor, sub, 6f + tw + 5f, cy + 0.5f, 9.5f, Hex("#dfe8ff"), 0f, null, TextAlignmentOptions.Left), true);
     }
 
+    readonly Dictionary<JobStrip, string> jobStripKey = new Dictionary<JobStrip, string>();
     void RefreshJobStrip(JobStrip st, TraitsData.WeaponType w, WeaponShopBase shop = null)
     {
         if(shop == null) shop = st.shop;   // ?? 는 Unity 오브젝트에 쓰지 않아요
         int jl = WeaponJob.Level(w), wlv = WeaponJob.WeaponLevel(w);
+        // 렉 줄이기 (2026-12-04 렉 투어: 0.3초마다 모든 무기 칸을 지우고 다시 그려 12~15ms) → 레벨 · 패시브 · 전직 칸이 바뀔 때만
+        var kb = new System.Text.StringBuilder().Append(jl).Append(':').Append(wlv);
+        if(shop != null && shop.passiveObjects != null) foreach(var po in shop.passiveObjects) kb.Append(po != null && po.PassiveCover != null && po.PassiveCover.activeSelf ? '1' : '0');
+        for(int k = 0; k < WeaponJob.Slots; k++) kb.Append(',').Append(WeaponJob.SlotOpen(w, k) ? 'o' : 'x').Append(WeaponJob.Pick(w, k));
+        string sk = kb.ToString();
+        if(jobStripKey.TryGetValue(st, out var lastK) && lastK == sk) return;
+        jobStripKey[st] = sk;
         // 패시브: 원래 배지의 덮개가 꺼졌으면 열린 것 (없으면 무기 레벨로)
         for(int i = 0; i < PassiveLevels.Length; i++) {
             bool on = wlv >= PassiveLevels[i];

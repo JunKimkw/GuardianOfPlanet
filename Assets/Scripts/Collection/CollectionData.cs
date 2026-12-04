@@ -36,13 +36,18 @@ public class CollectionData : MonoBehaviour
     [Header("등급 업 위한 수")]
     public List<int> RequiredNumberForGrade;
 
+    public bool dungeon;   // 던전 몬스터 칸 (2026-12-04 CollectionManager.CreateDungeonCollection) — 처치 기준만 줄이고 다이아는 같아요
+
     [Header("죽인 수")]
     public int Killed_Num;
     public Sprite[] Frames;
 
     private void Start()
     {
-        if(_typeofEnemy == typeofEnemy.normal) {
+        if(dungeon) {   // 던전 (2026-12-04 사용자 "다이아 주는 양은 똑같이 · 처치하는 몬스터 양은 줄여"): 한 판에 일반 종류마다 20~100 · 보스 1마리
+            int[] dn = { 1, 20, 80, 200, 500, 1200 }, db = { 1, 3, 6, 15, 25, 50 };
+            for(int i = 0; i < 6; i++) RequiredNumberForGrade.Add(Mathf.Max(1, Mathf.RoundToInt(_typeofEnemy == typeofEnemy.normal ? Tuning.Get("dex_dun_n" + i, dn[i]) : Tuning.Get("dex_dun_b" + i, db[i]))));
+        } else if(_typeofEnemy == typeofEnemy.normal) {
             RequiredNumberForGrade.Add(1);
             RequiredNumberForGrade.Add(100);
             RequiredNumberForGrade.Add(500);

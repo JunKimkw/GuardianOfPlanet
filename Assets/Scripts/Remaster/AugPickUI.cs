@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -253,8 +254,19 @@ public partial class RemasterUI
             float descH = Mathf.Max(16.1f, dt.GetPreferredValues(descs[picked], iw * K, 0f).y / K);
             int rows = syns[picked].Count;
             float synH = rows > 0 ? 8f + 4f + rows * 14f + (rows - 1) * 5f : 0f;
+            // 레벨별 수치 B (2026-12-04 사용자 "도감 자세히 보기처럼 · 시너지도" → "B", previews/used/aug_pick_lv_ab_B선택.png): 시너지 아래 선 · 줄마다 '이름 [ ★1 / ★2 / ★3 ]'
+            //  선 (본문 왼쪽, 시너지 아래 10) 301 × 1 흰 16% · 줄 17 (선 아래 10 부터): 이름 10.5 #cfd8ff · 값 10.5 오른쪽 (이번 ★ 금색 외곽선 1 · 가진 ★ #6f7fae · 위 ★ 흰 · 괄호 · 빗금 #6f7fae)
+            int pLv = picked < newLevels.Count ? newLevels[picked] : 1;
+            var lvRows = d.grantWeapon != SideWeapon.None ? new List<(string label, string[] vals, int index)>() : DxLevelRows(d, out _);
+            float lvH = lvRows.Count > 0 ? 10f + 1f + 10f + lvRows.Count * 17f - 3f : 0f;
+            if(lvRows.Count > 0) {   // 설명 속 레벨마다 바뀌는 숫자 금색
+                var dm = DxNum.Matches(descs[picked]);
+                string dsc = descs[picked];
+                foreach(var r in lvRows.OrderByDescending(r => r.index)) if(r.index < dm.Count) { var m = dm[r.index]; dsc = dsc.Substring(0, m.Index) + "<color=#ffd23f>" + m.Value + "</color>" + dsc.Substring(m.Index + m.Length); }
+                dt.richText = true; dt.text = dsc;
+            }
             // 본문 위아래 여백 10.5 똑같이 (예전 9 · 12 — 2026-12-02 사용자 "설명 가운데로, 좀 위로 올라가 있네") · 판 높이는 그대로
-            float h = 2.5f + 27.5f + 10.5f + descH + synH + 10.5f + 2.5f;
+            float h = 2.5f + 27.5f + 10.5f + descH + synH + lvH + 10.5f + 2.5f;
             float top = 0f;   // 판 묶음 안 좌표 (묶음 위치는 layout: 누른 카드 밑 6)
             detailH = h;
             var pl = Plate(detail, "ap3_detail", 14f, top, 332f, h, 0f);
@@ -267,6 +279,7 @@ public partial class RemasterUI
             string nm = d.grantWeapon != SideWeapon.None ? AugmentDefs.WeaponName(d.grantWeapon) : d.name;
             PxTextG(detail, nm, hx, hy, 12.5f, ApNameCol(d), 1.4f, TextAlignmentOptions.Left);
             PxTextG(detail, "자세히", hx + MeasureG(nm, 12.5f) + 6f, hy + 0.5f, 10f, Hex("#9fb0d8"), 0f, TextAlignmentOptions.Left);
+            if(lvRows.Count > 0) PxTextG(detail, $"이번에 ★{pLv}", 14f + 332f - 14f, hy + 0.5f, 10f, Hex("#ffd23f"), 1f, TextAlignmentOptions.Right);
             // (머리 띠 오른쪽 키워드 문장은 뺐어요 — 바로 위 카드에 있어서, 사용자 12-02)
             // 본문: 설명
             float bx = 14f + 2.5f + 13f, y = top + 2.5f + 27.5f + 10.5f;
@@ -289,6 +302,18 @@ public partial class RemasterUI
                     float ew = bx + iw - (rx + 20f + w1 + 6f);
                     PxTextG(detail, e, rx + 20f + w1 + 6f, ry + 7f, AwFit(e, 10.5f, ew), Hex("#7dff9a"), 1f, TextAlignmentOptions.Left);
                     ry += 14f + 5f;
+                }
+                y += 4f + rows * 14f + (rows - 1) * 5f;
+            }
+            if(lvRows.Count > 0) {
+                y += 10f;
+                var ln = PxBox("Line", detail, bx, y, iw, 1f).gameObject.AddComponent<Image>(); ln.color = new Color(1f, 1f, 1f, 0.16f); ln.raycastTarget = false;
+                y += 1f + 10f;
+                foreach(var r in lvRows) {
+                    PxTextG(detail, r.label, bx, y + 7f, 10.5f, Hex("#cfd8ff"), 0f, TextAlignmentOptions.Left);
+                    string v = "[ " + string.Join(" / ", r.vals.Select((x, k) => k == pLv - 1 ? "<color=#ffd23f>" + x + "</color>" : k < pLv - 1 ? x : "<color=#ffffff>" + x + "</color>")) + " ]";
+                    PxTextG(detail, v, bx + iw, y + 7f, 10.5f, Hex("#6f7fae"), 0f, TextAlignmentOptions.Right).richText = true;
+                    y += 17f;
                 }
             }
             GameFontAll(detail);

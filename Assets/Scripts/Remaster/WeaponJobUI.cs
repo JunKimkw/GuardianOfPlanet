@@ -64,9 +64,9 @@ public partial class RemasterUI
         if(open && !wjWasOpen) OpenWeaponWindow(tab);
         if(!open && wjWasOpen) HideWeaponWindow();
         wjWasOpen = open;
-        if(!open) return;
+        if(!open) { wjRowsKey = null; return; }
         wjRefresh -= Time.unscaledDeltaTime;
-        if(wjRefresh <= 0f) { wjRefresh = 1f; if(wjPopSlot < 0) BuildWeaponRows(); }   // 골드·광석이 바뀌니까 1초마다
+        if(wjRefresh <= 0f) { wjRefresh = 1f; if(wjPopSlot < 0) { string k = WjRowsKey(); if(k != wjRowsKey) { wjRowsKey = k; BuildWeaponRows(); } } }   // 렉 줄이기 (2026-12-04 렉 투어: 1초마다 12ms 로 통째로 다시) → 무기 레벨 · 개조 · 칸 · 구매 개수가 바뀔 때만   // 골드·광석이 바뀌니까 1초마다
     }
 
     void OpenWeaponWindow(GameObject tab)
@@ -100,6 +100,21 @@ public partial class RemasterUI
     }
 
     // 가진 무기 (기본총은 늘)
+    string wjRowsKey;
+    static string WjRowsKey()
+    {
+        var sb = new System.Text.StringBuilder();
+        var wm = WeaponManager.instance;
+        foreach(var w in JobWeapons()) {
+            sb.Append(WeaponJob.WeaponLevel(w)).Append(':').Append(WeaponJob.Level(w));
+            for(int k = 0; k < WeaponJob.Slots; k++) sb.Append(',').Append(WeaponJob.Pick(w, k));
+            var wb = WeaponJob.WeaponOf(w);
+            int si = wm != null && wb != null ? wm.Weapons.IndexOf(wb) : -1;
+            if(si >= 0 && si < wm.Shops.Count && wm.Shops[si] != null) sb.Append('x').Append(wm.Shops[si].purchaseSize);
+            sb.Append('|');
+        }
+        return sb.ToString();
+    }
     static List<TraitsData.WeaponType> JobWeapons()
     {
         var list = new List<TraitsData.WeaponType>();

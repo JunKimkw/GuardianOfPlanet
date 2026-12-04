@@ -216,6 +216,7 @@ public partial class RemasterUI
         return list;
     }
 
+    float ifBuiltAt;
     void IfRefresh()
     {
         var p = Player.instance; var sm = StatsManager.instance;
@@ -227,7 +228,9 @@ public partial class RemasterUI
             + $"|{(mgr != null ? mgr.RebirthCount + "," + mgr.Stardust + "," + mgr.BestStage : "")}|{string.Join(",", eq.Select(e => e != null ? e.GetInstanceID() : 0))}|{(sm != null ? sm.statPoint + ":" + string.Join(",", IfStats.Select(s => sm.getStatLevel(s.type))) : "")}"
             + $"|{string.Join(",", IfWeapons().Select(w => w.name + w.lv))}|{IfFinal(StatsData.TypeofStat.Damage)}|{IfCollection()}|{string.Join(",", IfTotals().Select(t => t.val))}";
         if(key == ifKey) return;
-        ifKey = key;
+        // 렉 줄이기 (2026-12-04 렉 투어: 전투 중 경험치 · 데미지가 바뀌어 0.5초마다 12ms 로 통째로 다시) → 열려 있는 동안은 최소 info_rebuild_sec (3초) 간격
+        if(ifKey != null && Time.unscaledTime - ifBuiltAt < Tuning.Get("info_rebuild_sec", 3f)) return;
+        ifKey = key; ifBuiltAt = Time.unscaledTime;
         for(int i = ifRoot.childCount - 1; i >= 0; i--) Destroy(ifRoot.GetChild(i).gameObject);
         IfBuild(eq);
         NumLetterSpace(ifRoot);   // 숫자 글자 사이 = 상점 값과 같게 (2026-11-28 사용자)
@@ -298,11 +301,17 @@ public partial class RemasterUI
         float ey = ry + 226f;
         IfTx("장착 장비", 60f, ey + 22f, 30f, W, 1);
         string setLine = "세트 효과 없음";
+        System.Func<Equips.SetType, int, string> setText = (t, n) => { int size = EquipSets.SizeOf(t); return $"{EquipSets.SetName(t)} {n}/{size} · <color=#ffe14a>{EquipSets.TierText(t, Mathf.Min(n, size))}</color>"; };
         if(EquipSets.Best(out var st, out int now) && now >= 2) {
-            int size = EquipSets.SizeOf(st);
-            setLine = $"{EquipSets.SetName(st)} {now}/{size} · <color=#ffe14a>{EquipSets.TierText(st, Mathf.Min(now, size))}</color>";
+            setLine = setText(st, now);
+            // 세트 두 개 (2026-12-04 사용자 A "띠 두 줄"): 오른쪽에 두 줄 · 위 줄 = 많이 낀 세트 (장착 칸 위 빈자리 안에서)
+            if(EquipSets.Second(st, out var st2, out int now2)) {
+                IfTx(setLine, 1020f, ey + 8f, 24f, Hex("#e6efff"), 2);
+                IfTx(setText(st2, now2), 1020f, ey + 34f, 24f, Hex("#e6efff"), 2);
+                setLine = null;
+            }
         }
-        IfTx(setLine, 1020f, ey + 22f, 26f, Hex("#e6efff"), 2);
+        if(setLine != null) IfTx(setLine, 1020f, ey + 22f, 26f, Hex("#e6efff"), 2);
         for(int i = 0; i < 5; i++) {
             float x = 40f + i * 204f, y = ey + 48f, s = 168f;
             var f = i < eq.Count ? eq[i] : null;
