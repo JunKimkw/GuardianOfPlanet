@@ -420,7 +420,7 @@ public class PxGravFx : MonoBehaviour
             }
         }
         // ④ 흙먼지 벽 (그 자리 땅 밝기 · 왼쪽 위 밝게 · 오른쪽 아래 그늘)
-        if(tau < 0.95f && b.dust != null) {
+        if(tau < 0.95f && b.dust != null && Tuning.Get("ult_gravbomb_dust", 0f) > 0f) {   // 12-05 사용자 "사방으로 돌 튀기는 거 아직 안 없어졌어" → 흙먼지 벽도 기본 끔 (1 = 다시 켜요)
             foreach(var cl in b.dust) {
                 float k = tau - cl.dl;
                 if(k < 0f) continue;
