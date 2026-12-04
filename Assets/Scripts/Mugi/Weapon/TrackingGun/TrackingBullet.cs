@@ -25,6 +25,7 @@ public class TrackingBullet : Bullet
     [HideInInspector] public Enemy lockTarget;
     [HideInInspector] public float speedMul = 1f, smokeMul = 1f;
     [HideInInspector] public bool passThrough;   // 전탄 발사: 목표 말고 다른 적은 지나가요 (사라질 때 false)   // 마이크로 미사일: 더 빠르고 연기가 가늘어요 (사라질 때 1로)
+    [HideInInspector] public bool flashFx;       // 전탄 발사 픽셀판 B: 꽂히면 빛 폭발 (PxBarrage.Hit · 사라질 때 false, 12-05)
 
     const float SpeedFactor = 50f / 60f;   // 예전 60프레임 기준 속도와 같게
     const float MaxLife = 6f;
@@ -178,6 +179,7 @@ public class TrackingBullet : Bullet
         lockOn = false;
         speedMul = smokeMul = 1f;
         passThrough = false;
+        flashFx = false;
         if(smoke != null) smoke.emitting = false;
         base.DestroyBullet();
     }
@@ -197,12 +199,15 @@ public class TrackingBullet : Bullet
 
         if(lockOn) {   // 록온 미사일: 꽂히면 쾅 (고폭 탄두면 범위 피해)
             Vector3 p = transform.position;
-            RemasterFx.Burst(p, 0.45f, new Color(1f, 0.6f, 0.25f));
-            RemasterFx.Burst(p, 0.18f, Color.white);
+            if(flashFx) PxBarrage.Hit(p);   // 전탄 발사 픽셀판 B: 빛 별 · 빛 덩이 · 불티 · 땅 고리 (12-05)
+            else {
+                RemasterFx.Burst(p, 0.45f, new Color(1f, 0.6f, 0.25f));
+                RemasterFx.Burst(p, 0.18f, Color.white);
+            }
             int hb = AugmentManager.WL("lk_blast");
             if(hb > 0) {
                 float r = Tuning.Get("lockon_blast_radius", 0.9f);
-                RemasterFx.Ring(p, r, new Color(1f, 0.75f, 0.4f), 0.2f);
+                if(!flashFx) RemasterFx.Ring(p, r, new Color(1f, 0.75f, 0.4f), 0.2f);   // 픽셀판은 빛 폭발 땅 고리가 대신 (피해는 그대로)
                 AugmentManager.WeaponBlast(p, WeaponBase.ClampDamage(dmg * (double)AugmentDefs.LkBlast(hb)), r, SideWeapon.TrackingGun);   // 고폭 탄두도 합체 보스 배율을 받아요 (2026-11-25 측정: 보스 216%)
             }
         }
@@ -217,10 +222,12 @@ public class LockOnMark : MonoBehaviour
     static Material mat;
 
     Enemy enemy;
+    Collider2D body;   // 적 충돌체 (PixelMob 이 그림 가운데 원으로 맞춰 둬요) → 표식 크기 · 가운데
     int refs;
     float age, timeout;
     LineRenderer ring;
     readonly LineRenderer[] ticks = new LineRenderer[4];   // 위·아래·왼쪽·오른쪽 눈금
+    SpriteRenderer px;   // 픽셀 표식 (CombatPx · Tuning fx_px)
 
     public static void Place(Enemy e, float timeout = 3f)
     {
@@ -229,6 +236,7 @@ public class LockOnMark : MonoBehaviour
         var go = new GameObject("LockOnMark");
         m = go.AddComponent<LockOnMark>();
         m.enemy = e;
+        m.body = e.GetComponent<Collider2D>();
         m.refs = 1;
         m.timeout = timeout;
         var red = new Color(1f, 0.2f, 0.25f, 0.95f);
@@ -273,10 +281,34 @@ public class LockOnMark : MonoBehaviour
     {
         age += Time.deltaTime;
         if(age > timeout || enemy == null || enemy._state == Enemy.EnemyState.dead || !enemy.gameObject.activeInHierarchy) { Kill(); return; }
-        Vector3 c = enemy.transform.position;
+        // 크기 = 적 크기 × lockon_mark_size (12-04 사용자 "록온 크기": 예전엔 적과 상관없이 반지름 0.42칸이라 작은 적보다 훨씬 컸어요)
+        //  처음엔 lockon_mark_from 배로 크게 → 0.12초에 확 조이고 살짝 떨려요 · 가운데 = 충돌체 가운데 (그림 가운데)
+        Vector3 c; float rb;
+        if(body != null && body.enabled) { var bb = body.bounds; c = bb.center; rb = Mathf.Max(bb.extents.x, bb.extents.y); }
+        else { c = enemy.transform.position; rb = 0.3f; }
         c.z = 0f;
+        rb = Mathf.Clamp(rb * Tuning.Get("lockon_mark_size", 1.25f), 0.1f, 4f);
         float k = Mathf.Clamp01(age / 0.12f);
-        float r = Mathf.Lerp(0.9f, 0.42f, k * (2f - k)) * (1f + 0.06f * Mathf.Sin(age * 25f));   // 확 조이고 살짝 떨려요
+        float r = rb * Mathf.Lerp(Tuning.Get("lockon_mark_from", 2f), 1f, k * (2f - k)) * (1f + 0.06f * Mathf.Sin(age * 25f));
+        var lockSprite = CombatPx.On ? CombatPx.LockSprite : null;
+        bool pxOn = lockSprite != null;
+        ring.forceRenderingOff = pxOn;
+        for(int i = 0; i < 4; i++) ticks[i].forceRenderingOff = pxOn;
+        if(pxOn) {
+            if(px == null) {
+                var go = new GameObject("px");
+                go.transform.SetParent(transform, false);
+                px = go.AddComponent<SpriteRenderer>();
+                px.sortingLayerName = RemasterFx.FxLayer;
+                px.sortingOrder = 545;
+                px.color = new Color(1f, 0.2f, 0.25f, 0.95f);
+            }
+            px.sprite = lockSprite;
+            px.enabled = true;
+            float ps = r / CombatPx.LockRingPx;   // 그림 고리 반지름 20칸 = r
+            px.transform.localScale = new Vector3(ps, ps, 1f);
+            px.transform.localPosition = Vector3.zero;
+        } else if(px != null) px.enabled = false;
         for(int i = 0; i < ring.positionCount; i++) {
             float a = i * Mathf.PI * 2f / (ring.positionCount - 1);
             ring.SetPosition(i, c + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * r);

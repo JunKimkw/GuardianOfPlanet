@@ -168,6 +168,9 @@ public class PixelShip : MonoBehaviour
         if(k < 0) k += Dirs;
         int layer = orig != null ? orig.sortingLayerID : SortingLayer.NameToID("Weapons");
         int order = orig != null ? orig.sortingOrder : 0;
+        // 12-04 사용자 "탄들이 나갈 때 비행기보다 아래에서 나오는 걸로 · 비행기 위에 탄이 있으니까 이상해": 우주선을 탄 층(Bullets) 맨 위 쪽으로
+        //  (우리 탄 · 효과는 Bullets 40~560) · pixel_ship_over_bullets 0 = 예전 (원래 무기 그림 층)
+        if(Tuning.Get("pixel_ship_over_bullets", 1f) > 0f) { layer = SortingLayer.NameToID(RemasterFx.FxLayer); order = Tuning.GetInt("pixel_ship_order", 600); }
         body.sprite = cur.ship[k];
         body.sortingLayerID = layer; body.sortingOrder = order;
         bool second = ((int)(Time.unscaledTime * Tuning.Get("pixel_ship_flame_fps", 12f))) % 2 == 1;

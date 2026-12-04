@@ -81,12 +81,16 @@ public class SniperGun : GunWeapon
         boltTimer = 0f;
         long dmg = ClampDamage(HitDamage * (double)Tuning.Get("rail_bolt_mul", 0.15f) * (1.0 + boost));
         var cyan = new Color(0.45f, 0.9f, 1f);
+        bool px = PxRailgun.On;   // 픽셀판 ③ 빛 기둥 (12-05, PxRailgun.cs) · rail_px 0 이면 예전 선 번개
         foreach(var e in near) {
             Vector3 p = e.pos;
             p.z = 0f;
             if((p - o).magnitude > range) break;
-            Bolt(o, p, cyan);
-            RemasterFx.Burst(p, 0.3f, Color.white);
+            if(px) PxRailgun.Bolt(o, p);
+            else {
+                Bolt(o, p, cyan);
+                RemasterFx.Burst(p, 0.3f, Color.white);
+            }
             AugmentManager.WeaponHit(e, dmg, RollCrit(), Player.instance.FinalCriticalDamage + CritExtra, HitKind.Weapon, Armor.Pen(TraitType), SideWeapon.Sniper);
         }
     }
@@ -143,11 +147,16 @@ public class SniperGun : GunWeapon
         Vector3 dir = transform.up;
         Vector2 center = from + dir * (len / 2f);
         // 연출 (2026-11-21): 빛무리 + 하얀 심 + 총구 번쩍 + 맞은 적마다 불꽃 (예전엔 가는 빔 한 줄). 판정은 그대로
-        Color glowC = big ? new Color(1f, 0.85f, 0.35f) : new Color(0.45f, 0.85f, 1f);
-        RemasterFx.Beam(from, from + dir * len, glowC, width * 1.2f);
-        RemasterFx.Beam(from, from + dir * len, Color.white, width * 0.4f);
-        RemasterFx.Burst(from + dir * 0.3f, width * (big ? 2f : 1.2f), Color.white);
-        if(big) RemasterFx.Ring(from, 2f, glowC, 0.3f);
+        //  픽셀판 (12-05 사용자 "A의 띠빔 · C의 땅지지기", PxRailgun.cs): 띠 빔 + 자기 고리 + 땅 지지기 + 맞은 자리 작은 별 · rail_px 0 이면 아래 예전 그림
+        bool px = PxRailgun.On;
+        railHits.Clear();
+        if(!px) {
+            Color glowC = big ? new Color(1f, 0.85f, 0.35f) : new Color(0.45f, 0.85f, 1f);
+            RemasterFx.Beam(from, from + dir * len, glowC, width * 1.2f);
+            RemasterFx.Beam(from, from + dir * len, Color.white, width * 0.4f);
+            RemasterFx.Burst(from + dir * 0.3f, width * (big ? 2f : 1.2f), Color.white);
+            if(big) RemasterFx.Ring(from, 2f, glowC, 0.3f);
+        }
         int blast = AugmentManager.WL("rg_blast");
         float critDmg = Player.instance.FinalCriticalDamage + CritExtra;
         var done = new System.Collections.Generic.HashSet<GameObject>();
@@ -155,15 +164,19 @@ public class SniperGun : GunWeapon
             if(c == null || !done.Add(c.gameObject)) continue;
             if(c.TryGetComponent(out Enemy e)) {
                 if(e._state == Enemy.EnemyState.dead) continue;
-                RemasterFx.Burst(e.transform.position, 0.35f, Color.white);   // 맞은 자리 불꽃
+                if(px) railHits.Add(e.transform.position);
+                else RemasterFx.Burst(e.transform.position, 0.35f, Color.white);   // 맞은 자리 불꽃
                 e.OnHit(SniperBullet.BossBonus(e, dmg), RollStun(), true, critDmg, Armor.Pen(TraitType), SideWeapon.Sniper);   // 보스 사냥꾼 (저격총과 같아요) + 합체 보스 배율 (2026-11-24)
                 AugmentManager.WeaponHitEvent(SideWeapon.Sniper);   // 종결 증강 게이지
                 if(blast > 0) AugmentManager.WeaponBlast(e.transform.position, WeaponBase.ClampDamage(dmg * (double)AugmentDefs.RgBlast(blast)), 0.8f);
             } else if(c.TryGetComponent(out Dummy d)) {
+                if(px) railHits.Add(d.transform.position);
                 d.addDamage(dmg, true, critDmg);
             }
         }
+        if(px) PxRailgun.Beam(from, dir, width, len, big, railHits);
     }
+    readonly System.Collections.Generic.List<Vector3> railHits = new System.Collections.Generic.List<Vector3>();
 
     public override void DonShoot()
     {

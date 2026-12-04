@@ -40,6 +40,7 @@ public partial class Enemy
         PoisonStacks = 0;
         PoisonLeft = SlowLeft = SlowAmount = poisonTimer = 0;
         Frozen = false;
+        holdAliveUntil = 0f;   // 풀에서 다시 나온 적은 붙잡힘 없이
         AugRollAt = -99f; AugPendDmg = 0; AugPendCrit = false; AugHits = 0; AugSeen = false; AugArmorBreak = 0f;
         AugShockUntil = AugFreezeImmuneUntil = AugStopImmuneUntil = 0f; AugSiegeStart = -1f; AugSiegeLast = -99f; AugAmbushed = false;
         AugApolloUntil = AugApolloCd = AugHeat = 0f; AugChronosDone = AugArtemisDone = false;
@@ -77,10 +78,17 @@ public partial class Enemy
         SetTint(IceTint);
     }
 
+    // 안 죽게 붙잡기 (2026-12-05 사용자 "독안개 드론 종결은 묶인 적은 죽이지 말고 마지막에 터질 때 죽여줘 · 안 그러면 거미줄 위치가 바뀐다"):
+    //  이 시각까지는 어떤 피해 · 처치로도 안 죽고 체력이 아주 조금 남아요 (피해 숫자는 그대로 떠요). 풀면 다음 한 대에 죽어요
+    [System.NonSerialized] public float holdAliveUntil;
+    public bool HoldAlive => Time.time < holdAliveUntil;
+    double HoldKeep => System.Math.Min(CurrentHealth, System.Math.Max(1e-9, EnemyHealth * 1e-9));
+
     // 증강 효과로 바로 처치 (처형, 표식, 역병, 방벽)
     public void ForceKill()
     {
         if(_state == EnemyState.dead || !gameObject.activeInHierarchy) return;
+        if(HoldAlive) { CurrentHealth = HoldKeep; return; }   // 붙잡힌 적은 풀릴 때까지 (독의 그물)
         if(AugmentManager.DebugNoDeath) { DamagePopup.Create(transform.position, CurrentHealth, true); return; }   // 테스트 모드: 즉사 대신 숫자만
         double left = CurrentHealth;
         CurrentHealth = 0;

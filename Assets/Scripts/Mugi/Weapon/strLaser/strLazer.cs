@@ -125,7 +125,11 @@ public class strLazer : ContactWeapon
         b.transform.localScale = new Vector3(sc.x * Tuning.Get("sing_shot_size", 0.5f), sc.y * Tuning.Get("sing_shot_length", 1.4f), sc.z);
         b.Tint(SingShotColor);   // 블랙홀 보라색 (기본 저격탄과 구분)
         b.gameObject.SetActive(true);
-        RemasterFx.Burst(from, 0.25f, SingShotColor);   // 쏠 때 보라 불꽃
+        // 쏠 때 보라 불꽃: 우주선 코 끝에서 (12-04 사용자 "특이점 저격 쏘는 모션이 비행기 등 가운데에서 나오니까 어색") · 탄은 우주선 아래에서 나와 코 앞으로
+        var wm = WeaponManager.instance;
+        Vector3 fwd = wm != null && wm.mainWeapon != null ? wm.mainWeapon.transform.up : Vector3.up;
+        fwd.z = 0f;
+        RemasterFx.Burst(from + fwd.normalized * Tuning.Get("sing_muzzle", 0.42f), 0.25f * Tuning.Get("sing_muzzle_fx", 0.7f), SingShotColor);
     }
 
     // 중력 폭탄 상시 공격: 일반 폭격기 폭탄을 가장 가까운 적에게 계속 (gravbomb_base_*)
@@ -137,10 +141,10 @@ public class strLazer : ContactWeapon
         var near = AugmentManager.NearestInRange(from, 1 + AugmentManager.WL("gv_cluster"));   // 실버 "집속 폭격": 다음으로 가까운 적에게도 (2026-11-24 사용자: 피해%만 말고 추가탄 같은 실버도)
         if(near.Count == 0) return;
         baseShotTimer = 0f;
-        foreach(var e in near) BaseBomb(from, e.pos);
+        foreach(var e in near) BaseBomb(from, e.pos, e);
     }
 
-    void BaseBomb(Vector3 from, Vector3 to)
+    void BaseBomb(Vector3 from, Vector3 to, Enemy tgt = null)
     {
         to.z = 0f;
         var b = ObjectPoolBullet.Instance.GetPoolObject(PoolObjectTypeBullet.Bomber).GetComponent<BomberBullet>();
@@ -150,6 +154,7 @@ public class strLazer : ContactWeapon
         b.isStunning = false;
         b.gameObject.SetActive(true);
         b.Launch(ClampDamage(HitDamage * (double)Tuning.Get("gravbomb_base_mul", 0.4f) * (1.0 + AugmentManager.Silver("gv_power"))), to);
+        // 일반 폭탄은 착탄 표시를 안 붙여요 (12-05 사용자 "아 일반 폭탄에는 하지마" · 블랙홀탄만 보라 표시)
     }
 
     // 화면 안에서 적이 가장 많이 모인 곳에 열어요. 적이 없으면 false (다음 프레임에 다시)
@@ -359,6 +364,7 @@ public class BlackHole : MonoBehaviour
         b.echo = echo;
         b.disk = MakeSprite(go.transform, "Disk", BlackHoleArt.Disk, 1);
         b.core = MakeSprite(go.transform, "Core", BlackHoleArt.Core, 2);
+        CombatPx.BlackHoleSkin(go, b.radius * 2f, b.disk, b.core);   // 픽셀 블랙홀 A3 (2026-12-04, Tuning fx_px · bh_*)
         go.transform.localScale = Vector3.zero;
     }
 
@@ -401,8 +407,9 @@ public class BlackHole : MonoBehaviour
         var go = new GameObject("BlackHoleFx");
         go.transform.position = new Vector3(pos.x, pos.y, 0f);
         var d = MakeSprite(go.transform, "Disk", BlackHoleArt.Disk, 1);
-        MakeSprite(go.transform, "Core", BlackHoleArt.Core, 2);
+        var co = MakeSprite(go.transform, "Core", BlackHoleArt.Core, 2);
         go.AddComponent<Spinner>().target = d.transform;
+        CombatPx.BlackHoleSkin(go, diameter, d, co);   // 픽셀 블랙홀 A3 (2026-12-04)
         go.transform.localScale = Vector3.one * diameter;
         return go;
     }
@@ -648,6 +655,75 @@ public static class BlackHoleArt
 //  우주선에서 보라빛 검은 탄이 목표 적에게 날아가요 (그 적을 따라가요, 지나가는 길의 다른 적은 무시해요).
 //  닿으면 그 자리에 블랙홀이 열리고, 블랙홀이 닫힐 때 예전처럼 거대 폭탄이 터져요 (GravBombFx).
 //  목표: gravbomb_target 0 = 가장 많이 몰린 무리 (기본), 1 = 가장 가까운 적. 숫자 gravbomb_shell_*
+// 중력 폭탄 착탄 표시 (2026-12-05 사용자 "중력폭탄도 뭔가 록온같이 뭔가 떨어진다는 표시가 있으면 좋을거같아")
+//  유도탄 록온 표식과 같은 픽셀 고리 (CombatPx.LockSprite · 고리 + 네 눈금) · 블랙홀탄 = 보라 (일반 폭탄 주황은 12-05 사용자 "일반 폭탄에는 하지마"로 안 써요 · 유도탄 빨강과 따로 세요)
+//  쏠 때 적 크기 × lockon_mark_size 의 2배로 나타나 0.12초에 조여요 (떨림 없음) · 적을 따라가고, 그 적을 노리던 탄이 모두 터지면 사라져요
+//  Tuning gravbomb_mark 1 (0 = 안 보여요) · 전투 픽셀이 꺼져 있으면 안 보여요
+public class GravMark : MonoBehaviour
+{
+    public const int Shell = 0, Bomb = 1;
+    static readonly Dictionary<Enemy, GravMark>[] marks = { new Dictionary<Enemy, GravMark>(), new Dictionary<Enemy, GravMark>() };
+    static readonly Color[] cols = { new Color(0.78f, 0.5f, 1f, 0.95f), new Color(1f, 0.62f, 0.22f, 0.95f) };
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { marks[0].Clear(); marks[1].Clear(); }
+
+    int kind, refs;
+    Enemy enemy;
+    Collider2D body;
+    float age, timeout;
+    SpriteRenderer px;
+
+    // 표시를 붙였으면 true (그 탄이 끝날 때 Release)
+    public static bool Place(int kind, Enemy e, float timeout)
+    {
+        if(e == null || Tuning.Get("gravbomb_mark", 1f) <= 0f || !CombatPx.On || CombatPx.LockSprite == null) return false;
+        var d = marks[kind];
+        if(d.TryGetValue(e, out var m) && m != null) { m.refs++; m.timeout = Mathf.Max(m.timeout, m.age + timeout); return true; }
+        m = new GameObject("GravMark").AddComponent<GravMark>();
+        m.kind = kind;
+        m.enemy = e;
+        m.body = e.GetComponent<Collider2D>();
+        m.refs = 1;
+        m.timeout = timeout;
+        m.px = m.gameObject.AddComponent<SpriteRenderer>();
+        m.px.sprite = CombatPx.LockSprite;
+        m.px.color = cols[kind];
+        m.px.sortingLayerName = RemasterFx.FxLayer;
+        m.px.sortingOrder = 545;
+        d[e] = m;
+        m.Update();
+        return true;
+    }
+
+    public static void Release(int kind, Enemy e)
+    {
+        if(e == null || !marks[kind].TryGetValue(e, out var m) || m == null) return;
+        if(--m.refs <= 0) m.Kill();
+    }
+
+    void Kill()
+    {
+        if(enemy != null && marks[kind].TryGetValue(enemy, out var m) && m == this) marks[kind].Remove(enemy);
+        Destroy(gameObject);
+    }
+
+    void Update()
+    {
+        age += Time.deltaTime;
+        if(age > timeout || enemy == null || enemy._state == Enemy.EnemyState.dead || !enemy.gameObject.activeInHierarchy) { Kill(); return; }
+        Vector3 c; float rb;
+        if(body != null && body.enabled) { var bb = body.bounds; c = bb.center; rb = Mathf.Max(bb.extents.x, bb.extents.y); }
+        else { c = enemy.transform.position; rb = 0.3f; }
+        c.z = 0f;
+        rb = Mathf.Clamp(rb * Tuning.Get("lockon_mark_size", 1.25f), 0.1f, 4f);
+        float k = Mathf.Clamp01(age / 0.12f);
+        float r = rb * Mathf.Lerp(Tuning.Get("lockon_mark_from", 2f), 1f, k * (2f - k));
+        float s = r / CombatPx.LockRingPx;   // 그림 고리 반지름 20칸 = r
+        transform.position = c;
+        transform.localScale = new Vector3(s, s, 1f);
+    }
+}
+
 public class GravShell : MonoBehaviour
 {
     strLazer owner;
@@ -656,6 +732,12 @@ public class GravShell : MonoBehaviour
     float age, speed;
     SpriteRenderer core;
     static Material mat;
+    // 픽셀 중력탄 GB 「작은 블랙홀」 (12-04 사용자 "중력탄이 아직 만화풍이야" → "B로 하자"): 검은 가운데 + 밝은 보라 고리 + 감기는 팔 8장 (12장/초)
+    //  + 둘레에서 보라 빛 알갱이 10개가 빨려 들어가요 · 원래 동그라미 · 꼬리 · 떨림은 숨겨요 · tools/art/fusion_shots_gif.py (GB) · 그림 px_gravshell 56칸 (1칸 = 1단위)
+    SpriteRenderer px;
+    SpriteRenderer[] motes;
+    Sprite[] pxFrames;
+    readonly float[] moteA = new float[10], moteP = new float[10];
 
     public static void Fire(strLazer owner, Vector3 from, Enemy target, Vector3 goal)
     {
@@ -666,7 +748,7 @@ public class GravShell : MonoBehaviour
         s.owner = owner;
         s.target = target;
         s.goal = goal;
-        s.speed = Tuning.Get("gravbomb_shell_speed", 9f);
+        s.speed = Tuning.Get("gravbomb_shell_speed", 5f);   // 12-05 사용자 "블랙홀탄 탄속이 너무 빠르다" 9 → 5
         float size = Tuning.Get("gravbomb_shell_size", 0.4f);
         s.Part("Glow", new Color(0.65f, 0.35f, 1f, 0.55f), size * 1.8f, 522);
         s.core = s.Part("Core", new Color(0.06f, 0.02f, 0.12f, 1f), size, 523);
@@ -684,6 +766,28 @@ public class GravShell : MonoBehaviour
         tr.sortingLayerName = RemasterFx.FxLayer;
         tr.sortingOrder = 521;
         tr.Clear();
+        s.PxSkin();
+        if(target != null && GravMark.Place(GravMark.Shell, target, 4.5f)) s.marked = target;   // 착탄 표시 (보라)
+    }
+    Enemy marked;   // 착탄 표시를 붙인 적 (블랙홀이 열리면 지워요)
+
+    void PxSkin()
+    {
+        var f = CombatPx.On ? CombatPx.Frames("px_gravshell", 56, 8, 8) : null;
+        if(f == null) return;
+        pxFrames = f;
+        foreach(var sr in GetComponentsInChildren<SpriteRenderer>()) sr.forceRenderingOff = true;
+        if(TryGetComponent(out TrailRenderer tr)) tr.forceRenderingOff = true;
+        float u = CombatPx.WorldPerUnit;
+        px = Part("PxShell", Color.white, u * CombatPx.Size("fx_px_size_gravshell"), 523);
+        px.sprite = f[0];
+        motes = new SpriteRenderer[10];
+        for(int i = 0; i < motes.Length; i++) {
+            motes[i] = Part("Mote", Color.white, 2f * u, 522);
+            motes[i].sprite = PxMeteorFx.White;
+            moteA[i] = Random.Range(0f, Mathf.PI * 2f);
+            moteP[i] = Random.value;
+        }
     }
 
     SpriteRenderer Part(string name, Color c, float size, int order)
@@ -710,7 +814,19 @@ public class GravShell : MonoBehaviour
         p = Vector3.MoveTowards(p, goal, speed * Time.deltaTime);
         transform.position = p;
         core.transform.localScale = Vector3.one * Tuning.Get("gravbomb_shell_size", 0.4f) * (1f + 0.15f * Mathf.Sin(age * 30f));
+        if(px != null && px.enabled) {
+            px.sprite = pxFrames[(int)(age * 12f) % pxFrames.Length];
+            float wpu = CombatPx.WorldPerUnit;
+            for(int i = 0; i < motes.Length; i++) {
+                float u = (moteP[i] + age * 0.9f) % 1f;
+                float rr = (40f * (1f - u) + 14f) * wpu, ang = moteA[i] + u * 2f;
+                motes[i].transform.position = p + new Vector3(Mathf.Cos(ang), Mathf.Sin(ang), 0f) * rr;
+                var c = new Color(210f / 255f, 170f / 255f, 1f, 1f - u * 0.5f);
+                motes[i].color = c;
+            }
+        }
         if((p - goal).sqrMagnitude <= 0.01f || age > 4f) {
+            if(marked != null) { GravMark.Release(GravMark.Shell, marked); marked = null; }
             if(owner != null) BlackHole.Spawn(owner, p);
             RemasterFx.Ring(p, 0.8f, new Color(0.7f, 0.4f, 1f), 0.25f);
             if(TryGetComponent(out TrailRenderer tr)) tr.autodestruct = true;

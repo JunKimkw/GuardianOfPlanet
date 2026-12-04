@@ -22,6 +22,7 @@ public class CometShot : MonoBehaviour
     readonly List<Vector3> trail = new List<Vector3>();   // 0번이 머리, 뒤로 갈수록 꼬리 끝
     SpriteRenderer head;
     LineRenderer tail;
+    PxComet px;            // 픽셀 혜성 「별가루」 (12-04 사용자 "별가루로 해줘" · CombatPx.cs) — 켜져 있으면 원래 머리 · 선 꼬리는 숨겨요
 
     static readonly Color HeadColor = new Color(0.85f, 0.95f, 1f);
     static readonly Color ImpactColor = new Color(0.65f, 0.88f, 1f);
@@ -69,6 +70,7 @@ public class CometShot : MonoBehaviour
         tail.colorGradient = g;
         tail.positionCount = 1;
         tail.SetPosition(0, pos);
+        px = PxComet.Attach(gameObject, head, tail);
     }
 
     static float TailWidth => Tuning.Get("comet_tail_width", 0.35f);
@@ -109,6 +111,7 @@ public class CometShot : MonoBehaviour
             pos += d.normalized * step;
         }
         UpdateTail();
+        if(px != null) px.Draw(pos, trail, TailLength(), -1f);
         TailDamage();
         if(target == null || hopTime > 2.5f) Finish();   // 다 튕겼거나 다음 적이 없거나, 너무 오래 쫓으면 끝
     }
@@ -121,6 +124,7 @@ public class CometShot : MonoBehaviour
         speed *= 1f + Tuning.Get("comet_speed_up", 0.08f);   // 튕길수록 빨라져요
         Deal(e, Tuning.Get("comet_hit_mul", 0.4f));
         RemasterFx.Burst(pos, 0.3f, HeadColor);
+        if(px != null) RemasterFx.Ring(pos, Tuning.Get("comet_hit_ring", 0.3f), Color.white, 0.15f);   // 12-04 "묵직함": 맞을 때 작은 흰 충격 고리
         if(planK > 0 && planPts.Count < planK) {
             planPts.Add(pos);
             if(planPts.Count == planK) FinishPlan();
@@ -277,6 +281,7 @@ public class CometShot : MonoBehaviour
     void Fade(float dt)
     {
         fade += dt;
+        if(px != null) px.Draw(pos, trail, TailLength(), fade);
         float k = Mathf.Clamp01(fade / 0.25f);
         tail.widthMultiplier = TailWidth * (1f - k);
         var c = head.color;

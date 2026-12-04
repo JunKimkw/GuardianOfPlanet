@@ -396,7 +396,12 @@ public class MeteorFall : MonoBehaviour
     Vector3 from, at0;   // at0: 처음 노린 자리 (따라가는 적이 움직인 만큼 하늘 출발점도 옮겨요)
     float t, fall;
     SpriteRenderer warnOuter, warnInner, rock, glow;
+    GameObject pxRock;   // 픽셀 운석 돌 + 꼬리 (CombatPx · Tuning fx_px, 켜져 있을 때만)
+    bool px2;            // 운석 2번 숯돌 (CombatPxMeteor · fx_meteor2) → 떨어진 자리도 새 효과 (미리보기 A)
     GameObject rockRoot;
+
+    // 떨어진 정도 0~1 (운석 2번 땅 불빛)
+    public float Progress => fall > 0f ? Mathf.Clamp01(t / fall) : 1f;
     LineRenderer aimLine, crossA, crossB;
 
     public static void Drop(Opts o)
@@ -474,6 +479,16 @@ public class MeteorFall : MonoBehaviour
         tr.sortingLayerName = RemasterFx.FxLayer;
         tr.sortingOrder = 504;
         tr.Clear();
+
+        // 픽셀판: 돌 · 속불 · 꼬리 대신 픽셀 돌(빙글) + 불꽃 꼬리 · 경고 원은 3단 원 (떨어지는 동안은 안 바꿔요)
+        //  운석 2번 숯돌 (12-04 "2번 좋다") 이 먼저 · 꺼져 있으면(fx_meteor2 0) 예전 픽셀 운석
+        pxRock = CombatPx.MeteorSkin2(rockRoot.transform, rock.transform, at0 - from, size, transform, r, () => Progress, rock, glow, tr);
+        px2 = pxRock != null;
+        if(pxRock == null) pxRock = CombatPx.MeteorSkin(rockRoot.transform, rock.transform, at0 - from, size, rock, glow, tr);
+        if(pxRock != null) {
+            var ds = CombatPx.DiscSprite;
+            if(ds != null) warnOuter.sprite = warnInner.sprite = ds;
+        }
     }
 
     static SpriteRenderer Disc(Transform parent, string name, Color c, string layer, int order)
@@ -533,10 +548,16 @@ public class MeteorFall : MonoBehaviour
     void Land(Vector3 at)
     {
         float r = o.radius;
-        RemasterFx.Burst(at, r, Fire);
-        RemasterFx.Burst(at, r * 0.45f, Color.white);
-        RemasterFx.Ring(at, r * 1.25f, new Color(1f, 0.75f, 0.4f), 0.3f);
-        if(o.big) { RemasterFx.Ring(at, r * 1.8f, Color.white, 0.35f); RemasterFx.Spark(at, r, new Color(1f, 0.85f, 0.4f)); }
+        // 픽셀판은 운석 전용 폭발 그림 (덩이 → 연기 흩어짐) · 크기 meteor_boom_size (사용자 12-04 "운석 터지는 애니메이션이 너무 커", 피해 범위는 그대로)
+        // 운석 2번 숯돌은 미리보기 A (바닥 물결 · 분화구 · 땅 조각 · 흙먼지 · 불꽃, 크기 = 피해 반경 그대로)
+        if(px2) CombatPx.MeteorBoom(at, r, at0 - from);   // 날아온 방향 = 화면 쿵 방향 (12-04 임팩트)
+        else {
+            float fs = CombatPx.On ? Tuning.Get("meteor_boom_size", 0.6f) : 1f;
+            RemasterFx.BurstPx3(at, r * fs, Fire);
+            RemasterFx.BurstPx3(at, r * 0.45f * fs, Color.white);
+            RemasterFx.RingPx3(at, r * 1.25f * fs, new Color(1f, 0.75f, 0.4f), 0.3f);
+            if(o.big) { RemasterFx.RingPx3(at, r * 1.8f * fs, Color.white, 0.35f); RemasterFx.Spark(at, r * fs, new Color(1f, 0.85f, 0.4f)); }
+        }
         if(o.brand) RemasterFx.Spark(at, r * 0.9f, new Color(1f, 0.4f, 0.35f));
         if(o.sound && SoundManager.Instance != null) SoundManager.Instance.playWeaponSFX(SoundManager.WeaponSFXType.BomberExplosion);
         var victim = o.follow;
@@ -560,6 +581,7 @@ public class MeteorFall : MonoBehaviour
 
         // 운석은 꼬리가 다 사라지면 저절로 지워져요
         rock.enabled = glow.enabled = false;
+        if(pxRock != null) pxRock.SetActive(false);
         if(rockRoot.TryGetComponent(out TrailRenderer tr)) tr.autodestruct = true;
         else Destroy(rockRoot);
         rockRoot = null;

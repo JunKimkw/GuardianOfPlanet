@@ -20,8 +20,10 @@ public partial class RemasterUI
     };
     // [개발] 테스트실에서 고른 행성 (-1 = 지금 행성)
     public static int TestPlanet = -1;
+    // 지금 깔린 픽셀 바닥 (블랙홀이 바닥을 비틀어 그릴 때 · CombatPx.PxBlackHole). 꺼져 있으면 null
+    public static SpriteRenderer GroundNow { get; private set; }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void PgResetStatics() { TestPlanet = -1; }
+    static void PgResetStatics() { TestPlanet = -1; GroundNow = null; }
     SpriteRenderer pgBg;
     string pgKey;
     GameObject pgGrid;
@@ -56,6 +58,7 @@ public partial class RemasterUI
         if(key == null || cam == null) {
             pgGrid = grid; pgKey = null;
             if(pgBg != null) pgBg.gameObject.SetActive(false);
+            GroundNow = null;
             return;
         }
         if(changed) {
@@ -80,6 +83,7 @@ public partial class RemasterUI
             }
         }
         pgBg.gameObject.SetActive(true);
+        GroundNow = pgBg;
         // 그리는 순서: 그리드의 SortingGroup 이 있으면 그것 (구간 배경은 모두 있어요), 없으면 가장 아래 그림
         var sg = grid.GetComponentInChildren<UnityEngine.Rendering.SortingGroup>(true);
         if(sg != null) { pgBg.sortingLayerID = sg.sortingLayerID; pgBg.sortingOrder = sg.sortingOrder; }

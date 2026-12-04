@@ -5,6 +5,7 @@ using UnityEngine;
 public class PoisonArea : MonoBehaviour
 {
     public long poisonDamage;
+    [HideInInspector] public float lifeStart, lifeEnd;   // 생긴 시각 · 사라질 시각 (Time.time)
     [HideInInspector] public float slowAmount;   // 합체 "역병 폭탄": 지대 위의 적 둔화 (0 = 없음)
     [HideInInspector] public int spreadLeft;   // 합체 "역병 확산": 사라질 때 이어 만들 작은 독 지대 수
 
@@ -109,7 +110,10 @@ public class PoisonArea : MonoBehaviour
     {
         // 무기 전용 "오래가는 독"
         int longer = AugmentManager.WL("ps_long");
-        yield return new WaitForSeconds(6f + (longer > 0 ? AugmentDefs.PsLong(longer) : 0f));
+        float dur = 6f + (longer > 0 ? AugmentDefs.PsLong(longer) : 0f);
+        lifeStart = Time.time;
+        lifeEnd = lifeStart + dur;   // 독 지대 그림이 끝에 바닥으로 돌아가요 (CombatPx PxPool)
+        yield return new WaitForSeconds(dur);
         SpreadPlague();
 
         if(baseScaleSaved) transform.localScale = baseScale;

@@ -16,6 +16,10 @@ public class PoisonBullet : MonoBehaviour
     public Vector3 initialPosition;          // 날아간 거리 확인용 (터지는 데는 안 써요)
     public float distanceTraveled = 0f;
     [HideInInspector] public float burstDistance = -1f;   // 0보다 크면 이 거리에서 터져요 (역병 폭탄 조준 사격: 노린 적 자리)
+    // 0보다 크면 독 비행기가 떨어뜨린 독 (PoisonFlyer): 날아가지 않고 그 자리 조금 위에서 이 시간 동안 떨어지다 터져요 (켤 때 한 번 쓰고 0)
+    [HideInInspector] public float dropTime;
+    float dropLeft, dropTotal;
+    const float DropFall = 0.25f;             // 떨어지는 높이 (칸)
 
     const float Speed = 3f;                   // 칸/초 (예전과 같음)
     const float OffScreenMargin = 0.5f;       // 화면 밖으로 이만큼 나가면 사라져요
@@ -39,6 +43,9 @@ public class PoisonBullet : MonoBehaviour
 
     private void OnEnable()
     {
+        dropTotal = dropLeft = dropTime;
+        dropTime = 0f;
+        if(dropLeft > 0f) transform.position += Vector3.up * DropFall;   // 비행기 높이에서 떨어지기 시작
         initialPosition = transform.position;
         distanceTraveled = 0f;
         isExplode = false;
@@ -57,6 +64,15 @@ public class PoisonBullet : MonoBehaviour
             // 터지는 그림이 끝나면 풀로 돌아가요
             if(blastAnimator == null || blastAnimator.GetCurrentAnimatorStateInfo(0).normalizedTime > 1)
                 DestroyBullet();
+            return;
+        }
+
+        // 독 비행기가 떨어뜨린 독: 목표 자리로 떨어지다 터져요 (가는 길 적 검사 없이)
+        if(dropLeft > 0f) {
+            float dt = Mathf.Min(Time.deltaTime, dropLeft);
+            dropLeft -= dt;
+            transform.position += Vector3.down * (DropFall * dt / dropTotal);
+            if(dropLeft <= 0f) Burst();
             return;
         }
 

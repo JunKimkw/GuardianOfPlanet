@@ -313,12 +313,21 @@ public partial class Enemy : MonoBehaviour
         if(Healthbar != null && !(IsBoss && RemasterUI.BossHpBarOn))
             Healthbar.slider.gameObject.SetActive(true);
 
+#if UNITY_EDITOR
+        long lagT0 = src == SideWeapon.DoubleGun ? SplitLag.Now : 0;   // 분열 쌍발 렉 재기 (DoubleGunBullet.cs SplitLag)
+#endif
         DamagePopup.Create(this.transform.position, totalDamage, Critical);
         SoundManager.Instance.playEnemyHit();
+#if UNITY_EDITOR
+        if(lagT0 != 0) { SplitLag.popup += SplitLag.Ms(lagT0); lagT0 = SplitLag.Now; }
+#endif
 
         //리마스터: 적중 증강 효과(분열 등)
         if(aug != null) {
             aug.OnEnemyHit(this, pool ? hitDamage : baseDamage, Critical);
+#if UNITY_EDITOR
+            if(lagT0 != 0) SplitLag.augHit += SplitLag.Ms(lagT0);
+#endif
             if(_state == EnemyState.dead || !gameObject.activeInHierarchy) return;   // 효과가 먼저 처치했으면 끝
         }
 
@@ -336,6 +345,10 @@ public partial class Enemy : MonoBehaviour
         // 연습장(2026-11-21 사용자 결정)은 적이 진짜 죽고 새로 나와요 (WeaponAugments.DebugArenaTick)
         if(AugmentManager.DebugNoDeath && CurrentHealth - totalDamage <= 0)
             CurrentHealth = EnemyHealth + totalDamage;
+
+        // 붙잡힌 적 (독의 그물 · EnemyStatus.HoldAlive): 죽을 피해여도 체력이 아주 조금 남아요
+        if(HoldAlive && CurrentHealth - totalDamage <= 0)
+            totalDamage = System.Math.Max(0.0, CurrentHealth - HoldKeep);
 
         //Dead
         if(CurrentHealth - totalDamage > 0) {

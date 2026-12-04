@@ -570,7 +570,7 @@ public static partial class AugmentDefs
     // 합체 8종 (A + B). 같은 A 가 둘이면 (360 레이저) 하나를 고르면 다른 하나는 그 원정에서 안 나와요
     public static readonly FusionDef[] Fusions = {
         new FusionDef(SideWeapon.Bomber, SideWeapon.TrackingGun, "집중 포화", "fz_guided", "가장 강한 적(보스 우선)을 표적으로 지정해 유도 폭탄 집중 투하. 같은 표적을 맞힐수록 피해 누적 (최대 2배), 폭발 범위는 좁음. 호위 폭격기 2대가 따라다니며 가까운 적에게 폭탄 투하", "fc_stack", "fc_salvo", "fc_finale"),   // 2026-11-24 사용자: 유도 폭격 → 보스 전용 새 무기 "집중 포화" (A안)
-        new FusionDef(SideWeapon.Lazer, SideWeapon.Orbital, "위성 레이저", "fz_satlaser", "우주선 양쪽 날개의 위성 2대가 가장 가까운 적에게 레이저를 계속 조사. 같은 적을 오래 비출수록 강해짐 (최대 4배)", "sat_more", "sat_long", "sat_focus"),
+        new FusionDef(SideWeapon.Lazer, SideWeapon.Orbital, "위성 레이저", "fz_satlaser", "우주선 양쪽 날개의 위성 2대가 가장 가까운 적에게 레이저를 계속 조사. 처음엔 아주 약하고 같은 적을 비출수록 빠르게 강해짐 (2초면 최대)", "sat_more", "sat_long", "sat_focus"),
         new FusionDef(SideWeapon.Sniper, SideWeapon.None, "레일건", "fz_railgun", "탄 대신 화면 끝까지 꿰뚫는 빔 발사", "rg_charge", "rg_blast", "rg_mega"),
         new FusionDef(SideWeapon.Poison, SideWeapon.Bomber, "역병 폭탄", "fz_plague", "독탄이 적을 조준해 날아가 폭발. 독 지대 1.5배 확대, 적 이동속도 -30%", "pb_more", "pb_toxic", "pb_spread"),
         new FusionDef(SideWeapon.DoubleGun, SideWeapon.BounceGun, "분열 쌍발", "fz_splitdbl", "탄이 적을 맞히면 주변 적 2마리에게 분열 (1발당 피해 70%)", "sd_more", "sd_accel", "sd_endless"),
@@ -714,7 +714,7 @@ public static partial class AugmentDefs
     public static readonly string[] UltIds = { "ult_guided", "ult_satlaser", "ult_railgun", "ult_plague", "ult_splitdbl", "ult_micro", "ult_toxsat", "ult_polaris", "ult_singularity", "ult_gravbomb", "ult_constellation", "ult_brand", "ult_impact" };
     public static readonly string[] UltNames = { "일점 폭격", "궤도 포격", "천공", "역병의 비", "별똥별 폭풍", "전탄 발사", "독의 그물", "북극성", "사건의 지평선", "중력 대폭격", "운명의 별자리", "천벌", "소행성 충돌" };
     static readonly string[] UltDescs = {
-        "가장 강한 적 하나에 표적을 찍고 폭탄 30발이 퍼졌다가\n모두 그 적에게 꽂힌 뒤 거대 폭발",   // 2026-11-24 사용자: 집중 포화 종결
+        "가장 강한 적 하나에 로켓 30발이 퍼졌다가 휘어 박히고\n박힌 로켓이 차례로 연쇄 폭발 (남는 로켓은 다른 적에게)",   // 2026-11-24 사용자: 집중 포화 종결 · 12-04 로켓 · 나누기 · 시한 신관
         "위성 6대가 화면 끝까지 닿는 레이저로 화면을 쓸고\n한 점에 모아 하얗게 대폭발",
         "레일건 4연사 후 우주선에서 사방으로 초전자포 발사\n꿰뚫린 적 중 체력 30% 이하는 처형 (모두 치명타)",
         "먹구름이 몰려와 독비가 쏟아지고 모든 적 둔화\n비가 그치면 독에 걸린 적이 한꺼번에 폭발",

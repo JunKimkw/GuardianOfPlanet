@@ -1384,10 +1384,41 @@ public class LaserDrone : MonoBehaviour
 {
     public int index, count = 1;
     float tickTimer, heat;   // heat: 0~1, 같은 적을 비춘 정도
+    float aimLeft;           // 조준 시간 남은 것 (12-04 사용자 "약한 적 상대로 너무 세" → 다음 적으로 옮길 때 빔이 꺼졌다가 돌아서 다시 · satlaser_aim_time)
+    float aimTotal;          // 이번 조준 시간 전체
+    Vector3 aimFrom, beamEnd;   // 조준 시작 때 빔 끝 · 지금 빔 끝
+    bool beamOn;
     Enemy target;
     SpriteRenderer sr;
     LineRenderer beam, core;
     static readonly Color Cool = new Color(0.35f, 0.9f, 1f), Hot = new Color(1f, 0.97f, 0.9f);
+    // 픽셀 빔 C2 「나선」 (12-04 사용자 "위성레이저의 이 레이저 바꾸고 싶어" → "나선으로 · 시작할 때 두 가닥 사이를 좀 더 줄여줘"):
+    //  셰이더 PxSatBeam (가운데 줄 + 두 가닥이 감기며 세질수록 조여요 + 맞는 자리 빛) · 원래 선 2개와 1초 40번 굵기 떨림은 숨겨요
+    //  미리보기 previews/new/sat_beam_C2.gif · Tuning satlaser_px 1 (0 = 예전) · satlaser_twist_amp 2.3 (시작 가닥 폭, 단위)
+    SpriteRenderer pxBeam;
+    MaterialPropertyBlock pxMpb;
+    static Material pxMat;
+    static bool pxTried;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void PxReset() { pxMat = null; pxTried = false; live.Clear(); }
+
+    // 켜져 있는 위성들 (12-04 사용자 "미끄러지듯이 하니까 다 똑같은 적을 노려" → 다른 위성이 노리는 적은 빼고 골라요)
+    static readonly List<LaserDrone> live = new List<LaserDrone>();
+    static readonly HashSet<Enemy> taken = new HashSet<Enemy>();
+    void OnEnable() { if(!live.Contains(this)) live.Add(this); }
+
+    // 가장 가까운 적 중 다른 위성이 노리지 않는 적 · 다 노리고 있으면 그냥 가장 가까운 적
+    Enemy PickFree(Vector3 p)
+    {
+        taken.Clear();
+        foreach(var d in live)
+            if(d != null && d != this && d.isActiveAndEnabled && d.target != null && d.target._state != Enemy.EnemyState.dead) taken.Add(d.target);
+        if(taken.Count > 0) {
+            var list = AugmentManager.NearestInRange(p, 1, taken);
+            if(list.Count > 0) return list[0];
+        }
+        return ClosestTo(p);
+    }
 
     public static LaserDrone Create(Transform parent)
     {
@@ -1420,14 +1451,18 @@ public class LaserDrone : MonoBehaviour
 
     void OnDisable()
     {
+        live.Remove(this);
         target = null;
         heat = 0f;
+        aimLeft = 0f;
         if(beam != null) beam.enabled = false;
         if(core != null) core.enabled = false;
+        if(pxBeam != null) pxBeam.enabled = false;
     }
 
     void Update()
     {
+        if(!live.Contains(this)) live.Add(this);   // 목록 등록 (OnEnable 은 Hot Reload 로 넣으면 안 불려서 여기서도)
         var lz = Lazer.instance;
         var wm = WeaponManager.instance;
         if(lz == null || wm == null || wm.mainWeapon == null) return;
@@ -1446,17 +1481,49 @@ public class LaserDrone : MonoBehaviour
 
         // 목표 유지: 살아 있고 화면 안이면 계속 비춰요
         if(target == null || target._state == Enemy.EnemyState.dead || !target.gameObject.activeInHierarchy || !target.IsInRange) {
-            Enemy next = focus ? AugmentManager.StrongestInRange() : ClosestTo(transform.position);
+            Enemy next = focus ? AugmentManager.StrongestInRange() : Tuning.Get("satlaser_spread", 1f) > 0f ? PickFree(transform.position) : ClosestTo(transform.position);   // 집중 증강이면 모두 가장 강한 적
             // 목표가 바뀌면: 예전엔 처음부터 (2026-11-20). 2026-11-24: 세기를 그대로 들고 다음 적으로 (졸개 무리에서도 과열 방출이 나오게)
             //  2026-11-30 사용자 "새로운 적을 노리면 처음부터 해야지" (보스가 죽고 새 보스가 나와도 4배로 바로 때렸어요) → 다시 처음부터 (기본 0)
-            if(next != target) heat *= Tuning.Get("satlaser_heat_keep", 0f);
+            if(next != target) {
+                heat *= Tuning.Get("satlaser_heat_keep", 0f);
+                // 조준 시간 (12-04 사용자 "위성 레이저가 진짜 약한 적 상대로 너무 세" → "조준 시간으로 하자"): 빔을 끄고 새 적 쪽으로 돌아요
+                //  틱 타이머는 흘러서 조준이 끝나면 바로 한 방 · 보스처럼 한 적을 계속 비추면 처음 한 번뿐 (tools/satlaser_aim_sim.js: 0.3초 → 한 방에 죽는 적 35% · 보스 99%)
+                if(next != null) {
+                    aimTotal = aimLeft = Mathf.Max(0f, Tuning.Get("satlaser_aim_time", 0f));   // 처음 약하게로 바꿔서 기본 0
+                    aimFrom = beamOn ? beamEnd : transform.position + transform.up * 0.12f;   // 빔이 켜져 있었으면 그 끝에서 · 아니면 렌즈에서 뻗어 나가요
+                }
+            }
             target = next;
         }
         if(target == null) { SetBeam(false); heat = Mathf.Max(0f, heat - Time.deltaTime / Mathf.Max(0.1f, Tuning.Get("satlaser_cool_time", 3f))); return; }   // 적이 없으면 천천히 식어요
 
+        if(aimLeft > 0f) {   // 조준 중: 피해 없음 · 세기 안 쌓임 · 새 적 쪽으로
+            aimLeft -= Time.deltaTime;
+            tickTimer -= Time.deltaTime;
+            if(Tuning.Get("satlaser_aim_slide", 0f) > 0f) {
+                // 12-04 사용자 "한 방에 죽으니 반짝반짝하는 느낌": 빔을 끄지 않고 끝이 새 적 쪽으로 미끄러져 가요 (빨리 → 천천히)
+                //  → 사용자 "미끄러지는 건 안 예뻐 보여 · 차라리 이전이 나아" → 기본 0 (꺼짐)
+                float k = 1f - Mathf.Clamp01(aimLeft / Mathf.Max(1e-4f, aimTotal));
+                k = 1f - (1f - k) * (1f - k);
+                Vector3 end = Vector3.Lerp(aimFrom, target.transform.position, k);
+                Vector3 te = end - transform.position;
+                transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(te.y, te.x) * Mathf.Rad2Deg - 90f);
+                DrawBeam(end);
+            } else {
+                SetBeam(false);
+                Vector3 ta = target.transform.position - transform.position;
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0f, 0f, Mathf.Atan2(ta.y, ta.x) * Mathf.Rad2Deg - 90f), Mathf.Clamp01(Time.deltaTime * 14f));
+            }
+            return;
+        }
+
         float rampTime = Mathf.Max(0.1f, Tuning.Get("satlaser_ramp_time", 6f) / (1f + AugmentManager.Silver("sat_cool")));   // 실버 "냉각 장치"
         heat = Mathf.Min(1f, heat + Time.deltaTime / rampTime);
-        float power = Mathf.Lerp(1f, Tuning.Get("satlaser_ramp_max", 4f), heat);
+        // 세기 배율 (12-04 사용자 "처음에 엄청 약하게 · 점차 오르는 속도를 더 높이면 한 방에 죽을 일은 없으니까" · 조준 시간 대신):
+        //  처음 satlaser_power_start(0.1) → heat 가 satlaser_power_full(0.35 = 약 2초) 이면 최대 satlaser_ramp_max(3.1) · 보스 피해는 지금과 같게 맞춤 (tools/satlaser_ramp_sim.js)
+        //  예전 = 처음 1 · full 1 · 최대 4 (heat 6초)
+        float s0 = Tuning.Get("satlaser_power_start", 0.1f), pFull = Mathf.Max(0.02f, Tuning.Get("satlaser_power_full", 0.35f));
+        float power = s0 + (Tuning.Get("satlaser_ramp_max", 3.1f) - s0) * Mathf.Min(1f, heat / pFull);
         // 과열 방출 (2026-11-24 사용자: 위성 레이저에 무리 상대 상시 공격): 최대 세기가 되면 비추는 자리에서 빛 폭발
         //  반경 satlaser_burst_radius 안 적 모두에게 360 레이저 1발 × satlaser_burst_mul, 세기는 satlaser_burst_reset 으로 내려가 다시 쌓여요
         if(heat >= 1f && Tuning.Get("satlaser_burst_mul", 0.5f) > 0f) {
@@ -1491,7 +1558,9 @@ public class LaserDrone : MonoBehaviour
     void DrawBeam(Vector3 to)
     {
         SetBeam(true);
+        beamEnd = to;
         Vector3 from = transform.position + transform.up * 0.12f;   // 렌즈 자리
+        if(DrawPxBeam(from, to)) return;
         float flicker = 1f + 0.12f * Mathf.Sin(Time.time * 40f + index);
         Color c = Color.Lerp(Cool, Hot, heat);
         // 처음엔 아주 가늘게 → 달아오를수록 굵게 (2026-11-20 사용자 요청)
@@ -1510,8 +1579,53 @@ public class LaserDrone : MonoBehaviour
         sr.color = Color.Lerp(Color.white, new Color(1f, 0.92f, 0.8f), heat);   // 달아오르면 몸체도 살짝 따뜻하게
     }
 
+    bool DrawPxBeam(Vector3 from, Vector3 to)
+    {
+        bool want = CombatPx.On && Tuning.Get("satlaser_px", 1f) > 0f;
+        if(want && !pxTried) {
+            pxTried = true;
+            var sh = Resources.Load<Shader>("Shaders/PxSatBeam");
+            if(sh != null && sh.isSupported) pxMat = new Material(sh);
+            else Debug.LogWarning("[전투 픽셀] 위성 빔 셰이더를 못 써요 (Resources/Shaders/PxSatBeam) — 예전 빔으로 보여요");
+        }
+        want &= pxMat != null;
+        beam.forceRenderingOff = core.forceRenderingOff = want;
+        if(!want) { if(pxBeam != null) pxBeam.enabled = false; return false; }
+        if(pxBeam == null) {
+            var go = new GameObject("PxSatBeam");
+            pxBeam = go.AddComponent<SpriteRenderer>();   // 위성 자식이 아니에요 (위성 크기 · 회전을 안 따라가게)
+            pxBeam.sprite = PxMeteorFx.White;
+            pxBeam.sharedMaterial = pxMat;
+            pxBeam.sortingLayerName = RemasterFx.FxLayer;
+            pxBeam.sortingOrder = 41;
+            pxMpb = new MaterialPropertyBlock();
+        }
+        from.z = to.z = 0f;
+        float cmax = Mathf.Max(1f, Mathf.Round(Tuning.Get("satlaser_px_core_max", 6f)));   // 가운데 줄 반폭 단계 (12-04 "커지는 비율이 너무 낮아" 3 → 8 · 굵기 7 → 17칸 → "두꺼워졌어 많이 · 조금만 줄여줘" 6 · 13칸)
+        float wpu = CombatPx.WorldPerUnit, pad = Mathf.Max(20f, 1.6f * (5f + 6f + 1.2f * Mathf.Max(0f, cmax - 3f)) + 2f) * wpu;   // 맞는 자리 빛 (바깥 1.6 × 반지름) 여유
+        Vector3 d = to - from;
+        float L = d.magnitude;
+        pxBeam.enabled = true;
+        var t = pxBeam.transform;
+        t.position = (from + to) * 0.5f;
+        t.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg - 90f);
+        t.localScale = new Vector3(2f * pad, L + 2f * pad, 1f);
+        PxMeteorFx.Grid(out var org, out float u);
+        pxBeam.GetPropertyBlock(pxMpb);
+        pxMpb.SetVector("_Grid", new Vector4(org.x, org.y, u, 0f));
+        pxMpb.SetVector("_Beam", new Vector4(from.x, from.y, to.x, to.y));
+        pxMpb.SetVector("_P", new Vector4(heat, Time.time, Tuning.Get("satlaser_twist_amp", 2.3f), cmax));
+        pxBeam.SetPropertyBlock(pxMpb);
+        sr.color = Color.Lerp(Color.white, new Color(1f, 0.92f, 0.8f), heat);
+        return true;
+    }
+
+    void OnDestroy() { if(pxBeam != null) Destroy(pxBeam.gameObject); }
+
     void SetBeam(bool on)
     {
+        beamOn = on;
+        if(pxBeam != null && !on) pxBeam.enabled = false;
         if(beam.enabled != on) beam.enabled = on;
         if(core.enabled != on) core.enabled = on;
         if(!on && sr != null) sr.color = Color.white;
@@ -1592,6 +1706,7 @@ public class BeamRig
             beamScale0 = mainBeam.localScale;
             mainSprite = beam.lazerRenderer;
             if(mainSprite != null) color0 = mainSprite.color;
+            CombatPx.BeamSkin(mainBeam, beamScale0.x);   // 픽셀 빔 (Tuning fx_px) · 추가 갈래는 이 빔 복제라 같이 따라가요
         }
     }
 

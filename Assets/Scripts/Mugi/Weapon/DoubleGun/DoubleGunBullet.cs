@@ -30,7 +30,14 @@ public class DoubleGunBullet : Bullet
     {
         StopPhysics();
         BeginMeasure();
+#if UNITY_EDITOR
+        SplitLag.alive++;
+#endif
     }
+
+#if UNITY_EDITOR
+    void OnDisable() { SplitLag.alive--; }
+#endif
 
     // 이동은 코드로만 해요. 충돌에서 밀려난 물리 속도가 남으면 탄이 엄청 빨라지거나 방향이 틀어졌어요
     // (갈라진 탄은 적과 겹친 자리에서 생겨서 밀려나며 속도가 붙었고, 풀에서 다시 꺼낸 탄도 예전 속도가 남아 있었어요)
@@ -49,10 +56,17 @@ public class DoubleGunBullet : Bullet
 
     void Update()
     {
+#if UNITY_EDITOR
+        long lagT0 = SplitLag.Now;
+#endif
         StopPhysics();
         MoveForward(bullet_BulletSpeedScale);
         Measure();
         if(IsOffScreen()) DestroyBullet();
+#if UNITY_EDITOR
+        SplitLag.upd += SplitLag.Ms(lagT0);
+        SplitLag.Tick();
+#endif
     }
 
     // ---- 속도 측정 (에디터, tuning.txt 의 debug_split_log = 1 일 때): 실제로 움직인 거리로 잰 속도를 콘솔에 찍어요
@@ -92,9 +106,21 @@ public class DoubleGunBullet : Bullet
     void OnCollisionEnter2D(Collision2D collision)
     {
         if(ignore != null && collision.gameObject == ignore.gameObject) return;
+#if UNITY_EDITOR
+        long lagT0 = SplitLag.Now;
+        try {
+#endif
         if(!Hit(collision.gameObject, bullet_Damage, PlayerCritDamage)) return;
+#if UNITY_EDITOR
+        SplitLag.hits++;
+        SplitLag.hit += SplitLag.Ms(lagT0);
+        long lagT1 = SplitLag.Now;
+#endif
         collision.gameObject.TryGetComponent(out Enemy enemy);
         if(enemy != null) { Split(enemy); AugmentManager.WeaponHitEvent(SideWeapon.DoubleGun); }   // 종결 증강 게이지
+#if UNITY_EDITOR
+        SplitLag.split += SplitLag.Ms(lagT1);
+#endif
         // 무한 분열: 가끔 사라지지 않고 계속 날아가요
         int endless = AugmentManager.WL("sd_endless");
         if(enemy != null && endless > 0 && AugmentManager.Fused(AugmentDefs.FzSplitDbl) && Random.value < AugmentDefs.SdEndless(endless)) {
@@ -102,6 +128,9 @@ public class DoubleGunBullet : Bullet
             return;
         }
         DestroyBullet();
+#if UNITY_EDITOR
+        } finally { SplitLag.col += SplitLag.Ms(lagT0); }
+#endif
     }
 
     void Split(Enemy from)
@@ -120,13 +149,24 @@ public class DoubleGunBullet : Bullet
         // (예전엔 앞 탄 기준이라 튕김 가속이 갈라질 때마다 또 곱해져서 1.7배 → 2.9배 → 4.9배 → 8배로 점점 빨라졌어요)
         float speed = (1f + rootSpeedScale) * SplitSpeed * (accel > 0 ? 1f + AugmentDefs.SdAccel(accel) : 1f) - 1f;
         Vector3 at = from.transform.position;
+#if UNITY_EDITOR
+        SplitLag.splits++;
+        long lagT0 = SplitLag.Now;
+#endif
         RemasterFx.Burst(at, 0.25f, SplitColor);   // 갈라지는 자리 표시 (작게)
+#if UNITY_EDITOR
+        SplitLag.burst += SplitLag.Ms(lagT0);
+        lagT0 = SplitLag.Now;
+#endif
 
         // 목표: 조금 떨어진 적 2마리 (바로 붙은 적을 노리면 날아가는 게 안 보이고 순간이동처럼 보였어요)
         // 없으면 날아오던 방향 기준 좌우 V 자로 갈라져요
         float minDist = Tuning.Get("split_min_dist", 1.5f);
         var targets = AugmentManager.NearestInRange(at, 12, new HashSet<Enemy> { from });
         targets.RemoveAll(e => (e.transform.position - at).sqrMagnitude < minDist * minDist);
+#if UNITY_EDITOR
+        SplitLag.find += SplitLag.Ms(lagT0);
+#endif
         float vAngle = Tuning.Get("split_v_angle", 30f);
         Vector3 heading = transform.up;
         // (2026-11-23 사용자: 합체는 거의 종결 무기라 어떤 상황에서도 쓸 만하게 (상황별 차이 줄이기)) 갈라질 다른 적이 없으면(보스 혼자 등) 빈 파편 수만큼 맞은 적에게 바로 박혀요 (파편 피해 × split_solo_mul)
@@ -159,7 +199,39 @@ public class DoubleGunBullet : Bullet
             b.SetSplitLook();
             b.gameObject.SetActive(true);
             b.BeginMeasure();
+#if UNITY_EDITOR
+            SplitLag.spawned++;
+#endif
             // (예전엔 여기서 0.8칸짜리 선을 순식간에 그렸는데, 이게 엄청 빠른 탄처럼 보였어요. 뺐어요)
         }
     }
 }
+
+#if UNITY_EDITOR
+// 분열 쌍발 렉 재기 (2026-12-05 사용자 "분열쌍발 증강 다 MAX로 찍으니까 렉이 많이 걸리니까") — 에디터만 · Tuning lag_log 1
+//  분열 쌍발 탄이 맞히는 동안 1초마다 Editor.log 에 [분열 렉] 줄: 살아 있는 탄 · 1초 동안 분열 · 새 탄 · 맞힘 · 평균 프레임
+//  ms = 그 1초 동안 쓴 시간 합: 충돌 처리 (= 맞힘 피해 + 분열) · 맞힘 피해 안의 [피해 숫자 + 맞는 소리 · 적중 증강] (Enemy.OnHit) · 분열 안의 [적 찾기 · 터짐 그림] · 탄 Update (움직이기)
+//  스크립트 합이 평균 프레임보다 많이 작으면 나머지는 물리 · 그리기 쪽이에요
+public static class SplitLag
+{
+    public static int alive, splits, spawned, hits, frames, lastFrame = -1;
+    public static double col, hit, popup, augHit, split, find, burst, upd, frameSum;
+    static float next;
+    public static long Now => System.Diagnostics.Stopwatch.GetTimestamp();
+    public static double Ms(long t0) => (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+
+    // 탄 Update 마다 불러요 (프레임은 한 번만 세요)
+    public static void Tick()
+    {
+        if(Time.frameCount != lastFrame) { lastFrame = Time.frameCount; frames++; frameSum += Time.unscaledDeltaTime * 1000.0; }
+        float now = Time.realtimeSinceStartup;
+        if(now < next) return;
+        if(next > 0f && Tuning.Get("lag_log", 1f) > 0f && (splits > 0 || hits > 0))
+            Debug.Log($"[분열 렉] 탄 {alive}개 · 1초에 분열 {splits} · 새 탄 {spawned} · 맞힘 {hits} · 평균 프레임 {frameSum / Mathf.Max(1, frames):0.0}ms ({frames}프레임)\n" +
+                      $"  1초 동안 ms: 충돌 처리 {col:0.0} (맞힘 피해 {hit:0.0} [피해 숫자 · 소리 {popup:0.0} · 적중 증강 {augHit:0.0}] · 분열 {split:0.0} [적 찾기 {find:0.0} · 터짐 그림 {burst:0.0}]) · 탄 Update {upd:0.0}");
+        next = now + 1f;
+        splits = spawned = hits = frames = 0;
+        col = hit = popup = augHit = split = find = burst = upd = frameSum = 0;
+    }
+}
+#endif

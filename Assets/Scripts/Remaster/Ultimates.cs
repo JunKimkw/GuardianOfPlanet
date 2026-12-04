@@ -177,6 +177,9 @@ public class UltimateFx : MonoBehaviour
     //      각자 개성 있게 다시 만들었어요. 피해 숫자는 나중에 한꺼번에 정해요)
     static Vector3 Cam { get { var p = GameManager.instance.mainCamera.transform.position; p.z = 0f; return p; } }
 
+    // 사건의 지평선 · 중력 대폭격 블랙홀이 적을 끌어오는 빠르기 (칸/초 · 12-05 사용자 "빨려 들어가는 속도 좀만 높혀줘" 6 → 8)
+    static float HolePull => Mathf.Max(0.5f, M("ult_hole_pull", 8f));
+
     static bool Alive(Enemy e) => e != null && e._state != Enemy.EnemyState.dead && e.gameObject.activeInHierarchy;
 
     static SpriteRenderer Sprite2(Sprite s, Color c, float size, int order)
@@ -290,42 +293,215 @@ public class UltimateFx : MonoBehaviour
     // 0 유도탄 세례 (2026-11-21 두 번째, 예전 "융단 공습": 나선 폭격이 허전하다고 해서)
     //  우주선에서 유도탄 수십 발이 사방으로 부채처럼 퍼져 나간 뒤, 흰 연기 꼬리를 그리며 휘어져 화면의 적 하나하나에게 꽂혀요.
     //  적마다 1~2발 (가까운 적부터 차례로 나눠요). 목표가 먼저 죽으면 가까운 적으로 다시 꺾어요. 숫자 ult_guided_*
-    class Missile { public GameObject root; public SpriteRenderer head; public Vector3 pos, vel; public Enemy target; public float age; }
+    class Missile { public GameObject root; public SpriteRenderer head; public Vector3 pos, vel, lastPuff; public Enemy target; public float age; public bool hasPuff; }
+    // 일점 폭격 시한 신관: 적에 박힌 로켓 (e = 박힌 적 · off = 적 가운데에서 코끝까지 · pos = 코끝 월드 · dmg = 터질 때 피해 · focus = 표적에 박혔음)
+    class Stuck { public GameObject root; public Enemy e; public Vector3 dir, off, pos; public long dmg; public bool focus; }
 
-    //  (2026-11-24 사용자: 집중 포화도 상시 무기 + 종결은 가장 강한 적 하나에 폭탄 집중) 집중 포화 종결: 화면에서 가장 강한 적 하나(보스 먼저)에 표적을 찍고, 유도 폭탄 ult_focus_count 발이 사방으로 퍼졌다가
-    //  모두 그 적에게 꽂혀요 (표적이 먼저 죽으면 다음으로 강한 적). 다 꽂히면 표적 자리에 거대 폭발 (× ult_focus_final_mul)
+    // 박힌 로켓이 그 적을 따라가요 (적이 죽으면 그 자리) · held = 박힌 로켓만으로 죽는다고 계산된 적 → 멈춰 둬요 (기절 0.25초를 매 프레임 다시 · 연출이 끝나면 저절로 풀려요)
+    static void FollowStuck(List<Stuck> stuck, HashSet<Enemy> held, float noseW)
+    {
+        foreach(var e in held) if(Alive(e)) e.Stun(0.25f);
+        foreach(var s in stuck) {
+            if(Alive(s.e)) { s.pos = s.e.transform.position + s.off; s.pos.z = 0f; }
+            if(s.root != null) s.root.transform.position = s.pos - s.dir * noseW;
+        }
+    }
+
+    // 픽셀 연기 꼬리 (록온 미사일 연기와 같은 px_puff): 로켓 뒤 back 월드(불꽃 끝)에서 gap 마다 하나씩
+    static void RocketPuffs(Missile m, float back, float gap, float wpp, float life)
+    {
+        Vector3 v = m.vel;
+        v.z = 0f;
+        Vector3 tail = m.pos - (v.sqrMagnitude > 1e-6f ? v.normalized : Vector3.zero) * back;
+        tail.z = 0f;
+        if(!m.hasPuff) { m.lastPuff = tail; m.hasPuff = true; PxPuffs.Emit(tail, wpp, life); return; }
+        float d = Vector3.Distance(tail, m.lastPuff);
+        if(d < gap) return;
+        int n = Mathf.Min(8, Mathf.FloorToInt(d / gap));
+        Vector3 dir = (tail - m.lastPuff) / d;
+        for(int k = 1; k <= n; k++) PxPuffs.Emit(m.lastPuff + dir * (gap * k), wpp, life);
+        m.lastPuff = d > gap * 9f ? tail : m.lastPuff + dir * (gap * n);
+    }
+
+    // 이 적이 종결 한 발(치명타 없이)에 받는 피해의 아래쪽 어림: Enemy.OnHit 의 정해진 배율(종결 보스 배율 · 받는 피해 · 보스 피해 · 방어)만 곱해요.
+    //  피해를 늘리는 증강(BeforeHit · 부식 등) · 방어 깎기 · 치명타는 빼요 → 실제 피해보다 작거나 같아요 = '최대 몇 발이면 죽는지'
+    static double MinUltHit(Enemy e, long hit)
+    {
+        double d = hit;
+        if(e.IsBoss && curUlt >= 0) d *= AugmentDefs.UltBossMul(curUlt);
+        if(e.DamageTakenMul != 1f) d *= e.DamageTakenMul;
+        var aug = AugmentManager.Instance;
+        if(e._typeofEnemy == Enemy.typeofEnemy.InfiniteStageBoss && aug != null) d *= aug.BossDamageMul;
+        if(e.IsBoss) d *= EquipBalance.BossMul;
+        if(e.Armor > 0 && d > 0) d = System.Math.Max(1.0, Armor.Apply(d, e.Armor, Armor.UltPen));
+        return d * e.NumberScale;
+    }
+
+    static int ShotsToKill(Enemy e, long hit)
+    {
+        double per = MinUltHit(e, hit);
+        if(!(per > 0)) return 9999;
+        return (int)System.Math.Min(9999.0, System.Math.Max(1.0, System.Math.Ceiling(e.CurrentHealth / per)));
+    }
+
+    // 로켓 n 발 나누기 (쏘는 순서대로 목표): 표적 → 나머지 화면 안 적 (보스 먼저 · 체력 많은 순) 마다 죽는 데 필요한 발수만큼 · 다 나눠도 남으면 표적에게
+    static List<Enemy> SplitShots(Enemy focus, long hit, int n)
+    {
+        var plan = new List<Enemy>(n);
+        var list = AugmentManager.EnemiesNear(Vector3.zero, 999f);
+        list.RemoveAll(e => !Alive(e) || !e.IsInRange || e == focus);
+        list.Sort((a, b) => a.IsBoss != b.IsBoss ? (a.IsBoss ? -1 : 1) : b.CurrentHealth.CompareTo(a.CurrentHealth));
+        list.Insert(0, focus);
+        foreach(var e in list) {
+            if(plan.Count >= n) break;
+            int k = Mathf.Min(n - plan.Count, ShotsToKill(e, hit));
+            for(int i = 0; i < k; i++) plan.Add(e);
+        }
+        while(plan.Count < n) plan.Add(focus);
+        return plan;
+    }
+
+    // 날아가는 중에 목표가 죽었을 때: 아직 발수가 모자란 (죽는 데 필요한 발수 > 그 적에게 날아가는 로켓) 가장 가까운 적 → 없으면 가장 가까운 적
+    static Enemy Retarget(Vector3 from, long hit, Dictionary<Enemy, int> inflight)
+    {
+        Enemy best = null, any = null;
+        float bd = float.MaxValue, ad = float.MaxValue;
+        foreach(var e in AugmentManager.EnemiesNear(from, 999f)) {
+            if(!Alive(e) || !e.IsInRange) continue;
+            float d = (e.transform.position - from).sqrMagnitude;
+            if(d < ad) { ad = d; any = e; }
+            inflight.TryGetValue(e, out int f);
+            if(d < bd && ShotsToKill(e, hit) > f) { bd = d; best = e; }
+        }
+        return best != null ? best : any;
+    }
+
+    static void Inc(Dictionary<Enemy, int> d, Enemy e, int k)
+    {
+        if(ReferenceEquals(e, null)) return;
+        d.TryGetValue(e, out int v);
+        d[e] = v + k;
+    }
+
+    //  (2026-11-24 사용자: 집중 포화도 상시 무기 + 종결은 가장 강한 적 하나에 폭탄 집중) 집중 포화 종결: 화면에서 가장 강한 적 하나(보스 먼저)에 표적을 찍고, 로켓 ult_focus_count 발이 사방으로 퍼졌다가
+    //  휘어 꽂혀요. 다 꽂히면 표적 자리에 거대 폭발 (× ult_focus_final_mul)
+    //  나누기 (12-04 사용자 "표적이 최대 몇 대에 죽는지 미리 계산해서 그 발수만큼만 · 나머지는 다른 곳에", Tuning ult_focus_split 1 · 0 = 예전처럼 모두 표적에게):
+    //   쏘기 전에 적마다 '최대 몇 발이면 죽는지' (ShotsToKill) → 표적부터 그 발수씩 (SplitShots) · 날아가는 중에 목표가 죽으면 아직 모자란 가까운 적에게 (Retarget)
+    //   표적이 먼저 죽어도 마지막 거대 폭발은 표적이 있던 자리에서
+    //  픽셀판 (12-04 사용자 "종결증강들 디자인도 아직 옛날꺼야" → "미사일인데 폭탄이 나가니까 이상해 · 로켓으로", Tuning ult_focus_px 1 · 0 = 예전 별 머리 + 흰 선 꼬리):
+    //   | 장면 | 예전 | 픽셀판 |
+    //   | 로켓 | 도는 별 + 흰 선 꼬리 (TrailRenderer) | 유도탄 그림 px_missile (32방향 · 불꽃 2장, 크기 ult_focus_rocket_size) + 록온 미사일과 같은 픽셀 연기 px_puff |
+    //   | 꽂힘 | 원 + 흰 속 + 불꽃 선 | 원 + 흰 속 (유도탄이 맞을 때와 같은 2차 픽셀 폭발 · 불꽃 선 없음) |
+    //   | 모이는 동안 | 없음 | 표적에게 꽂힐수록 표적 밑 땅이 주황으로 달아올라요 (운석 땅 불빛 PxGroundLight · 바닥 칸 그대로) |
+    //   | 마무리 | 흰 고리 + 큰 원 | 운석 떨어진 자리 A (바닥 물결 · 분화구 · 땅 조각 · 흙먼지 · 불꽃, CombatPx.MeteorBoom) |
+    //   | 우주선 | 흰 원 반경 1 | 작은 주황 원 반경 ult_focus_px_muzzle |
+    //  (12-04 사용자 "마이크로 미사일보다 더 크게 · 터질 때 더 임팩트 있고 크게"): 로켓 0.8 → 1.4 (마이크로 0.6 · 유도탄 1) · 꽂힘 폭발 그림 반경 0.6 → × ult_focus_hit_fx 1.7 (큰 폭발 그림)
+    //   + 꽂힌 자리 땅 번쩍 (운석 땅 번쩍과 같은 불빛 · 세기 ult_focus_hit_flash · 반경 × ult_focus_hit_flash_r · ult_focus_hit_flash_time 초) · 피해 범위는 0.6 그대로
+    //  시한 신관 (12-04 사용자 "마지막 거대 폭발 말고 다른 거" → A안 · "꽂힌 로켓에 의해 죽는다고 계산되면 그 적은 정지"
+    //   → "각 적마다 m개 박혀 있는데 모든 미사일이 다 박힐 때까지 기다렸다가 하나씩 간격을 두고 빠빠빠빠빠빰", Tuning ult_focus_fuse 1 · 0 = 운석 착지 거대 폭발):
+    //   | 장면 | 거대 폭발 | 시한 신관 |
+    //   | 꽂힘 (모든 적) | 바로 터지고 피해 | 박힌 채 남아 그 적을 따라가요 (코끝이 가운데에서 ult_focus_stick_r · 불꽃 한 장 고정) · 작게 툭 (ult_focus_stick_fx) · 피해는 아직 |
+    //   | 멈춤 | 없음 | 그 적에 박힌 로켓 수 ≥ 최대 몇 발에 죽는지 (ShotsToKill) 이면 연쇄 폭발까지 기절로 멈춰요 |
+    //   | 마무리 | 운석 떨어진 자리 (반경 1.4) | 모두 박히고 ult_focus_fuse_wait 초 뒤 박힌 순서대로 ult_focus_fuse_gap 초마다 하나씩 (모두 ult_focus_fuse_time 안) 꽂힘 폭발 · 땅 번쩍 · 마지막 하나는 × ult_focus_fuse_last 크게 |
+    //   | 피해 | 꽂힐 때 로켓 피해 + 마지막 × ult_focus_final_mul (표적 둘레 1.4 안) | 터질 때 그 로켓 피해 (0.6 안) + 마지막 피해는 표적에 박힌 로켓마다 나눠 (표적 둘레 1.4 안) — 합은 같아요 |
+    //   표적에 박힌 로켓이 없으면 (표적이 먼저 죽음) 마지막 하나가 마지막 피해를 모두 (그 자리 1.4 안) · 박히지 못하고 2.5초가 지난 로켓은 그 자리에서 바로 터져요
+    // 꽂힌 자리 땅 번쩍 (운석 땅 번쩍 PxGroundLight 와 같은 불빛 · (1 − t/T)² 로 식어요)
+    IEnumerator HitFlash(Vector3 at, float r, float I, float T)
+    {
+        var sr = new GameObject("ultFocusFlash").AddComponent<SpriteRenderer>();
+        sr.transform.SetParent(transform, false);
+        sr.sortingLayerName = "Mine";
+        sr.sortingOrder = 2;
+        sr.sprite = PxMeteorFx.White;
+        sr.sharedMaterial = PxMeteor2.LightMat();
+        var mpb = new MaterialPropertyBlock();
+        var warm = new Color(1f, 0.62f, 0.28f);
+        for(float t = 0f; t < T && sr != null; t += Time.deltaTime) {
+            float k = 1f - t / T;
+            PxMeteor2.SetLight(sr, mpb, at, r, I * k * k, warm);
+            yield return null;
+        }
+        if(sr != null) Destroy(sr.gameObject);
+    }
+
     IEnumerator CarpetRaid(long dmg)
     {
         Vector3 o0 = Ship;
         var focus = AugmentManager.StrongestInRange();
         if(focus == null) yield break;
-        var targets = new List<Enemy> { focus };
+        var rocketF = CombatPx.On && M("ult_focus_px", 1f) > 0f ? CombatPx.Frames("px_missile", 48, 64, 8) : null;
+        bool px = rocketF != null;
         LockOnMark.Place(focus, 4f);
         RemasterFx.Ring(focus.transform.position, 1.6f, new Color(1f, 0.2f, 0.2f), 0.4f);
         int n = Mathf.Max(1, Mathf.RoundToInt(M("ult_focus_count", 30f)));
         float launch = M("ult_guided_launch", 0.6f);
         long hit = Mul(dmg, M("ult_focus_mul", 1.2f));
+        var plan = M("ult_focus_split", 1f) > 0f ? SplitShots(focus, hit, n) : null;
+        var inflight = new Dictionary<Enemy, int>();
+        int focusShots = n, landedFocus = 0;
+        if(plan != null) focusShots = plan.FindAll(e => e == focus).Count;
         Vector3 lastAt = focus.transform.position;
         var fire = new Color(1f, 0.55f, 0.2f);
         var ms = new List<Missile>();
         int fired = 0;
-        RemasterFx.Burst(o0, 1f, Color.white);
+        // 픽셀판 숫자 (로켓 한 칸 = 게임 1단위 × ult_focus_rocket_size · 유도탄은 1)
+        float rocketK = M("ult_focus_rocket_size", 1.4f);
+        float rocketS = CombatPx.Unit * rocketK;
+        float puffGap = Mathf.Max(0.04f, M("ult_focus_puff_gap", 0.2f));
+        float puffW = CombatPx.Unit * CombatPx.Size("fx_px_size_puff") * rocketK * M("ult_focus_puff_size", 1f);
+        float puffLife = M("ult_focus_puff_life", 0.35f);
+        float finalR = 1.4f;
+        // 꽂힘 폭발 (픽셀판): 그림 반경 = 피해 반경 0.6 × hitFx · 땅 번쩍
+        float hitFx = Mathf.Max(0.2f, M("ult_focus_hit_fx", 1.7f)), hitFlash = M("ult_focus_hit_flash", 1.2f);
+        float hitFlashR = M("ult_focus_hit_flash_r", 1.3f), hitFlashT = Mathf.Max(0.02f, M("ult_focus_hit_flash_time", 0.25f));
+        // 시한 신관: 표적에 박힌 로켓 · 멈춤
+        bool fuse = px && M("ult_focus_fuse", 1f) > 0f;
+        var stuck = new List<Stuck>();
+        float stickR = M("ult_focus_stick_r", 0.15f), noseW = rocketS * 16f;   // 로켓 코끝 = 가운데에서 16칸
+        var held = new HashSet<Enemy>();
+        var stuckN = new Dictionary<Enemy, int>();   // 적마다 박힌 로켓 수
+        // 표적 밑 땅 불빛 (표적에게 꽂힐수록 밝아져요)
+        SpriteRenderer heat = null;
+        MaterialPropertyBlock heatMpb = null;
+        if(px && PxMeteor2.LightMat() != null) {
+            heat = new GameObject("ultFocusHeat").AddComponent<SpriteRenderer>();
+            heat.transform.SetParent(transform, false);
+            heat.sortingLayerName = "Mine";
+            heat.sortingOrder = 2;
+            heat.sprite = PxMeteorFx.White;
+            heat.sharedMaterial = PxMeteor2.LightMat();
+            heat.enabled = false;
+            heatMpb = new MaterialPropertyBlock();
+        }
+        var heatCol = new Color(0.95f, 0.5f, 0.16f);
+        float heatR = finalR * M("ult_focus_heat_r", 0.85f), heatI = M("ult_focus_heat", 0.6f);
+        if(px) RemasterFx.Burst(o0, M("ult_focus_px_muzzle", 0.45f), new Color(1f, 0.75f, 0.4f));
+        else RemasterFx.Burst(o0, 1f, Color.white);
         for(float t = 0f; fired < n || ms.Count > 0; t += Time.deltaTime) {
             float dt = Time.deltaTime;
+            int flame = ((int)(Time.time * 16f)) & 1;   // 유도탄 불꽃 2장
             while(fired < n && fired <= t / launch * n) {   // launch 초 동안 고르게 쏴요
                 Vector3 o = Ship;
                 o.z = 0f;
                 float a = Random.Range(0f, Mathf.PI * 2f);
-                var (root, head) = Projectile(o, StarArt.Star, new Color(1f, 0.85f, 0.55f), 0.35f, 548);
-                AddTrail(root, new Color(1f, 1f, 1f, 0.85f), new Color(0.65f, 0.65f, 0.7f), 0.16f, 0.45f);
-                ms.Add(new Missile { root = root, head = head, pos = o, vel = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * Random.Range(4f, 7f), target = targets[fired % targets.Count] });
+                var v0 = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * Random.Range(4f, 7f);
+                var (root, head) = px ? Projectile(o, rocketF[CombatPx.Dir32(a * Mathf.Rad2Deg - 90f) + 32 * flame], Color.white, rocketS, 548)
+                                      : Projectile(o, StarArt.Star, new Color(1f, 0.85f, 0.55f), 0.35f, 548);
+                if(!px) AddTrail(root, new Color(1f, 1f, 1f, 0.85f), new Color(0.65f, 0.65f, 0.7f), 0.16f, 0.45f);
+                Enemy tg = plan != null ? plan[fired] : focus;
+                if(plan != null && !Alive(tg)) tg = Retarget(o, hit, inflight);
+                Inc(inflight, tg, 1);
+                ms.Add(new Missile { root = root, head = head, pos = o, vel = v0, target = tg });
                 fired++;
             }
             for(int i = ms.Count - 1; i >= 0; i--) {
                 var m = ms[i];
                 m.age += dt;
-                if(!Alive(m.target)) m.target = Alive(focus) ? focus : (focus = AugmentManager.StrongestInRange());   // 표적이 죽으면 다음으로 강한 적
-                if(m.target != null) lastAt = m.target.transform.position;
+                if(!Alive(m.target)) {   // 목표가 죽었으면: 나누기 = 아직 모자란 가까운 적 · 예전 = 표적 → 다음으로 강한 적
+                    Inc(inflight, m.target, -1);
+                    m.target = plan != null ? Retarget(m.pos, hit, inflight) : Alive(focus) ? focus : (focus = AugmentManager.StrongestInRange());
+                    Inc(inflight, m.target, 1);
+                }
                 Vector3 goal = m.target != null ? m.target.transform.position : m.pos + m.vel;
                 goal.z = 0f;
                 // 처음 0.2초는 퍼져 나가고, 그다음 점점 세게 꺾으며 빨라져요
@@ -334,23 +510,107 @@ public class UltimateFx : MonoBehaviour
                 m.vel = Vector3.Lerp(m.vel, (goal - m.pos).normalized * speed, Mathf.Clamp01(steer * dt));
                 m.pos += m.vel * dt;
                 m.root.transform.position = m.pos;
-                m.head.transform.Rotate(0f, 0f, 900f * dt);
-                if((m.target != null && (goal - m.pos).magnitude <= 0.3f) || m.age > 2.5f) {
-                    Impact(m.pos, 0.6f, hit, fire);   // 좁은 폭발 (집중 포화)
-                    RemasterFx.Spark(m.pos, 0.6f, new Color(1f, 0.85f, 0.35f));
+                if(px) {   // 나는 방향 그림 (돌리지 않아요) + 불꽃 끝에서 연기
+                    m.head.sprite = rocketF[CombatPx.Dir32(Mathf.Atan2(m.vel.y, m.vel.x) * Mathf.Rad2Deg - 90f) + 32 * flame];
+                    RocketPuffs(m, rocketS * 16f, puffGap, puffW, puffLife);
+                } else m.head.transform.Rotate(0f, 0f, 900f * dt);
+                bool reached = m.target != null && (goal - m.pos).magnitude <= 0.3f;
+                if(fuse && reached) {   // 시한 신관: 어느 적이든 박힌 채 남아요 (피해는 터질 때 · 날아가는 수는 그대로 세서 더 보내지 않아요)
+                    Vector3 dir = m.vel.sqrMagnitude > 1e-6f ? m.vel.normalized : Vector3.down;
+                    dir.z = 0f;
+                    var tg = m.target;
+                    var sk = new Stuck { root = m.root, e = tg, dir = dir, off = -dir * stickR + new Vector3(-dir.y, dir.x, 0f) * Random.Range(-0.06f, 0.06f), dmg = hit, focus = tg == focus };
+                    sk.pos = tg.transform.position + sk.off;
+                    sk.pos.z = 0f;
+                    m.head.sprite = rocketF[CombatPx.Dir32(Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f)];   // 불꽃 한 장 (깜빡이지 않게)
+                    m.root.transform.position = sk.pos - dir * noseW;
+                    Destroy(m.root, 8f);   // 연출이 끊겨도 남지 않게
+                    stuck.Add(sk);
+                    RemasterFx.Burst(sk.pos, 0.6f * M("ult_focus_stick_fx", 0.45f), fire);   // 박힐 때 작게 툭
+                    if(sk.focus) landedFocus++;
+                    Inc(stuckN, tg, 1);
+                    if(stuckN[tg] >= ShotsToKill(tg, hit)) held.Add(tg);   // 박힌 로켓만으로 죽어요 → 연쇄 폭발까지 멈춤
+                    ms.RemoveAt(i);
+                    continue;
+                }
+                if(reached || m.age > 2.5f) {
+                    if(px) {   // 크게 터지고 땅이 번쩍 (피해 범위는 0.6 그대로)
+                        float vr = 0.6f * hitFx;
+                        RemasterFx.Burst(m.pos, vr, fire);
+                        RemasterFx.Burst(m.pos, vr * 0.4f, Color.white);
+                        foreach(var e in AugmentManager.EnemiesNear(m.pos, 0.6f)) Hit(e, hit);
+                        if(hitFlash > 0f && PxMeteor2.LightMat() != null) StartCoroutine(HitFlash(m.pos, vr * hitFlashR, hitFlash, hitFlashT));
+                    } else {
+                        Impact(m.pos, 0.6f, hit, fire);   // 좁은 폭발 (집중 포화)
+                        RemasterFx.Spark(m.pos, 0.6f, new Color(1f, 0.85f, 0.35f));
+                    }
+                    if(m.target == focus) landedFocus++;
+                    Inc(inflight, m.target, -1);
                     EndProjectile(m.root, m.head);
                     ms.RemoveAt(i);
                 }
             }
+            if(Alive(focus)) lastAt = focus.transform.position;
+            if(fuse) FollowStuck(stuck, held, noseW);
+            if(heat != null) {   // 표적에게 꽂힌 만큼 (0 → 1) 땅이 달아올라요
+                float k = Mathf.Clamp01(landedFocus / (float)Mathf.Max(1, focusShots));
+                PxMeteor2.SetLight(heat, heatMpb, lastAt, heatR, heatI * k * Mathf.Sqrt(k), heatCol);
+            }
             yield return null;
         }
-        // 마무리: 표적 자리에 거대 폭발
+        // 마무리: 시한 신관 = 박힌 순서대로 연쇄 폭발 · 아니면 표적 자리에 거대 폭발
         Vector3 end = Alive(focus) ? focus.transform.position : lastAt;
         end.z = 0f;
-        yield return new WaitForSeconds(0.15f);
-        RemasterFx.Ring(end, 2.4f, Color.white, 0.35f);
-        Impact(end, 1.4f, Mul(dmg, M("ult_focus_final_mul", 6f)), new Color(1f, 0.35f, 0.15f));
+        long finalHit = Mul(dmg, M("ult_focus_final_mul", 6f));
+        if(fuse) {
+            for(float w = 0f; w < M("ult_focus_fuse_wait", 0.2f); w += Time.deltaTime) {
+                FollowStuck(stuck, held, noseW);
+                yield return null;
+            }
+            if(stuck.Count == 0) stuck.Add(new Stuck { dir = Vector3.down, pos = Alive(focus) ? focus.transform.position : end });   // 하나도 못 박혔으면 표적 자리에서 한 번
+            int cnt = stuck.Count, fcnt = stuck.FindAll(x => x.focus).Count;
+            long share = fcnt > 0 ? Mul(finalHit, 1.0 / fcnt) : 0;   // 마지막 피해: 표적에 박힌 로켓마다 나눠요 (없으면 마지막 하나가 모두)
+            float gap = Mathf.Max(0.005f, Mathf.Min(M("ult_focus_fuse_gap", 0.06f), M("ult_focus_fuse_time", 2f) / cnt));
+            float vr = 0.6f * hitFx, acc = gap, lastK = Mathf.Max(0.2f, M("ult_focus_fuse_last", 1.6f));
+            int k = 0;
+            while(k < cnt) {
+                FollowStuck(stuck, held, noseW);
+                Vector3 c = Alive(focus) ? focus.transform.position : end;
+                c.z = 0f;
+                while(k < cnt && acc >= gap) {   // 박힌 순서대로 하나씩 빠빠빠… 마지막은 크게 빰
+                    acc -= gap;
+                    bool last = k == cnt - 1;
+                    var sk = stuck[k++];
+                    float r = last ? vr * lastK : vr;
+                    RemasterFx.Burst(sk.pos, r, fire);
+                    RemasterFx.Burst(sk.pos, r * 0.4f, Color.white);
+                    if(hitFlash > 0f && PxMeteor2.LightMat() != null) StartCoroutine(HitFlash(sk.pos, r * hitFlashR, hitFlash, hitFlashT));
+                    if(sk.dmg > 0) foreach(var e in AugmentManager.EnemiesNear(sk.pos, 0.6f)) Hit(e, sk.dmg);
+                    if(sk.focus) foreach(var e in AugmentManager.EnemiesNear(c, finalR)) Hit(e, share);
+                    else if(fcnt == 0 && last) foreach(var e in AugmentManager.EnemiesNear(sk.pos, finalR)) Hit(e, finalHit);
+                    if(sk.root != null) Destroy(sk.root);
+                }
+                if(k < cnt) { yield return null; acc += Time.deltaTime; }
+            }
+            end = Alive(focus) ? focus.transform.position : stuck[cnt - 1].pos;
+            end.z = 0f;
+        } else if(px) {
+            yield return new WaitForSeconds(0.15f);
+            CombatPx.MeteorBoom(end, finalR * M("ult_focus_px_boom", 1f));   // 운석 떨어진 자리 A (땅이 반응) · 피해 반경은 그대로
+            foreach(var e in AugmentManager.EnemiesNear(end, finalR)) Hit(e, finalHit);
+        } else {
+            yield return new WaitForSeconds(0.15f);
+            RemasterFx.Ring(end, 2.4f, Color.white, 0.35f);
+            Impact(end, finalR, finalHit, new Color(1f, 0.35f, 0.15f));
+        }
         if(focus != null) LockOnMark.Release(focus);
+        if(heat != null) {   // 땅 불빛은 분화구가 이어받아요 → 0.35초 동안 꺼져요
+            for(float t = 0f; t < 0.35f && heat != null; t += Time.deltaTime) {
+                PxMeteor2.SetLight(heat, heatMpb, end, heatR, heatI * (1f - t / 0.35f), heatCol);
+                yield return null;
+            }
+            if(heat != null) Destroy(heat.gameObject);
+        }
     }
 
     // 1 궤도 포격 (2026-11-21 두 번째: "다른 종결보다 위력이 너무 약해") 궤도 일제 사격
@@ -358,6 +618,7 @@ public class UltimateFx : MonoBehaviour
     //  그다음 6대가 모두 한 점(보스, 없으면 적이 가장 몰린 곳)으로 레이저를 모아 점점 굵게 → 하얀 대폭발. 숫자 ult_satlaser_*
     IEnumerator OrbitalStrike(long dmg)
     {
+        if(PxOrbital.Ready()) { yield return StartCoroutine(OrbitalStrikePx(dmg)); yield break; }   // 12-04 픽셀판 A (ult_satlaser_px 0 = 아래 예전)
         float w = HalfW, h = HalfH;
         Vector3 cam = Cam;
         int n = Mathf.Clamp(Mathf.RoundToInt(M("ult_satlaser_sats", 6f)), 2, 12);
@@ -460,8 +721,8 @@ public class UltimateFx : MonoBehaviour
         core.startWidth = core.endWidth = width * 0.35f;
     }
 
-    // 레이저에 닿은 적 (같은 적은 0.1초에 한 번, 레이저 여러 개가 겹쳐도)
-    static void SatBeamTick(Vector3 from, Vector3 dir, float len, float width, long dmg, Dictionary<Enemy, float> tickAt, float now)
+    // 레이저에 닿은 적 (같은 적은 0.1초에 한 번, 레이저 여러 개가 겹쳐도) · hits = 이번에 맞은 적 (픽셀판 불티)
+    static void SatBeamTick(Vector3 from, Vector3 dir, float len, float width, long dmg, Dictionary<Enemy, float> tickAt, float now, List<Enemy> hits = null)
     {
         float half = width * 0.5f + 0.2f;
         foreach(var e in AugmentManager.EnemiesNear(from, len)) {
@@ -472,7 +733,146 @@ public class UltimateFx : MonoBehaviour
             if(tickAt.TryGetValue(e, out float next) && now < next) continue;
             tickAt[e] = now + 0.1f;
             Hit(e, dmg);
+            hits?.Add(e);
         }
+    }
+
+    // 1 궤도 포격 픽셀판 A 「나선 광선 · 빛 폭발」 (12-04 사용자 "궤도 포격 픽셀판 디자인하자" → 미리보기 A · B 중 "A로 해줘")
+    //  미리보기 previews/used/고르기_궤도포격.html · 식 tools/art/orbital_strike_gif.py (A) — 한 칸 = 게임 2단위 (미리보기 1px)
+    //  움직임 · 피해 · 숫자는 예전과 같아요 (위성 ult_satlaser_sats 6 · 쓸기 2초 · 모으기 0.6초 · 굵기 0.5 → × 2.4 · 대폭발 반경 3)
+    //  | 장면 | 예전 | 픽셀판 |
+    //  | 위성 | 매끈한 위성 SatArt (돌려요) · 들어올 때 고르게 | 픽셀 위성 px_sat (우주선 렌더러 · 32방향 · tools/art/orbital_sat.py · 크기 ult_satlaser_px_sat_size) · 빨리 → 천천히 들어와요 |
+    //  | 빔 | 선 2겹 (하늘 + 흰) · 굵기 1초 40번 떨림 · 빔 위 불꽃 | 나선 빔 PxOrbBeam (바깥 남색 22% · 파랑 45% · 하늘 · 흰 심 + 두 가닥) · 떨림 없음 · 렌즈 빛 (위성 위) |
+    //  | 땅 | 없음 | 빔 밑 땅이 하늘색으로 밝아져요 (PxOrbLight 줄 · 바닥 칸 그대로) |
+    //  | 맞은 적 | 없음 | 0.1초 틱마다 하늘 · 흰 불티 1~2개 (2×2칸, 0.22초) |
+    //  | 모으기 | 원 불꽃 | 가닥이 조이고 심이 굵어지며 빛 구슬 (PxOrbFx 0 · 반지름 6 + 22k 칸) · 밑 땅이 밝아져요 (8 + 30k 칸) |
+    //  | 대폭발 | 흰 원 + 고리 2 + 불꽃 + 화면 흰 번쩍 0.45 | 빛 고리 (PxOrbFx 1: 흰 덩이 → 가운데부터 비며 퍼져 0.75초에 사라져요) + 바깥 고리 1.25R
+    //  |        |                                         | + 땅 충격파 (PxOrbGround · 1.3R · 0.3초 · 폭 · 밀림 14칸) + 땅 빛 세 단 (0.9초) + 불티 28 · 화면 번쩍 없음 |
+    //  그림 코드는 새 파일 PxOrbital.cs (두 대화 동시 작업 규칙) · 여기는 움직임 · 피해만
+    //  Tuning ult_satlaser_px 1 (0 = 예전) · ult_satlaser_px_sat_size · ult_satlaser_px_shock_time · _reach · _push · _bright
+    IEnumerator OrbitalStrikePx(long dmg)
+    {
+        float w = HalfW, h = HalfH;
+        Vector3 cam = Cam;
+        int n = Mathf.Clamp(Mathf.RoundToInt(M("ult_satlaser_sats", 6f)), 2, 12);
+        float sweepT = M("ult_satlaser_time", 2f), focusT = M("ult_satlaser_focus_time", 0.6f), width = M("ult_satlaser_width", 0.5f);
+        long tick = Mul(dmg, M("ult_satlaser_tick_mul", 0.5f)), blast = Mul(dmg, M("ult_satlaser_blast_mul", 4f));
+        var satF = PxOrbital.SatFrames;
+        float satS = CombatPx.Unit2 * M("ult_satlaser_px_sat_size", 1f);
+        PxMeteorFx.Grid(out _, out float u0);
+        float lensOff = 10f * 2f * u0 * M("ult_satlaser_px_sat_size", 1f);   // 렌즈 = 위성 가운데에서 10칸 앞 (그림과 같아요)
+        var sats = new SpriteRenderer[n];
+        var beam = new SpriteRenderer[n];
+        var lens = new SpriteRenderer[n];
+        var glow = new SpriteRenderer[n];
+        var mB = new MaterialPropertyBlock[n];
+        var mL = new MaterialPropertyBlock[n];
+        var mG = new MaterialPropertyBlock[n];
+        var home = new Vector3[n];
+        var outw = new Vector3[n];
+        var a0 = new float[n];
+        var a1 = new float[n];
+        var dirs = new Vector3[n];
+        for(int i = 0; i < n; i++) {
+            float a = (i + 0.5f) / n * Mathf.PI * 2f;
+            var d = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+            float k = Mathf.Min(Mathf.Abs(d.x) > 0.001f ? w * 0.85f / Mathf.Abs(d.x) : 999f, Mathf.Abs(d.y) > 0.001f ? h * 0.88f / Mathf.Abs(d.y) : 999f);
+            home[i] = cam + d * k;   // 화면 가장자리 안쪽
+            outw[i] = d;
+            sats[i] = Sprite2(satF[0], Color.white, satS, 545);
+            sats[i].transform.position = home[i] + d * 3f;
+            beam[i] = PxOrbital.Quad(transform, "ultOrbBeam", RemasterFx.FxLayer, 540, PxOrbital.BeamMat);
+            lens[i] = PxOrbital.Quad(transform, "ultOrbLens", RemasterFx.FxLayer, 546, PxOrbital.BeamMat);
+            glow[i] = PxOrbital.Quad(transform, "ultOrbGroundLight", "Mine", 2, PxOrbital.LightMat);
+            mB[i] = new MaterialPropertyBlock();
+            mL[i] = new MaterialPropertyBlock();
+            mG[i] = new MaterialPropertyBlock();
+            float inward = Mathf.Atan2(-d.y, -d.x) * Mathf.Rad2Deg;   // 화면 가운데 쪽을 기준으로 ±50도 (반은 반대로 돌아요)
+            float s = i % 2 == 0 ? 1f : -1f;
+            a0[i] = inward - 50f * s;
+            a1[i] = inward + 50f * s;
+        }
+        var tickAt = new Dictionary<Enemy, float>();
+        var hits = new List<Enemy>();
+        var sparks = new PxOrbital.Sparks(transform);
+        float clock = 0f;
+
+        // 빔 하나: 빔 · 렌즈 빛 · 빔 밑 땅 빛 (미리보기 땅 빛 = 굵기의 반 너비)
+        void Draw(int i, Vector3 from, float wv, float kf, float len)
+        {
+            Vector3 to = from + dirs[i] * len;
+            PxOrbital.Beam(beam[i], mB[i], from, to, wv * 0.5f, kf, false);
+            PxOrbital.Beam(lens[i], mL[i], from, to, wv * 0.5f, kf, true);
+            PxOrbital.Light(glow[i], mG[i], 0, from, to, wv * 0.25f, 1f, PxOrbital.WarmBeam);
+        }
+
+        // 1) 위성이 미끄러져 들어와 (빨리 → 천천히) 부채꼴로 쓸어요
+        for(float t = 0f; t < sweepT + 0.3f; t += Time.deltaTime) {
+            clock += Time.deltaTime;
+            float slide = Mathf.Clamp01(t / 0.3f), k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.3f) / sweepT));
+            float e = 1f - (1f - slide) * (1f - slide);
+            for(int i = 0; i < n; i++) {
+                sats[i].transform.position = home[i] + outw[i] * 3f * (1f - e);
+                float ang = Mathf.Lerp(a0[i], a1[i], k);
+                sats[i].sprite = satF[CombatPx.Dir32(ang - 90f)];
+                dirs[i] = new Vector3(Mathf.Cos(ang * Mathf.Deg2Rad), Mathf.Sin(ang * Mathf.Deg2Rad), 0f);
+                if(slide < 1f) continue;
+                Vector3 from = sats[i].transform.position + dirs[i] * lensOff;
+                from.z = 0f;
+                Draw(i, from, width, 0f, 30f);
+                SatBeamTick(from, dirs[i], 30f, width, tick, tickAt, clock, hits);
+            }
+            PxOrbital.HitSparks(sparks, hits);
+            sparks.Tick(Time.deltaTime);
+            yield return null;
+        }
+
+        // 2) 모든 위성이 한 점으로 모아요 (가닥이 조이고 심이 굵어지며 빛 구슬 · 밑 땅이 밝아져요)
+        var boss = AugmentManager.StrongestInRange();
+        bool chaseBoss = boss != null && boss.IsBoss;
+        Vector3 focus = chaseBoss ? boss.transform.position : Densest(cam);
+        focus.z = 0f;
+        var orb = PxOrbital.Quad(transform, "ultOrbOrb", RemasterFx.FxLayer, 541, PxOrbital.FxMat);
+        var focusLight = PxOrbital.Quad(transform, "ultOrbFocusLight", "Mine", 2, PxOrbital.LightMat);
+        var mO = new MaterialPropertyBlock();
+        var mF = new MaterialPropertyBlock();
+        float un0 = 2f * u0;
+        for(float f = 0f; f < focusT; f += Time.deltaTime) {
+            clock += Time.deltaTime;
+            float k = f / focusT;
+            if(chaseBoss && Alive(boss)) { focus = boss.transform.position; focus.z = 0f; }
+            float wv = Mathf.Lerp(width, width * 2.4f, k);
+            for(int i = 0; i < n; i++) {
+                Vector3 sp = sats[i].transform.position, want = (focus - sp).normalized;
+                dirs[i] = Vector3.Slerp(dirs[i], want, Mathf.Clamp01(Time.deltaTime * 12f)).normalized;
+                sats[i].sprite = satF[CombatPx.Dir32(Mathf.Atan2(dirs[i].y, dirs[i].x) * Mathf.Rad2Deg - 90f)];
+                Vector3 from = sp + dirs[i] * lensOff;
+                from.z = 0f;
+                float len = Vector3.Dot(focus - from, dirs[i]) > 0f ? (focus - from).magnitude : 30f;
+                Draw(i, from, wv, k, len);
+                SatBeamTick(from, dirs[i], len, wv, tick, tickAt, clock, hits);
+            }
+            PxOrbital.Fx(orb, mO, focus, 0f, k, 0f, 0f, 1.7f * (6f + 22f * k));
+            PxOrbital.Light(focusLight, mF, 1, focus, focus, (8f + 30f * k) * un0, 1f, PxOrbital.WarmBeam);
+            PxOrbital.HitSparks(sparks, hits);
+            sparks.Tick(Time.deltaTime);
+            yield return null;
+        }
+
+        // 3) 빛 고리 대폭발 (그림 · 땅은 따로 0.9초 · 화면 흰 번쩍 없음)
+        float br = M("ult_satlaser_blast_radius", 3f);
+        foreach(var en in AugmentManager.EnemiesNear(focus, br)) Hit(en, blast);
+        PxOrbital.Blast(focus, br);
+        for(int i = 0; i < n; i++) { Destroy(beam[i].gameObject); Destroy(lens[i].gameObject); Destroy(glow[i].gameObject); }
+        Destroy(orb.gameObject);
+        Destroy(focusLight.gameObject);
+        for(float t2 = 0f; t2 < 0.3f; t2 += Time.deltaTime) {   // 위성이 물러나요
+            for(int i = 0; i < n; i++) sats[i].transform.position += outw[i] * 10f * Time.deltaTime;
+            sparks.Tick(Time.deltaTime);
+            yield return null;
+        }
+        foreach(var s in sats) Destroy(s.gameObject);
+        sparks.Clear();
     }
 
 
@@ -484,6 +884,10 @@ public class UltimateFx : MonoBehaviour
     //  4) 여파: 모든 줄을 따라 폭발이 바깥으로 동시에 퍼져 나가요
     //  5) 처형: 이번 종결에서 레일건에 꿰뚫린 적 중 체력이 ult_railgun_execute(30%) 이하로 남은 일반 적은 한꺼번에 X자로 처치돼요
     //  → 다른 종결과 다른 점: 꿰뚫린 적은 "남김없이" 정리 (레일건 = 한 줄 관통 + 확실한 마무리). 숫자 ult_railgun_*
+    //  픽셀판 (2026-12-05 사용자 "얘도 그리고 종결증강 보여줘 이제" → "다 좋은데 마지막 360도 쏘는게 좀 마음에 안들어" → "C로해줘", PxRailgun.cs):
+    //   연사 = 레일건 띠 빔 + 고리 + 땅 지지기 · 충전 = 띠 구슬 + 빨려 드는 빛 기둥 번개 · 조준선 = 1 → 2단위 (떨림 없이)
+    //   마지막 = 빛 기둥 번개 16줄 + 땅 그을음 16줄 (C 뇌전 방사) · 여파 = 전기 팍 · 처형 = 픽셀 X 칼날 · 화면 번쩍은 약하게. 판정 · 피해 · 시간은 그대로
+    //   Tuning rail_px 0 이면 예전 그림
     IEnumerator Piercing(long dmg)
     {
         var cyan = new Color(0.45f, 0.9f, 1f);
@@ -492,6 +896,7 @@ public class UltimateFx : MonoBehaviour
         long hit = Mul(dmg, M("ult_railgun_mul", 3f));
         var used = new List<float>();
         var pierced = new HashSet<Enemy>();   // 이번 종결에서 꿰뚫린 적 (처형 대상)
+        bool px = PxRailgun.On;
 
         // 1) 연사
         for(int s = 0; s < shots; s++) {
@@ -500,7 +905,7 @@ public class UltimateFx : MonoBehaviour
             float ang = BestRay(o, width, used);
             used.Add(ang);
             var dir = new Vector3(Mathf.Cos(ang), Mathf.Sin(ang), 0f);
-            var aim = NewLine(new Color(1f, 0.25f, 0.3f, 0.9f), 0.03f);
+            var aim = NewLine(new Color(1f, 0.25f, 0.3f, 0.9f), px ? AimW(1f) : 0.03f);   // 픽셀판: 1단위 빨간 선 (화면 1픽셀보다 가늘면 안 보여서 최소 1픽셀)
             for(float t = 0f; t < 0.08f; t += Time.deltaTime) {
                 SetSeg(aim, o, o + dir * 30f);
                 yield return null;
@@ -512,8 +917,12 @@ public class UltimateFx : MonoBehaviour
 
         // 2) 충전
         float charge = M("ult_railgun_charge", 0.7f);
-        var orb = Shape(new Color(0.5f, 0.85f, 1f, 0.85f), Vector2.one * 0.3f, 535);
-        for(float t = 0f; t < charge; t += Time.deltaTime) {
+        if(px) {   // 픽셀판: 띠 구슬 · 조이는 고리 · 빨려 드는 번개 · 둘레 땅 (PxRailCharge 가 우주선을 따라가며 혼자 그려요)
+            PxRailgun.Charge(() => { var p = Ship; p.z = 0f; return p; }, charge);
+            for(float t = 0f; t < charge; t += Time.deltaTime) yield return null;
+        }
+        var orb = px ? null : Shape(new Color(0.5f, 0.85f, 1f, 0.85f), Vector2.one * 0.3f, 535);
+        for(float t = 0f; !px && t < charge; t += Time.deltaTime) {
             float k = t / charge;
             Vector3 o = Ship;
             o.z = 0f;
@@ -529,7 +938,7 @@ public class UltimateFx : MonoBehaviour
             if(Random.value < 0.08f) RemasterFx.Ring(o, Mathf.Lerp(2.5f, 0.8f, k), cyan, 0.2f);
             yield return null;
         }
-        Destroy(orb.gameObject);
+        if(orb != null) Destroy(orb.gameObject);
 
         // 3) 360도 초전자포 + 4) 여파 + 5) 처형
         Vector3 o3 = Ship;
@@ -538,6 +947,15 @@ public class UltimateFx : MonoBehaviour
         yield return StartCoroutine(RadialRail(o3, rays, M("ult_railgun_mega_width", 0.9f),
             Mul(dmg, M("ult_railgun_mega_mul", 8f)), Mul(dmg, M("ult_railgun_zip_mul", 1.5f)), pierced));
         yield return StartCoroutine(Execute(pierced, M("ult_railgun_execute", 0.3f)));
+    }
+
+    // 천공 픽셀판 조준선 굵기 (12-05): n 단위 (폰 n 픽셀) · 단 화면 n 픽셀보다 가늘지 않게
+    //  (에디터 게임 창은 폰의 절반이라 1단위 = 반 픽셀 → 선이 끊기거나 안 보였어요 · 사용자 "처음에 360도 안쏘는거같아")
+    static float AimW(float n)
+    {
+        var cam = Camera.main;
+        float pix = cam != null && cam.orthographic ? 2f * cam.orthographicSize / Mathf.Max(1, Screen.height) : 0f;
+        return n * Mathf.Max(CombatPx.WorldPerUnit, pix);
     }
 
     // 점 p 가 꺾인 길(굵기 width)에 걸리는지
@@ -573,17 +991,19 @@ public class UltimateFx : MonoBehaviour
         }
 
         // 1) 조준선이 한 바퀴 돌며 생겨요 (0.25초) → 겨누기
+        bool px = PxRailgun.On;   // 픽셀판 (12-05 "C로해줘"): 조준선 1 → 2단위 (떨림 없이) · 마지막 = 빛 기둥 번개 16줄 + 땅 그을음 · 여파 = 전기 팍
+        float unit = CombatPx.WorldPerUnit;
         float aimT = M("ult_railgun_aim", 0.5f), appear = 0.25f, clock = 0f;
         for(float t = 0f; t < appear + aimT; t += Time.deltaTime) {
             clock += Time.deltaTime;
             Vector3 c = Ship;
             c.z = 0f;
-            while(aims.Count < n && aims.Count <= t / appear * n) aims.Add(NewLine(new Color(red.r, red.g, red.b, 0.5f), 0.03f));
+            while(aims.Count < n && aims.Count <= t / appear * n) aims.Add(NewLine(new Color(red.r, red.g, red.b, 0.5f), px ? AimW(1f) : 0.03f));
             float k = Mathf.Clamp01((t - appear) / Mathf.Max(0.01f, aimT));
             for(int i = 0; i < aims.Count; i++) {
                 SetSeg(aims[i], c + dirs[i] * 0.3f, c + dirs[i] * len);
-                float flick = 1f + 0.25f * Mathf.Sin(clock * 50f + i);
-                aims[i].startWidth = aims[i].endWidth = Mathf.Lerp(0.025f, 0.05f, k) * flick;
+                float flick = px ? 1f : 1f + 0.25f * Mathf.Sin(clock * 50f + i);
+                aims[i].startWidth = aims[i].endWidth = px ? AimW(k < 0.5f ? 1f : 2f) : Mathf.Lerp(0.025f, 0.05f, k) * flick;
                 aims[i].startColor = aims[i].endColor = new Color(red.r, red.g, red.b, Mathf.Lerp(0.45f, 0.95f, k));
             }
             yield return null;
@@ -593,14 +1013,29 @@ public class UltimateFx : MonoBehaviour
         o.z = 0f;
 
         // 2) 탕 — 저격총처럼 한꺼번에
-        StartCoroutine(Flash(new Color(1f, 0.95f, 0.85f), 0.5f, 0.25f));
-        RemasterFx.Burst(o, 1.2f, Color.white);
-        RemasterFx.Ring(o, 2f, gold, 0.25f);
-        float beamW = M("ult_railgun_beam_width", 0.3f);
-        foreach(var dir in dirs) {
-            RemasterFx.Beam(o, o + dir * len, gold, beamW);
-            RemasterFx.Beam(o, o + dir * len, new Color(1f, 1f, 1f, 0.95f), beamW * 0.35f);
-            RemasterFx.Burst(o + dir * 0.5f, 0.3f, gold);   // 총구 불꽃
+        Vector3 cam = Cam;
+        float w = HalfW + 0.5f, h = HalfH + 0.5f;
+        if(px) {   // 픽셀판 C 「뇌전 방사」: 빛 기둥 번개 16줄이 화면 끝까지 (0.4초 · 거칠기 0.1) + 땅 그을음 16줄 (반폭 12) + 가운데 터짐 · 화면 번쩍 0.5 → 0.2
+            StartCoroutine(Flash(new Color(0.85f, 0.95f, 1f), 0.2f, 0.2f));
+            PxRailgun.Burst(o);
+            for(int i = 0; i < dirs.Count; i++) {
+                var dir = dirs[i];
+                float tx = Mathf.Abs(dir.x) > 1e-4f ? ((dir.x > 0f ? cam.x + w : cam.x - w) - o.x) / dir.x : len;
+                float ty = Mathf.Abs(dir.y) > 1e-4f ? ((dir.y > 0f ? cam.y + h : cam.y - h) - o.y) / dir.y : len;
+                float edge = Mathf.Clamp(Mathf.Min(tx, ty), 1f, len);   // 화면 끝까지
+                PxRailgun.Bolt(o + dir * (20f * unit), o + dir * edge, 0.4f, 0.1f, 5, false);
+                PxRailgun.GroundRay(o + dir * (20f * unit), dir, 12f, edge, 0.4f, i * 0.7f);
+            }
+        } else {
+            StartCoroutine(Flash(new Color(1f, 0.95f, 0.85f), 0.5f, 0.25f));
+            RemasterFx.Burst(o, 1.2f, Color.white);
+            RemasterFx.Ring(o, 2f, gold, 0.25f);
+            float beamW = M("ult_railgun_beam_width", 0.3f);
+            foreach(var dir in dirs) {
+                RemasterFx.Beam(o, o + dir * len, gold, beamW);
+                RemasterFx.Beam(o, o + dir * len, new Color(1f, 1f, 1f, 0.95f), beamW * 0.35f);
+                RemasterFx.Burst(o + dir * 0.5f, 0.3f, gold);   // 총구 불꽃
+            }
         }
         var once = new HashSet<Enemy>();
         foreach(var e in AugmentManager.EnemiesNear(o, len)) {
@@ -611,7 +1046,8 @@ public class UltimateFx : MonoBehaviour
                 if(along <= 0f || (d - dir * along).magnitude > half) continue;
                 if(!once.Add(e)) break;
                 pierced.Add(e);
-                RemasterFx.Burst(e.transform.position, 0.5f, gold);
+                if(px) PxRailgun.Star(e.transform.position, 1.8f);
+                else RemasterFx.Burst(e.transform.position, 0.5f, gold);
                 UltHit(e, SniperBullet.BossBonus(e, hit), true, Player.instance.FinalCriticalDamage, HitKind.Weapon, Armor.UltPen);
                 break;
             }
@@ -619,8 +1055,6 @@ public class UltimateFx : MonoBehaviour
         yield return new WaitForSeconds(0.15f);
 
         // 3) 여파: 모든 줄을 따라 폭발이 바깥으로 동시에 (화면 안까지만, 줄마다 ult_railgun_zip_step 칸 간격)
-        Vector3 cam = Cam;
-        float w = HalfW + 0.5f, h = HalfH + 0.5f;
         float step = Mathf.Max(0.5f, M("ult_railgun_zip_step", 1.4f));
         int rings = Mathf.CeilToInt(Mathf.Sqrt(w * w + h * h) * 2f / step);
         float ringGap = M("ult_railgun_zip_time", 0.8f) / Mathf.Max(1, rings);
@@ -633,7 +1067,10 @@ public class UltimateFx : MonoBehaviour
                 Vector3 p = o + dir * d;
                 if(Mathf.Abs(p.x - cam.x) > w || Mathf.Abs(p.y - cam.y) > h) continue;
                 any = true;
-                Boom(p, zr, zipHit, cyan);   // 그림 1개짜리 폭발 (줄이 많아서 그림 개수를 아껴요)
+                if(px) {   // 픽셀판: 하늘 전기 팍 (피해는 Boom 과 같아요)
+                    PxRailgun.Pop(p);
+                    foreach(var e in AugmentManager.EnemiesNear(p, zr)) Hit(e, zipHit);
+                } else Boom(p, zr, zipHit, cyan);   // 그림 1개짜리 폭발 (줄이 많아서 그림 개수를 아껴요)
             }
             if(!any) break;
             wait += ringGap;
@@ -648,13 +1085,17 @@ public class UltimateFx : MonoBehaviour
         foreach(var e in pierced)
             if(Alive(e) && !e.IsBoss && e.EnemyHealth > 0 && e.CurrentHealth / e.EnemyHealth <= line) targets.Add(e);
         if(targets.Count == 0) yield break;
-        StartCoroutine(Flash(Color.white, 0.3f, 0.2f));
+        bool px = PxRailgun.On;   // 픽셀판 (12-05): X 칼날 (흰 → 하늘 → 파랑으로 식어요) · 화면 번쩍 0.3 → 0.2
+        StartCoroutine(Flash(Color.white, px ? 0.2f : 0.3f, 0.2f));
         foreach(var e in targets) {
             Vector3 p = e.transform.position;
             p.z = 0f;
-            StartCoroutine(Slash(p + new Vector3(-0.45f, 0.45f, 0f), p + new Vector3(0.45f, -0.45f, 0f), Color.white, 0.14f));
-            StartCoroutine(Slash(p + new Vector3(0.45f, 0.45f, 0f), p + new Vector3(-0.45f, -0.45f, 0f), Color.white, 0.14f));
-            RemasterFx.Spark(p, 0.6f, new Color(0.75f, 0.95f, 1f));
+            if(px) PxRailgun.Slash(p);
+            else {
+                StartCoroutine(Slash(p + new Vector3(-0.45f, 0.45f, 0f), p + new Vector3(0.45f, -0.45f, 0f), Color.white, 0.14f));
+                StartCoroutine(Slash(p + new Vector3(0.45f, 0.45f, 0f), p + new Vector3(-0.45f, -0.45f, 0f), Color.white, 0.14f));
+                RemasterFx.Spark(p, 0.6f, new Color(0.75f, 0.95f, 1f));
+            }
             // 남은 체력을 넘는 피해 (종결은 방어력을 무시해요)
             long kill = WeaponBase.ClampDamage(e.CurrentHealth / System.Math.Max(1e-9, e.NumberScale) * 1.05 + 1);
             AugmentManager.WeaponHit(e, kill, false, 0f, HitKind.Weapon, Armor.UltPen);
@@ -690,6 +1131,21 @@ public class UltimateFx : MonoBehaviour
     IEnumerator RailShot(Vector3 o, Vector3 dir, float width, long hit, HashSet<Enemy> pierced)
     {
         const float len = 30f;
+        if(PxRailgun.On) {   // 픽셀판 (12-05): 레일건 띠 빔 + 고리 + 땅 지지기 (총구 = 우주선 코 52단위) · 맞은 자리 별 1.8배 · 화면 번쩍 0.25 → 0.12
+            StartCoroutine(Flash(new Color(0.85f, 0.95f, 1f), 0.12f, 0.15f));
+            var hits = new List<Vector3>();
+            foreach(var e in AugmentManager.EnemiesNear(o, len)) {
+                Vector3 d = e.transform.position - o;
+                d.z = 0f;
+                float along = Vector3.Dot(d, dir);
+                if(along <= 0f || (d - dir * along).magnitude > width * 0.5f + 0.25f) continue;
+                pierced.Add(e);
+                hits.Add(e.transform.position);
+                UltHit(e, SniperBullet.BossBonus(e, hit), true, Player.instance.FinalCriticalDamage, HitKind.Weapon, Armor.UltPen);   // 레일건처럼 모두 치명타, 보스 추가 피해
+            }
+            PxRailgun.Beam(o + dir * (52f * CombatPx.WorldPerUnit), dir, width, len, false, hits, 1.8f);
+            yield break;
+        }
         var glow = NewLine(new Color(0.45f, 0.9f, 1f, 0.8f), width);
         var core = NewLine(Color.white, width * 0.35f);
         core.sortingOrder = glow.sortingOrder + 1;
@@ -731,6 +1187,7 @@ public class UltimateFx : MonoBehaviour
 
     IEnumerator PlagueRain(long dmg)
     {
+        if(PxPlague.Ready()) { yield return StartCoroutine(PlagueRainPx(dmg)); yield break; }   // 12-05 픽셀판 (ult_plague_px 0 = 아래 예전)
         float w = HalfW, h = HalfH;
         var green = new Color(0.5f, 0.95f, 0.35f);
         var pale = new Color(0.75f, 1f, 0.6f);
@@ -858,6 +1315,127 @@ public class UltimateFx : MonoBehaviour
         }
     }
 
+    // 3 역병의 비 픽셀판 (2026-12-05 사용자 고름: 터짐 "B좋다" 독가스 폭발 · 하늘 "A로하자" 구름 그림자) — 그림은 PxPlague.cs
+    //  움직임 · 피해 · 숫자는 위 PlagueRain 과 같아요 (비 시간 · 빗방울 수 · 보슬비 → 장대비 · 독 2 · 30% 느리게 · 독 장판 8 · 터짐 1.2 · 개화)
+    //  바뀐 그림: 화면 초록 덧칠 · 먹구름 동그라미 · 초록 번개(화면 번쩍) → 흐림 + 구름 그림자가 땅 위로 흘러가요 (번개 없음)
+    //   빗방울 매끈한 선 · 초록 원 → 픽셀 빗줄기 · 물보라 · 젖은 땅 자국 (+ 그림만 옅은 빗줄기 ult_plague_px_mist 배, 피해 없음)
+    //   독 걸린 채 죽은 적 · 역병 개화 → 독가스 폭발 (개화 때 화면 초록 번쩍 뺌)
+    struct PDrop { public Vector3 from, to; public float t0, dur; }
+
+    IEnumerator PlagueRainPx(long dmg)
+    {
+        float w = HalfW, h = HalfH;
+        float dur = M("ult_plague_time", 3.2f), rate = Mathf.Max(1f, M("ult_plague_drops", 40f));
+        long drop = Mul(dmg, M("ult_plague_drop_mul", 0.4f)), burst = Mul(dmg, M("ult_plague_burst_mul", 2f));
+        int puddles = Mathf.RoundToInt(M("ult_plague_puddles", 8f));
+        float mistMul = Mathf.Max(0f, M("ult_plague_px_mist", 2.5f)), popR = M("ult_plague_px_pop_r", 0.6f);
+        var watch = new Dictionary<Enemy, Vector3>();   // 독에 걸린 적 → 마지막 자리 (죽으면 그 자리에서 터져요)
+        var sky = PxOrbital.Quad(transform, "ultPlagueSky", RemasterFx.FxLayer, 505, PxPlague.SkyMat);
+        var mSky = new MaterialPropertyBlock();
+        var rain = PxPlagueRain.Make();
+        var drops = new List<PDrop>();
+        var mist = new List<PDrop>();
+        var heads = new List<Vector3>();
+        float t = 0f, nextDrop = 0.35f, nextMist = 0.35f, nextSlow = 0f, nextPuddle = 0.5f;
+        int made = 0;
+        while(t < dur + 0.5f || drops.Count > 0) {
+            t += Time.deltaTime;
+            Vector3 cam = Cam;
+            // 1) 하늘: 0.5초 동안 흐려지고 비가 그치면 0.5초 동안 개요
+            float k = Mathf.Clamp01(t / 0.5f) * Mathf.Clamp01((dur + 0.5f - t) / 0.5f);
+            if(k > 0f && sky != null) {
+                PxMeteorFx.Grid(out var org, out float u0);
+                sky.enabled = true;
+                sky.transform.position = cam;
+                sky.transform.localScale = new Vector3(2f * w + 1f, 2f * h + 1f, 1f);
+                sky.GetPropertyBlock(mSky);
+                mSky.SetVector("_Grid", new Vector4(org.x, org.y, u0, 0f));
+                mSky.SetVector("_P", new Vector4(t, k, 0f, 0f));
+                sky.SetPropertyBlock(mSky);
+            } else if(sky != null) sky.enabled = false;
+            if(t < dur) {
+                // 2) 빗방울: 보슬비 → 장대비 (처음 20% 세기에서 1초 동안 100% 로) · 그림만 옅은 빗줄기는 그 mistMul 배
+                float r = rate * Mathf.Lerp(0.2f, 1f, Mathf.Clamp01((t - 0.35f) / 1f));
+                while(nextDrop <= t) {
+                    nextDrop += 1f / r;
+                    var to = cam + new Vector3(Random.Range(-w, w), Random.Range(-h, h - 0.5f), 0f);
+                    drops.Add(new PDrop { from = to + new Vector3(0.6f, 2.4f, 0f), to = to, t0 = t, dur = Random.Range(0.16f, 0.24f) });
+                }
+                if(mistMul > 0f)
+                    while(nextMist <= t) {
+                        nextMist += 1f / (r * mistMul);
+                        var to = cam + new Vector3(Random.Range(-w, w), Random.Range(-h - 1f, h), 0f);
+                        mist.Add(new PDrop { from = to + new Vector3(0.78f, 3.12f, 0f), to = to, t0 = t, dur = Random.Range(0.2f, 0.28f) });
+                    }
+                else nextMist = t;
+                if(t >= nextSlow) {   // 비 오는 동안 모든 적 30% 느리게
+                    nextSlow = t + 0.4f;
+                    foreach(var e in AugmentManager.EnemiesNear(Vector3.zero, 999f)) e.AddSlow(0.3f, 0.6f);
+                }
+                if(made < puddles && t >= nextPuddle) {   // 독 장판: 적이 몰린 곳부터 차례로
+                    nextPuddle = t + dur / Mathf.Max(1, puddles);
+                    made++;
+                    var near = AugmentManager.NearestInRange(Densest(Ship), 1);
+                    SpawnPuddle(near.Count > 0 ? near[0].transform.position : cam + new Vector3(Random.Range(-w, w), Random.Range(-h, h), 0f), dmg);
+                }
+            }
+            // 빗방울이 땅에 닿음: 물보라 · 젖은 자국 · 독 + 피해 (예전과 같아요)
+            for(int i = drops.Count - 1; i >= 0; i--) {
+                var d = drops[i];
+                if(t - d.t0 < d.dur) continue;
+                drops.RemoveAt(i);
+                rain.AddSplash(d.to);
+                foreach(var e in AugmentManager.EnemiesNear(d.to, 0.6f)) {
+                    e.AddPoison(2, 5f);
+                    Hit(e, drop);
+                    watch[e] = e.transform.position;
+                }
+            }
+            mist.RemoveAll(d => t - d.t0 >= d.dur);
+            foreach(var e in new List<Enemy>(watch.Keys)) {   // 독에 걸린 채 죽은 적은 독가스로 터지며 옮겨요
+                if(Alive(e)) { watch[e] = e.transform.position; continue; }
+                Vector3 p = watch[e];
+                watch.Remove(e);
+                PxPlagueGas.Spawn(p, popR);
+                foreach(var n2 in AugmentManager.EnemiesNear(p, 1.2f)) {
+                    n2.AddPoison(3, 5f);
+                    Hit(n2, burst);
+                    watch[n2] = n2.transform.position;
+                }
+            }
+            // 빗줄기 그림 (머리 자리 · z 1 = 옅은 빗줄기)
+            heads.Clear();
+            foreach(var d in mist) { var hp = Vector3.Lerp(d.from, d.to, Mathf.Clamp01((t - d.t0) / d.dur)); hp.z = 1f; heads.Add(hp); }
+            foreach(var d in drops) { var hp = Vector3.Lerp(d.from, d.to, Mathf.Clamp01((t - d.t0) / d.dur)); hp.z = 0f; heads.Add(hp); }
+            if(rain != null) rain.SetStreaks(heads);
+            yield return null;
+        }
+        if(rain != null) rain.Finish();   // 남은 물보라 · 젖은 자국은 마저 사라지고 스스로 지워져요
+        if(sky != null) Destroy(sky.gameObject);
+
+        // 3) 역병 개화: 독에 걸린 화면의 적이 가운데부터 바깥으로 독가스로 터져요 (0.4초 동안 물결처럼 · 화면 번쩍 없음)
+        Vector3 cc = Cam;
+        var bloom = AugmentManager.EnemiesNear(cc, 999f);
+        bloom.RemoveAll(e => !e.IsInRange || !e.IsPoisoned);
+        if(bloom.Count == 0) yield break;
+        bloom.Sort((a, b) => (a.transform.position - cc).sqrMagnitude.CompareTo((b.transform.position - cc).sqrMagnitude));
+        float bmul = M("ult_plague_bloom_mul", 1.5f), per = M("ult_plague_bloom_per_stack", 0.05f);
+        float gap = 0.4f / bloom.Count, wait = 0f;
+        foreach(var e in bloom) {
+            if(Alive(e)) {
+                int st = e.PoisonStacks;
+                Vector3 p = e.transform.position;
+                p.z = 0f;
+                float size = 0.6f + 0.03f * st;
+                PxPlagueGas.Spawn(p, size);
+                Hit(e, Mul(dmg, bmul * (1f + per * st)));
+                foreach(var n2 in AugmentManager.EnemiesNear(p, size)) if(n2 != e) n2.AddPoison(2, 5f);
+            }
+            wait += gap;
+            if(wait >= Time.deltaTime) { yield return new WaitForSeconds(wait); wait = 0f; }
+        }
+    }
+
     static void SpawnPuddle(Vector3 at, long dmg)
     {
         var a = ObjectPoolBullet.Instance.GetPoolObject(PoolObjectTypeBullet.PoisonArea).GetComponent<PoisonArea>();
@@ -875,6 +1453,7 @@ public class UltimateFx : MonoBehaviour
     //  조각은 근처(1칸 안) 적에게 붙어 떨어져요. 숫자 ult_splitdbl_*
     IEnumerator StarShower(long dmg)
     {
+        if(PxStar.Ready()) { yield return StartCoroutine(StarShowerPx(dmg)); yield break; }   // 12-05 픽셀판 A 별똥별 (ult_splitdbl_px 0 = 아래 예전)
         float w = HalfW, h = HalfH;
         Vector3 cam = Cam;
         int count = Mathf.Max(1, Mathf.RoundToInt(M("ult_splitdbl_meteors", 12f)));
@@ -932,6 +1511,63 @@ public class UltimateFx : MonoBehaviour
         }
     }
 
+    // 4 별똥별 폭풍 픽셀판 (2026-12-05 사용자 "다음 분열쌍발 해줘" → 미리보기 A 별똥별 · B 불꽃 유성 중 "a로 해줘") — 그림은 PxStarShower.cs
+    //  움직임 · 피해 · 숫자 · 때는 위 StarShower · Meteor 와 같아요 (유성 12 → 조각 3 → 또 2 · 0.55초 뒤 거대 유성 → 조각 12)
+    //  바뀐 그림: 빙글 도는 흰 별 · 매끈한 꼬리 → 흰 빛 머리 + 십자 반짝 · 별빛 꼬리 · 반짝 가루
+    //   원 · 흰 원 · 번쩍 선 · 작은 터짐 선 → 네 갈래 빛 별 + 빛 덩이 (분홍 · 보라로 식음) + 반짝 불티 · 땅 빛
+    //   거대 유성 화면 번쩍 · 고리 → 뺌 (땅 충격파 띠 + 땅 빛)
+    IEnumerator StarShowerPx(long dmg)
+    {
+        float w = HalfW, h = HalfH;
+        Vector3 cam = Cam;
+        int count = Mathf.Max(1, Mathf.RoundToInt(M("ult_splitdbl_meteors", 12f)));
+        float rain = M("ult_splitdbl_time", 1.6f);
+        long hit = Mul(dmg, M("ult_splitdbl_mul", 2f));
+        for(int i = 0; i < count; i++) {
+            var list = AugmentManager.NearestInRange(cam, 999);
+            Vector3 land = list.Count > 0 ? list[Random.Range(0, list.Count)].transform.position : cam + new Vector3(Random.Range(-w, w), Random.Range(-h, h), 0f);
+            land.z = 0f;
+            StartCoroutine(MeteorPx(land + new Vector3(-2.2f, 5.5f, 0f), land, 0.4f, 0.9f, hit, 1.2f, 3, 2));
+            yield return new WaitForSeconds(rain / count);
+        }
+        yield return new WaitForSeconds(0.55f);
+        Vector3 c = Densest(cam);
+        yield return StartCoroutine(MeteorPx(c + new Vector3(-3f, 9f, 0f), c, 0.6f, 2.2f, Mul(hit, 3), 2.2f, 12, 1, true));
+        yield return new WaitForSeconds(0.6f);
+    }
+
+    // 별똥별(또는 조각) 하나 — 길 · 피해 · 갈라지기는 Meteor 와 같아요 (피해 = 유성 Impact · 조각 SmallBlast 의 피해만)
+    IEnumerator MeteorPx(Vector3 from, Vector3 to, float time, float size, long dmg, float radius, int fan, int gens, bool big = false)
+    {
+        bool fragment = !big && size < 0.6f;
+        int kind = big ? PxStarFx.Giant : fragment ? PxStarFx.Frag : PxStarFx.Main;
+        from.z = 0f; to.z = 0f;
+        var shot = PxStarFx.Launch(kind, size, to - from);
+        Vector3 side = Vector3.Cross(to - from, Vector3.forward).normalized;
+        for(float t = 0f; t < time; t += Time.deltaTime) {
+            float k = t / time;
+            // 유성은 점점 빨라지며 떨어지고, 조각은 살짝 휘며 튀어요
+            Vector3 p = fragment ? Vector3.Lerp(from, to, 1f - (1f - k) * (1f - k)) + side * Mathf.Sin(k * Mathf.PI) * 0.35f : Vector3.Lerp(from, to, k * k);
+            shot.Move(p);
+            if(!fragment) shot.Aim(to, radius, k);
+            yield return null;
+        }
+        shot.Move(to);
+        shot.End();
+        PxStarFx.Burst(kind, to, radius);
+        foreach(var e in AugmentManager.EnemiesNear(to, radius)) Hit(e, dmg);
+        if(gens <= 0 || fan <= 0) yield break;
+        float a0 = Random.Range(0f, 360f);
+        for(int s = 0; s < fan; s++) {
+            float a = (a0 + 360f * s / fan + Random.Range(-15f, 15f)) * Mathf.Deg2Rad;
+            var d = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+            Vector3 land = to + d * (radius * 1.5f + 0.7f);
+            var near = AugmentManager.NearestInRange(land, 1);
+            if(near.Count > 0 && (near[0].transform.position - land).magnitude <= 1f) { land = near[0].transform.position; land.z = 0f; }
+            StartCoroutine(MeteorPx(to, land, 0.22f, Mathf.Clamp(size * 0.45f, 0.3f, 0.55f), Mul(dmg, 0.6), Mathf.Max(0.6f, radius * 0.6f), 2, gens - 1));
+        }
+    }
+
     // 5 전탄 발사 (2026-11-21 사용자 결정, 마이크로 미사일(유도탄 + 쌍발총) 종결. 예전 "사냥개 무리" 자리)
     //  유도탄과 똑같은 미사일·록온 표식으로 (사용자: "유도탄 나가는 거랑 똑같이, 발사량은 훨씬 많이, 대신 피해는 줄여서")
     //  1) 화면의 모든 적(최대 ult_lockon_max)에게 가까운 순으로 록온 표식이 촤라락 찍혀요 (0.6초)
@@ -939,6 +1575,7 @@ public class UltimateFx : MonoBehaviour
     //  1발 피해 = 유도탄 1발 × ult_lockon_mul. 숫자 ult_lockon_*
     IEnumerator LockOnBarrage(long dmg)
     {
+        if(PxBarrage.Ready()) { yield return StartCoroutine(LockOnBarragePx(dmg)); yield break; }   // 12-05 픽셀판 B 레이더 · 빛 폭발 (ult_lockon_px 0 = 아래 예전)
         var gun = TrackingGun.instance;
         Vector3 o = Ship;
         o.z = 0f;
@@ -958,6 +1595,60 @@ public class UltimateFx : MonoBehaviour
         int per = Mathf.Max(1, Mathf.RoundToInt(M("ult_lockon_per", 3f)));
         long hit = Mul(dmg, M("ult_lockon_mul", 0.6f));
         yield return gun.StartCoroutine(gun.Salvo(targets, per, hit, 1f, 1f, 1f, M("ult_lockon_gap", 0.12f), 25f, M("ult_lockon_spread", 200f), true));   // 다른 적은 지나가요
+        yield return new WaitForSeconds(1.2f);   // 미사일이 다 꽂힐 때까지
+    }
+
+    // 전탄 발사 픽셀판 B 「레이더 · 빛 폭발」 (12-05 사용자 "B좋다" · 미리보기 previews/used/고르기_전탄발사.html · tools/art/lockon_barrage_gif.py B · 그림은 PxBarrage.cs)
+    //  표적 · 미사일 · 피해 · 시간은 위 예전과 같아요. 바뀐 것:
+    //  | 장면 | 예전 | 픽셀판 B |
+    //  | 록온 | 가까운 순으로 같은 간격 (0.6초) | 우주선에서 레이더 고리가 0.6초 동안 (가장 먼 표적 + 10칸까지) 퍼지며 닿는 적마다 표식 + 조준선 (0.6초에 남은 적은 모두) |
+    //  | 발사 | 우주선 흰 폭발 0.4 | 우주선 코에 작은 빛 별 (PxBarrage.Muzzle) · 조준선이 0.1초 뒤 사라지기 시작 |
+    //  | 꽂힘 | 점무늬 폭발 주황 0.45 + 흰 0.18 | 빛 폭발 (PxBarrage.Hit · TrackingBullet.flashFx) |
+    IEnumerator LockOnBarragePx(long dmg)
+    {
+        var gun = TrackingGun.instance;
+        Vector3 o = Ship;
+        o.z = 0f;
+        var targets = AugmentManager.NearestInRange(o, Mathf.Max(1, Mathf.RoundToInt(M("ult_lockon_max", 40f))));
+        if(targets.Count == 0 || gun == null) yield break;
+
+        // 1) 레이더 록온: 고리가 닿는 적마다 (거리 순)
+        const float lockT = 0.6f;
+        float rmax = 0f;
+        foreach(var e in targets) {
+            Vector3 p = e.transform.position;
+            p.z = 0f;
+            rmax = Mathf.Max(rmax, (p - o).magnitude);
+        }
+        rmax += 10f * PxBarrage.Cell;
+        PxBarrage.Begin(() => { Vector3 s = Ship; s.z = 0f; return s; }, rmax, lockT);
+        var left = new List<Enemy>(targets);
+        float t0 = Time.time;
+        while(left.Count > 0) {
+            float el = Time.time - t0;
+            Vector3 c = Ship;
+            c.z = 0f;
+            float rr = rmax * Mathf.Min(1f, el / lockT);
+            for(int i = 0; i < left.Count; i++) {
+                var e = left[i];
+                if(!Alive(e)) { left.RemoveAt(i--); continue; }
+                Vector3 p = e.transform.position;
+                p.z = 0f;
+                if((p - c).magnitude > rr && el < lockT) continue;
+                LockOnMark.Place(e, 8f);
+                PxBarrage.Lock(e);
+                left.RemoveAt(i--);
+            }
+            if(left.Count > 0) yield return null;
+        }
+        float wait = t0 + lockT + 0.15f - Time.time;   // 고리가 다 퍼지고 0.15초 뒤 (예전: 마지막 표식 0.15초 뒤)
+        if(wait > 0f) yield return new WaitForSeconds(wait);
+
+        // 2) 일제 발사 (예전과 같은 미사일 · 숫자) — 우주선 빛 별 · 꽂히면 빛 폭발
+        PxBarrage.Fire();
+        int per = Mathf.Max(1, Mathf.RoundToInt(M("ult_lockon_per", 3f)));
+        long hit = Mul(dmg, M("ult_lockon_mul", 0.6f));
+        yield return gun.StartCoroutine(gun.Salvo(targets, per, hit, 1f, 1f, 1f, M("ult_lockon_gap", 0.12f), 25f, M("ult_lockon_spread", 200f), true, null, PxBarrage.Muzzle, true));
         yield return new WaitForSeconds(1.2f);   // 미사일이 다 꽂힐 때까지
     }
 
@@ -1001,6 +1692,7 @@ public class UltimateFx : MonoBehaviour
     //  다 번지면 그물이 두 번 맥동하며 걸린 적 모두에게 피해. 숫자 ult_toxsat_*
     IEnumerator ToxicVeil(long dmg)
     {
+        if(PxToxicWeb.Ready()) { yield return StartCoroutine(ToxicVeilPx(dmg)); yield break; }
         var green = new Color(0.55f, 1f, 0.4f);
         long infect = Mul(dmg, M("ult_toxsat_mul", 1.5f)), pulse = Mul(dmg, M("ult_toxsat_pulse_mul", 1f));
         float hop = Mathf.Max(0.03f, M("ult_toxsat_hop", 0.1f)), reach = M("ult_toxsat_reach", 3f), limit = M("ult_toxsat_time", 3f);
@@ -1013,15 +1705,18 @@ public class UltimateFx : MonoBehaviour
         // 걸린 적의 마지막 자리 (2026-11-21 사용자: "가끔 눌러도 반응이 없어" — 예전엔 걸린 적이 죽으면 거기서 안 번져서,
         // 처음 문 적이 바로 죽으면 줄 하나만 보이고 끝났어요. 이제 죽은 자리에서도 계속 번지고 줄도 그 자리에 남아요)
         var lastPos = new Dictionary<Enemy, Vector3>();
+        var gone = new HashSet<Enemy>();   // 한 번 죽은 적은 그 자리 그대로 (풀에서 다른 적으로 다시 나와도 줄이 따라가지 않게)
         System.Func<Enemy, Vector3> posOf = en => {
             if(en == null) return o;
-            if(Alive(en)) { var q = en.transform.position; q.z = 0f; lastPos[en] = q; return q; }
+            if(!gone.Contains(en) && Alive(en)) { var q = en.transform.position; q.z = 0f; lastPos[en] = q; return q; }
+            gone.Add(en);
             return lastPos.TryGetValue(en, out var lp) ? lp : o;
         };
         var web = new List<(LineRenderer lr, Enemy from, Enemy to)>();   // from 이 없으면 우주선에서
         var frontier = new List<Enemy>();
         var pending = new List<(LineRenderer lr, Enemy from, Enemy to)> { (WebLine(green), null, start[0]) };
         infected.Add(start[0]);
+        HoldWeb(start[0], limit);
         posOf(start[0]);
         float t = 0f;
         while(pending.Count > 0) {
@@ -1054,6 +1749,7 @@ public class UltimateFx : MonoBehaviour
                 foreach(var e in AugmentManager.NearestInRange(sp, fan, infected)) {
                     if((e.transform.position - sp).magnitude > reach) break;
                     infected.Add(e);
+                    HoldWeb(e, limit);
                     posOf(e);
                     pending.Add((WebLine(green), src, e));
                 }
@@ -1069,6 +1765,7 @@ public class UltimateFx : MonoBehaviour
                 }
                 if(bestE == null) break;
                 infected.Add(bestE);
+                HoldWeb(bestE, limit);
                 posOf(bestE);
                 pending.Add((WebLine(green), bestFrom, bestE));
             }
@@ -1082,6 +1779,7 @@ public class UltimateFx : MonoBehaviour
                 yield return null;
             }
             foreach(var e in infected) {
+                if(pz == 1 && e != null) e.holdAliveUntil = 0f;   // 마지막 맥동: 풀어서 이 한 방에 죽어요
                 if(!Alive(e)) continue;
                 RemasterFx.Burst(e.transform.position, 0.6f, green);
                 Hit(e, pulse);
@@ -1095,7 +1793,105 @@ public class UltimateFx : MonoBehaviour
         foreach(var p in web) Destroy(p.lr.gameObject);
     }
 
+    // 독의 그물 픽셀판 A 「독거미줄」 (2026-12-05 사용자 "A로해줘" · 그림은 PxToxicWeb.cs)
+    //  번짐 · 독 · 둔화 · 피해 · 시간은 위 ToxicVeil 과 똑같아요. 그림만: 매끈한 선 → 독 실 · 점무늬 폭발 → 독 방울 + 땅 독 자국 · 맥동 폭발 → 독가스 폭발 (역병의 비 B)
+    IEnumerator ToxicVeilPx(long dmg)
+    {
+        long infect = Mul(dmg, M("ult_toxsat_mul", 1.5f)), pulse = Mul(dmg, M("ult_toxsat_pulse_mul", 1f));
+        float hop = Mathf.Max(0.03f, M("ult_toxsat_hop", 0.1f)), reach = M("ult_toxsat_reach", 3f), limit = M("ult_toxsat_time", 3f);
+        int fan = Mathf.Max(1, Mathf.RoundToInt(M("ult_toxsat_fan", 3f)));
+        Vector3 o = Ship;
+        o.z = 0f;
+        var start = AugmentManager.NearestInRange(o, 1);
+        if(start.Count == 0) yield break;
+        var infected = new HashSet<Enemy>();
+        var lastPos = new Dictionary<Enemy, Vector3>();   // 걸린 적이 죽어도 그 자리에서 번지고 실도 거기 남아요
+        var gone = new HashSet<Enemy>();   // 한 번 죽은 적은 그 자리 그대로 (풀에서 다른 적으로 다시 나와도 줄이 따라가지 않게)
+        System.Func<Enemy, Vector3> posOf = en => {
+            if(en == null) return o;
+            if(!gone.Contains(en) && Alive(en)) { var q = en.transform.position; q.z = 0f; lastPos[en] = q; return q; }
+            gone.Add(en);
+            return lastPos.TryGetValue(en, out var lp) ? lp : o;
+        };
+        var fx = PxToxicWebFx.Begin(posOf, hop, limit);
+        var frontier = new List<Enemy>();
+        var pending = new List<(PxToxicWebFx.Strand s, Enemy to)>();
+        infected.Add(start[0]);
+        HoldWeb(start[0], limit);
+        posOf(start[0]);
+        pending.Add((fx.AddStrand(null, start[0]), start[0]));
+        float t = 0f;
+        while(pending.Count > 0) {
+            for(float k = 0f; k < hop; k += Time.deltaTime) {   // 실이 뻗어 나가요 (그림이 따라 그려요)
+                t += Time.deltaTime;
+                foreach(var p in pending) posOf(p.to);
+                yield return null;
+            }
+            frontier.Clear();
+            foreach(var p in pending) {
+                if(fx != null) fx.Arrive(p.s);
+                frontier.Add(p.to);   // 죽었어도 그 자리에서 번져요
+                if(!Alive(p.to)) continue;
+                p.to.AddPoison(5, 6f);
+                p.to.AddSlow(0.3f, 3f);
+                if(fx != null) fx.Infect(posOf(p.to));
+                Hit(p.to, infect);
+            }
+            pending.Clear();
+            if(t >= limit) break;
+            foreach(var src in frontier) {
+                Vector3 sp = posOf(src);
+                foreach(var e in AugmentManager.NearestInRange(sp, fan, infected)) {
+                    if((e.transform.position - sp).magnitude > reach) break;
+                    infected.Add(e);
+                    HoldWeb(e, limit);
+                    posOf(e);
+                    pending.Add((fx != null ? fx.AddStrand(src, e) : null, e));
+                }
+            }
+            if(pending.Count == 0) {   // 근처에 없으면: 걸린 적 중 가장 가까운 쪽에서 안 걸린 적에게 길게
+                Enemy bestE = null, bestFrom = null;
+                float bd = float.MaxValue;
+                foreach(var e in AugmentManager.NearestInRange(o, 999, infected)) {
+                    foreach(var s in infected) {
+                        float d = (e.transform.position - posOf(s)).sqrMagnitude;
+                        if(d < bd) { bd = d; bestE = e; bestFrom = s; }
+                    }
+                }
+                if(bestE == null) break;
+                infected.Add(bestE);
+                HoldWeb(bestE, limit);
+                posOf(bestE);
+                pending.Add((fx != null ? fx.AddStrand(bestFrom, bestE) : null, bestE));
+            }
+        }
+        // 그물이 두 번 맥동: 실이 밝아지고 독 구슬이 실을 타고 흘러 들어가 (0.25초) 닿으면 독가스 폭발 (반경 0.38 → 0.55)
+        if(fx != null) fx.Pulse();
+        for(int pz = 0; pz < 2; pz++) {
+            yield return new WaitForSeconds(0.25f);
+            foreach(var e in infected) {
+                if(pz == 1 && e != null) e.holdAliveUntil = 0f;   // 마지막 맥동: 풀어서 이 한 방에 죽어요
+                if(!Alive(e)) continue;
+                Vector3 p = e.transform.position;
+                p.z = 0f;
+                PxPlagueGas.Spawn(p, pz == 0 ? 0.38f : 0.55f);
+                Hit(e, pulse);
+            }
+        }
+        if(fx != null) fx.Fade();   // 실 0.2초 · 땅 자국 0.8초에 사라지고 스스로 지워져요
+        yield return new WaitForSeconds(0.2f);
+    }
+
     static LineRenderer WebLine(Color c) => NewLine(new Color(c.r, c.g, c.b, 0.75f), 0.05f);
+
+    // 독의 그물: 묶인 적은 마지막 맥동까지 안 죽어요 (2026-12-05 사용자 "묶인 적은 죽이지 말고 마지막에 터질 때 죽여줘 · 안 그러면 거미줄 위치가 바뀐다")
+    //  다른 무기 · 독 · 처형으로도 체력이 아주 조금 남아요 (Enemy.HoldAlive) · 마지막 맥동에서 풀고 그 피해로 죽어요 · 안전 시간 = 번지는 시간 + 2초
+    //  Tuning ult_toxsat_hold 0 = 예전 (번지는 중에도 죽어요)
+    static void HoldWeb(Enemy e, float limit)
+    {
+        if(e == null || Tuning.Get("ult_toxsat_hold", 1f) <= 0f) return;
+        e.holdAliveUntil = Mathf.Max(e.holdAliveUntil, Time.time + limit + 2f);
+    }
 
     // 그물 줄이 적을 따라 움직여요 (죽은 적 쪽 끝은 그 적이 죽은 자리에 남아요, from 이 없으면 우주선)
     static void UpdateWeb(List<(LineRenderer lr, Enemy from, Enemy to)> web, System.Func<Enemy, Vector3> posOf)
@@ -1115,6 +1911,7 @@ public class UltimateFx : MonoBehaviour
     //  숫자 ult_polaris_* (피해 숫자는 나중에 한꺼번에)
     IEnumerator Polaris(long dmg)
     {
+        if(PxPolaris.Ready()) { yield return StartCoroutine(PolarisPx(dmg)); yield break; }
         float w = HalfW, h = HalfH;
         Vector3 cam = Cam;
         float reach = Mathf.Sqrt(w * w + h * h) * 2.2f;   // 위쪽에서 뻗어도 화면 아래 끝까지 닿게
@@ -1255,6 +2052,96 @@ public class UltimateFx : MonoBehaviour
         }
     }
 
+    // 북극성 픽셀판 A 「별빛 십자」 (2026-12-05 사용자 "A로 가자" · 그림은 PxPolaris.cs)
+    //  시간 · 적 멈춤 · 피해 · 밤하늘 어둡기는 위 Polaris 와 똑같아요. 그림만: 매끈한 별 · 빛살 → 픽셀 별 · 빛살 · 땅 빛
+    //  화면 흰 번쩍 · 화면 흔들림 · 흰 폭발 · 고리 셋 · 적 위 금색 폭발 · 연타 점무늬 폭발은 뺐어요 (땅 빛 · 땅 충격파 · 작은 별이 대신)
+    IEnumerator PolarisPx(long dmg)
+    {
+        float w = HalfW, h = HalfH;
+        Vector3 cam = Cam;
+        float reach = Mathf.Sqrt(w * w + h * h) * 2.2f;
+        int twinkles = Mathf.Clamp(Mathf.RoundToInt(M("ult_polaris_twinkles", 3f)), 1, 8);
+        float gap = M("ult_polaris_gap", 0.5f), dim = M("ult_polaris_dim", 0.55f), size = M("ult_polaris_size", 1.6f);
+        long hit = Mul(dmg, M("ult_polaris_hit_mul", 0.6f)), finalHit = Mul(dmg, M("ult_polaris_final_mul", 2f));
+        var nightCol = new Color(0.02f, 0.03f, 0.1f);
+        float rise = M("ult_polaris_rise", 0.6f), charge = M("ult_polaris_charge", 0.7f), hold = M("ult_polaris_hold", 0.12f), fade = 0.45f;
+
+        float freeze = rise + (twinkles - 1) * gap + charge + hold + M("ult_polaris_burst_hits", 8f) * M("ult_polaris_burst_gap", 0.06f) + 0.3f;
+        foreach(var e in AugmentManager.EnemiesNear(Vector3.zero, 999f)) e.Stun(freeze);
+
+        // 1) 밤하늘 (바닥만) + 북극성 떠오르기
+        var night = Shape(new Color(nightCol.r, nightCol.g, nightCol.b, 0f), Vector2.one * Mathf.Max(w, h) * 3f, 100);
+        night.sortingLayerName = "Map";
+        night.transform.position = cam;
+        Vector3 top = cam + new Vector3(0f, h * M("ult_polaris_height", 0.62f), 0f);
+        var fx = PxPolarisFx.Begin(top, size, reach, rise, gap, rise + (twinkles - 1) * gap + charge + hold + gap + fade);
+        for(int i = 0; i < 26; i++) fx.AddSky(cam + new Vector3(Random.Range(-w, w), Random.Range(-h, h), 0f), Random.Range(0.12f, 0.3f));
+        for(float t = 0f; t < rise; t += Time.deltaTime) {
+            night.color = new Color(nightCol.r, nightCol.g, nightCol.b, dim * t / rise);
+            yield return null;
+        }
+
+        // 2) 반짝임
+        for(int i = 0; i < twinkles; i++) {
+            bool last = i == twinkles - 1;
+            if(last) {   // 모으기: 더 어두워지고 작은 별 · 빛 조각이 북극성으로 · 북극성이 작아지며 달아올라요 → 숨 멈춤
+                if(fx != null) fx.Charge(charge);
+                for(float t = 0f; t < charge; t += Time.deltaTime) {
+                    night.color = new Color(nightCol.r, nightCol.g, nightCol.b, Mathf.Lerp(dim, Mathf.Min(0.9f, dim * 1.6f), t / charge));
+                    if(fx != null && Random.value < 0.6f) {
+                        Vector3 dir = Random.insideUnitCircle.normalized;
+                        fx.AddSliver(top + dir * Random.Range(1.5f, 4f), top + dir * 0.4f);
+                    }
+                    yield return null;
+                }
+                if(fx != null) fx.EndSky();
+                yield return new WaitForSeconds(hold);
+            }
+            float ang = last || i % 2 == 0 ? 0f : 45f;
+            float thick = M("ult_polaris_ray_width", 0.9f) * (last ? M("ult_polaris_final_width", 2.2f) : 1f);
+            if(fx != null) fx.AddFlash(ang, thick, last ? reach : 0f, last ? 0.9f : 0.45f, size * (last ? 4.5f : 2.2f), last);
+            if(last) night.color = new Color(nightCol.r, nightCol.g, nightCol.b, dim * 0.5f);   // 빛에 밤하늘이 걷혀요
+            var targets = last ? AugmentManager.EnemiesNear(Vector3.zero, 999f) : AugmentManager.NearestInRange(cam, 999);
+            var pts = new List<Vector3>();
+            foreach(var e in targets) {
+                Vector3 p = e.transform.position;
+                p.z = 0f;
+                pts.Add(p);
+                if(!last) Hit(e, hit);
+            }
+            if(last) StartCoroutine(PolarisBarragePx(targets, finalHit, fx));   // 마지막: 피해를 빠빠빠빠박 연타로
+            if(fx != null) fx.AddTwinkles(pts, last ? 1.4f : 0.75f, last, last ? 0.6f : 0.35f);
+            yield return new WaitForSeconds(gap);   // 북극성이 번쩍 커졌다 돌아와요 (그림이 따라 그려요)
+        }
+
+        // 3) 밤하늘 걷히기
+        if(fx != null) fx.Fade(fade);
+        float nightA = night.color.a;
+        for(float t = 0f; t < fade; t += Time.deltaTime) {
+            night.color = new Color(nightCol.r, nightCol.g, nightCol.b, nightA * (1f - t / fade));
+            yield return null;
+        }
+        Destroy(night.gameObject);
+    }
+
+    // 북극성 픽셀판 연타 (PolarisBarrage 와 같은 피해 · 점무늬 폭발 대신 작은 별 + 불티)
+    IEnumerator PolarisBarragePx(List<Enemy> targets, long total, PxPolarisFx fx)
+    {
+        int n = Mathf.Clamp(Mathf.RoundToInt(M("ult_polaris_burst_hits", 8f)), 1, 30);
+        float gap = M("ult_polaris_burst_gap", 0.06f);
+        long each = Mul(total, 1.0 / n);
+        for(int i = 0; i < n; i++) {
+            foreach(var e in targets) {
+                if(!Alive(e)) continue;
+                Vector3 p = e.transform.position;
+                p.z = 0f;
+                if(fx != null) fx.AddPop(p + (Vector3)(Random.insideUnitCircle * 0.2f), i % 2 == 1);
+                Hit(e, each);
+            }
+            if(gap > 0f) yield return new WaitForSeconds(gap);
+        }
+    }
+
     // 밤하늘 작은 별들이 제각각 깜빡여요 (k: 전체 밝기)
     static void TwinkleDots(List<SpriteRenderer> dots, float k)
     {
@@ -1297,8 +2184,9 @@ public class UltimateFx : MonoBehaviour
     //  4) 초거대 저격 한 발로 마무리 (모두 치명타)
     IEnumerator EventHorizon(long dmg)
     {
+        if(PxHorizon.Ready()) { yield return StartCoroutine(EventHorizonPx(dmg)); yield break; }
         float w = HalfW;
-        Vector3 c = BlackHole.AwayFromShip(Tuning.Get("ult_hole_min_dist", 3f));
+        Vector3 c = BlackHole.AwayFromShip(Tuning.Get("ult_hole_min_dist", 4.5f));
         // 크기 (2026-11-20: 너무 커서 줄였어요 — 그림 지름 화면 반폭 x1.4 → x0.8, 도는 원 x0.35 → x0.15)
         float size = w * M("ult_singularity_size", 0.8f);
         var hole = BlackHole.Visual(c, size);
@@ -1311,7 +2199,7 @@ public class UltimateFx : MonoBehaviour
         while(t < gather) {
             t += Time.deltaTime;
             hole.transform.localScale = Vector3.one * size * Mathf.Clamp01(t / 0.4f);
-            BlackHole.PullToSlots(c, AugmentManager.EnemiesNear(c, 999f), hold, 6f, t, Time.deltaTime);
+            BlackHole.PullToSlots(c, AugmentManager.EnemiesNear(c, 999f), hold, HolePull, t, Time.deltaTime);
             yield return null;
         }
 
@@ -1324,7 +2212,7 @@ public class UltimateFx : MonoBehaviour
         while(lt < laserTime) {
             float dt = Time.deltaTime;
             lt += dt; t += dt;
-            BlackHole.PullToSlots(c, AugmentManager.EnemiesNear(c, 999f), hold, 6f, t, dt);
+            BlackHole.PullToSlots(c, AugmentManager.EnemiesNear(c, 999f), hold, HolePull, t, dt);
             Vector3 from = Ship; from.z = 0f;
             float k = lt / laserTime, flick = 1f + 0.1f * Mathf.Sin(lt * 50f);
             Vector3 far = c + (c - from).normalized * 30f;   // 블랙홀에서 끊지 않고 화면 끝까지 쭉 (2026-11-20)
@@ -1355,7 +2243,7 @@ public class UltimateFx : MonoBehaviour
         while(at < aimTime) {
             float dt = Time.deltaTime;
             at += dt; t += dt;
-            BlackHole.PullToSlots(c, AugmentManager.EnemiesNear(c, 999f), hold, 6f, t, dt);
+            BlackHole.PullToSlots(c, AugmentManager.EnemiesNear(c, 999f), hold, HolePull, t, dt);
             Vector3 from = Ship; from.z = 0f;
             SetLine(aim, from, c + (c - from).normalized * 30f, 0.03f);
             aim.enabled = Mathf.Repeat(at, 0.16f) < 0.1f;
@@ -1395,6 +2283,105 @@ public class UltimateFx : MonoBehaviour
         }
     }
 
+    // 사건의 지평선 픽셀판 B 「보라 중력선」 (2026-12-05 사용자 "B로해줘" · 그림은 PxHorizon.cs)
+    //  블랙홀 · 끌어오기 · 피해 · 시간 · 밀어내기는 위 EventHorizon 과 똑같아요. 그림만: 매끈한 하늘색 레이저 (떨림) → 보라 띠 빔 · 빛 알갱이 · 빛 고리
+    //  깜빡이는 빨간 조준선 → 보라 점선 + 조이는 고리 · 금색 빔 + 폭발 + 고리 → 보라 띠 빔 · 블랙홀이 한 점으로 오그라들어 번쩍 + 땅 충격파
+    IEnumerator EventHorizonPx(long dmg)
+    {
+        float w = HalfW;
+        Vector3 c = BlackHole.AwayFromShip(Tuning.Get("ult_hole_min_dist", 4.5f));
+        float size = w * M("ult_singularity_size", 0.8f);
+        var hole = BlackHole.Visual(c, size);
+        float hold = w * M("ult_singularity_hold", 0.15f);
+        float t = 0f;
+        float R = Mathf.Max(size * 0.5f, hold * 1.6f);   // 피해 범위 (둘레를 도는 적이 다 들어가요)
+        var fx = PxHorizonFx.Begin(c, size * 0.5f);
+
+        // 1) 모으기
+        float gather = M("ult_singularity_gather_time", 2.2f);
+        while(t < gather) {
+            t += Time.deltaTime;
+            if(hole != null) hole.transform.localScale = Vector3.one * size * Mathf.Clamp01(t / 0.4f);
+            BlackHole.PullToSlots(c, AugmentManager.EnemiesNear(c, 999f), hold, HolePull, t, Time.deltaTime);
+            if(fx != null) fx.Touch();   // 아직 쓰고 있어요 (코루틴이 멈추면 1초 뒤 그림이 스스로 지워져요)
+            yield return null;
+        }
+
+        // 2) 레이저로 지지기 (보라 띠 빔 · 굵기 0.08 → 0.5 · 떨림 없음)
+        float laserTime = M("ult_singularity_laser_time", 2f), lt = 0f, tick = 0f;
+        long laserHit = Mul(dmg, M("ult_singularity_laser_mul", 0.15f));
+        while(lt < laserTime) {
+            float dt = Time.deltaTime;
+            lt += dt; t += dt;
+            BlackHole.PullToSlots(c, AugmentManager.EnemiesNear(c, 999f), hold, HolePull, t, dt);
+            Vector3 from = Ship; from.z = 0f;
+            float k = lt / laserTime;
+            if(fx != null) fx.Laser(from, k, Mathf.Lerp(0.08f, 0.5f, k));
+            tick -= dt;
+            if(tick <= 0f) {
+                tick = 0.1f;
+                // 블랙홀에 모인 적 + 빔이 지나가는 길의 적
+                var hitSet = new HashSet<Enemy>(AugmentManager.EnemiesNear(c, R));
+                Vector3 dir = (c - from).normalized;
+                float half = Mathf.Lerp(0.08f, 0.5f, k) * 0.5f + 0.2f;
+                foreach(var e in AugmentManager.EnemiesNear(from, 999f)) {
+                    Vector3 d = e.transform.position - from; d.z = 0f;
+                    float along = Vector3.Dot(d, dir);
+                    if(along > 0f && (d - dir * along).magnitude <= half) hitSet.Add(e);
+                }
+                foreach(var e in hitSet) {
+                    if(fx != null && Random.value < 0.5f) fx.AddSpark(e.transform.position);   // 맞은 적 불티
+                    Hit(e, laserHit);
+                }
+            }
+            yield return null;
+        }
+        if(fx != null) fx.LaserOff();
+
+        // 3) 텀: 보라 점선 + 조이는 고리 (깜빡임 없음)
+        float aimTime = M("ult_singularity_aim_time", 0.7f), at = 0f;
+        while(at < aimTime) {
+            float dt = Time.deltaTime;
+            at += dt; t += dt;
+            BlackHole.PullToSlots(c, AugmentManager.EnemiesNear(c, 999f), hold, HolePull, t, dt);
+            Vector3 from = Ship; from.z = 0f;
+            if(fx != null) fx.Aim(from, at / aimTime);
+            yield return null;
+        }
+        if(fx != null) fx.AimOff();
+
+        // 4) 저격으로 마무리 (보라 띠 빔 · 블랙홀이 0.12초에 한 점으로 오그라들어 번쩍 · 땅 충격파)
+        long hit = Mul(dmg, M("ult_singularity_mul", 6f));
+        Vector3 muzzle = Ship; muzzle.z = 0f;
+        Vector3 sdir = (c - muzzle).normalized;
+        float ultBeam = Tuning.Get("ult_singularity_beam_width", 0.6f);
+        if(fx != null) fx.Snipe(muzzle, ultBeam * 0.5f * 1.2f);
+        var shot = AugmentManager.EnemiesNear(c, R);
+        foreach(var e in shot)
+            UltHit(e, hit, true, Player.instance.FinalCriticalDamage, HitKind.Weapon, Armor.UltPen);
+        if(hole != null) StartCoroutine(ShrinkHole(hole, size, 0.12f));
+        shot.RemoveAll(e => !Alive(e));
+        if(shot.Count > 0) new GameObject("UltSingularityPush").AddComponent<MeteorScatter>().Run(c - sdir * M("singularity_fan_back", 0.5f), shot, M("ult_singularity_push", 2.5f), 0.3f, -sdir, 0.3f);
+        Vector3 ship = Ship;
+        ship.z = 0f;
+        float safe = M("ult_singularity_ship_safe", 2.5f);
+        var nearShip = AugmentManager.EnemiesNear(ship, safe);
+        if(nearShip.Count > 0) {
+            foreach(var e in nearShip) e.gravityUntil = Time.time + 0.8f;
+            new GameObject("UltShipPush").AddComponent<MeteorScatter>().Run(ship, nearShip, safe, 0.35f);
+        }
+    }
+
+    // 블랙홀이 dur 초에 한 점으로 오그라들고 지워져요 (사건의 지평선 픽셀판)
+    IEnumerator ShrinkHole(GameObject hole, float size, float dur)
+    {
+        for(float k = 0f; k < dur && hole != null; k += Time.deltaTime) {
+            hole.transform.localScale = Vector3.one * size * (1f - k / dur);
+            yield return null;
+        }
+        if(hole != null) Destroy(hole);
+    }
+
     static Material lineMat;   // 선마다 새 재질을 만들면 쌓여서 하나를 같이 써요 (색은 선마다 따로)
 
     static LineRenderer NewLine(Color color, float width)
@@ -1424,14 +2411,16 @@ public class UltimateFx : MonoBehaviour
     // 9 중력 대폭격 (예전 이름 "중력 붕괴", 중력 계열 증강과 겹쳐서 바꿈): 화면의 모든 적을 끌어모아 둘레를 돌게 한 뒤 거대 폭탄이 연달아 (사건의 지평선과 같은 방식으로 모아요)
     IEnumerator GravityCollapse(long dmg)
     {
+        if(PxGrav.Ready()) { yield return StartCoroutine(GravityCollapsePx(dmg)); yield break; }
         float w = HalfW;
-        Vector3 c = BlackHole.AwayFromShip(Tuning.Get("ult_hole_min_dist", 3f));
+        Vector3 c = BlackHole.AwayFromShip(Tuning.Get("ult_hole_min_dist", 4.5f));
         var hole = BlackHole.Visual(c, w);
         float t = 0f, hold = w * Tuning.Get("ult_hole_hold", 0.35f) * 0.8f;
-        while(t < 1.8f) {
+        float gather = Mathf.Max(0.5f, M("ult_gravbomb_gather", 2.5f));   // 모으는 시간 (2026-12-05 사용자 "블랙홀로 모으는 시간 좀 더 길게" 1.8 → 2.5초)
+        while(t < gather) {
             t += Time.deltaTime;
             hole.transform.localScale = Vector3.one * w * Mathf.Clamp01(t / 0.4f);
-            BlackHole.PullToSlots(c, AugmentManager.EnemiesNear(c, 999f), hold, 6f, t, Time.deltaTime);
+            BlackHole.PullToSlots(c, AugmentManager.EnemiesNear(c, 999f), hold, HolePull, t, Time.deltaTime);
             yield return null;
         }
         Destroy(hole);
@@ -1449,6 +2438,47 @@ public class UltimateFx : MonoBehaviour
             yield return new WaitForSeconds(0.12f);
             float a = i * 60f * Mathf.Deg2Rad;
             Boom(c + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * w * 0.55f, w * 0.4f, Mul(hit, 0.5), orange);
+        }
+    }
+
+    // 중력 대폭격 픽셀판 B2 「불꽃 대폭발 (디테일)」 (2026-12-05 사용자 "B2로해줘" · 그림은 PxGrav.cs)
+    //  블랙홀 · 끌어오기 · 피해 · 시간 · 밀어내기는 위 GravityCollapse 와 똑같아요. 그림만: 블랙홀이 바로 사라짐 → 빨려 듦 + 0.12초에 오그라듦 + 번쩍
+    //  주황 점무늬 폭발 → 불덩이 · 연기 · 불똥 · 그을음 · 땅 빛 · 충격파 · 땅 조각 (+ 가운데: 흙먼지 벽 · 땅 금)
+    IEnumerator GravityCollapsePx(long dmg)
+    {
+        float w = HalfW;
+        Vector3 c = BlackHole.AwayFromShip(Tuning.Get("ult_hole_min_dist", 4.5f));
+        var hole = BlackHole.Visual(c, w);
+        float t = 0f, hold = w * Tuning.Get("ult_hole_hold", 0.35f) * 0.8f;
+        float gather = Mathf.Max(0.5f, M("ult_gravbomb_gather", 2.5f));   // 모으는 시간 (2026-12-05 사용자 "블랙홀로 모으는 시간 좀 더 길게" 1.8 → 2.5초)
+        var fx = PxGravFx.Begin(c, w, w * 0.8f, Time.time + gather);
+        if(fx != null && Tuning.Get("ult_gravbomb_mark", 1f) > 0f) {   // 착탄 표시 (12-05 사용자 "종결증강에 표시 안되는데" → "가운데 한 곳에 그냥 주황 조준 고리 · 지금은 너무 커")
+            float tb = Time.time + gather;                                //  모으기 끝 0.8초 전에 가운데 하나 · 반지름 ult_gravbomb_mark_r (록온 표식 크기) · 터지면 사라져요
+            fx.AddMark(c, w * 0.5f * 1.2f, Mathf.Max(0.1f, M("ult_gravbomb_mark_r", 0.6f)), tb - 0.8f, tb);   // 블랙홀 반지름 × 1.2 → 0.6 으로 조여 들어요 (사건의 지평선 조준처럼)
+        }
+        while(t < gather) {
+            t += Time.deltaTime;
+            if(hole != null) hole.transform.localScale = Vector3.one * w * Mathf.Clamp01(t / 0.4f);
+            BlackHole.PullToSlots(c, AugmentManager.EnemiesNear(c, 999f), hold, HolePull, t, Time.deltaTime);
+            yield return null;
+        }
+        if(hole != null) StartCoroutine(ShrinkHole(hole, w, 0.12f));   // 0.12초에 한 점으로 오그라들며 닫혀요
+        if(fx != null) { fx.Flash(); fx.AddBoom(true, c, w * 0.8f); }
+        long hit = Mul(dmg, M("ult_gravbomb_mul", 4f));
+        foreach(var e in AugmentManager.EnemiesNear(c, w * 0.8f)) Hit(e, hit);
+        Vector3 pdir = c - Ship;
+        pdir.z = 0f;
+        pdir = pdir.sqrMagnitude < 0.0001f ? Vector3.up : pdir.normalized;
+        var pushed = AugmentManager.EnemiesNear(c, w * 0.8f).FindAll(e => e != null && e._state != Enemy.EnemyState.dead && e.gameObject.activeInHierarchy);
+        if(pushed.Count > 0)
+            new GameObject("UltGravPush").AddComponent<MeteorScatter>().Run(c - pdir * Tuning.Get("singularity_fan_back", 0.5f), pushed, M("ult_gravbomb_push", 2f), 0.25f, -pdir, 0.3f);
+        for(int i = 0; i < 6; i++) {
+            yield return new WaitForSeconds(0.12f);
+            float a = i * 60f * Mathf.Deg2Rad;
+            Vector3 p = c + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * w * 0.55f;
+            if(fx != null) fx.AddBoom(false, p, w * 0.4f);
+            long h2 = Mul(hit, 0.5);
+            foreach(var e in AugmentManager.EnemiesNear(p, w * 0.4f)) Hit(e, h2);
         }
     }
 
@@ -1794,12 +2824,18 @@ public class UltimateFx : MonoBehaviour
         var gold = new Color(1f, 0.85f, 0.35f);
         var stars = new SpriteRenderer[pts.Length];
         var lines = new List<LineRenderer>();   // [빛무리, 심] 짝으로
+        // 픽셀 별자리 (12-04 사용자 "혜성탄으로 생기는 별자리도 바꿔주라"): 선은 셰이더 PxConstellation 한 장 · 별은 픽셀 네 갈래 별 (StarArt.PxStar)
+        //  원래 선(LineRenderer)은 자리 계산용으로 두고 숨겨요 · Tuning const_px 1 (0 = 예전)
+        constPx = CombatPx.On && Tuning.Get("const_px", 1f) > 0f && ConstMat() != null;
+        SpriteRenderer cq = constPx ? ConstQuad() : null;
+        var cmpb = new MaterialPropertyBlock();
 
         // 1) 그리기: 별이 하나씩 켜지고 선이 다음 별까지 뻗어요
         foreach(var path in shape.paths) {
             var glow = NewLine(glowCol, 0.1f);
             var core = NewLine(new Color(1f, 1f, 1f, 0.95f), 0.035f);
             core.sortingOrder = glow.sortingOrder + 1;
+            if(constPx) glow.forceRenderingOff = core.forceRenderingOff = true;
             lines.Add(glow);
             lines.Add(core);
             glow.positionCount = core.positionCount = 1;
@@ -1813,6 +2849,7 @@ public class UltimateFx : MonoBehaviour
                     Vector3 p = Vector3.Lerp(a, b, t / seg);
                     glow.SetPosition(k, p);
                     core.SetPosition(k, p);
+                    if(cq != null) ConstUpdate(cq, cmpb, lines, 0f, 1f, true, p);
                     yield return null;
                 }
                 glow.SetPosition(k, b);
@@ -1831,9 +2868,10 @@ public class UltimateFx : MonoBehaviour
             }
             foreach(var sr in stars) {
                 if(sr == null) continue;
-                sr.transform.localScale = Vector3.one * starSize * (1f + 0.8f * k);
+                sr.transform.localScale = Vector3.one * starSize * (1f + (constPx ? 0.3f : 0.8f) * k);
                 sr.color = Color.Lerp(starCol, gold, k);
             }
+            if(cq != null) ConstUpdate(cq, cmpb, lines, k, 1f, false, Vector3.zero);
             yield return null;
         }
 
@@ -1855,8 +2893,10 @@ public class UltimateFx : MonoBehaviour
             for(int i = 0; i < lines.Count; i++)
                 lines[i].startColor = lines[i].endColor = i % 2 == 0 ? new Color(gold.r, gold.g, gold.b, 0.85f * a) : new Color(1f, 1f, 1f, 0.95f * a);
             foreach(var sr in stars) if(sr != null) sr.color = new Color(gold.r, gold.g, gold.b, a);
+            if(cq != null) ConstUpdate(cq, cmpb, lines, 1f, a, false, Vector3.zero);
             yield return null;
         }
+        if(cq != null) Destroy(cq.gameObject);
         foreach(var lr in lines) Destroy(lr.gameObject);
         foreach(var sr in stars) if(sr != null) Destroy(sr.gameObject);
     }
@@ -1865,10 +2905,69 @@ public class UltimateFx : MonoBehaviour
     {
         if(stars[i] != null) return;
         var sr = Shape(color, Vector2.one * size, 540);
-        sr.sprite = StarArt.Star;
+        sr.sprite = constPx ? StarArt.PxStar : StarArt.Star;
         sr.transform.position = pts[i];
         stars[i] = sr;
-        RemasterFx.Burst(pts[i], 0.35f, color);   // 별이 반짝 켜져요
+        RemasterFx.Burst(pts[i], constPx ? 0.25f : 0.35f, color);   // 별이 반짝 켜져요
+    }
+
+    // ---- 픽셀 별자리 선 (PxConstellation) ----
+    static bool constPx;
+    static Material constMat;
+    static bool constTried;
+    static Material ConstMat()
+    {
+        if(!constTried) {
+            constTried = true;
+            var sh = Resources.Load<Shader>("Shaders/PxConstellation");
+            if(sh != null && sh.isSupported) constMat = new Material(sh);
+            else Debug.LogWarning("[전투 픽셀] 별자리 셰이더를 못 써요 (Resources/Shaders/PxConstellation) — 예전 선으로 보여요");
+        }
+        return constMat;
+    }
+
+    static SpriteRenderer ConstQuad()
+    {
+        var sr = new GameObject("PxConstellation").AddComponent<SpriteRenderer>();
+        sr.sprite = PxMeteorFx.White;
+        sr.sharedMaterial = constMat;
+        sr.sortingLayerName = RemasterFx.FxLayer;
+        sr.sortingOrder = 539;   // 별(540) 아래
+        sr.enabled = false;
+        return sr;
+    }
+
+    // 선(심 = 홀수 번째 LineRenderer)의 점들 → 선 조각 (24개까지) · k = 완성 정도 · a = 진하기 · tip = 그리는 끝
+    static readonly Vector4[] constSeg = new Vector4[24];
+    static void ConstUpdate(SpriteRenderer q, MaterialPropertyBlock mpb, List<LineRenderer> lines, float k, float a, bool tip, Vector3 tipPos)
+    {
+        int n = 0;
+        float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+        for(int i = 1; i < lines.Count; i += 2) {
+            var lr = lines[i];
+            if(lr == null) continue;
+            for(int j = 1; j < lr.positionCount && n < constSeg.Length; j++) {
+                Vector3 p0 = lr.GetPosition(j - 1), p1 = lr.GetPosition(j);
+                constSeg[n++] = new Vector4(p0.x, p0.y, p1.x, p1.y);
+                x0 = Mathf.Min(x0, Mathf.Min(p0.x, p1.x)); x1 = Mathf.Max(x1, Mathf.Max(p0.x, p1.x));
+                y0 = Mathf.Min(y0, Mathf.Min(p0.y, p1.y)); y1 = Mathf.Max(y1, Mathf.Max(p0.y, p1.y));
+            }
+        }
+        if(tip) { x0 = Mathf.Min(x0, tipPos.x); x1 = Mathf.Max(x1, tipPos.x); y0 = Mathf.Min(y0, tipPos.y); y1 = Mathf.Max(y1, tipPos.y); }
+        if(n == 0 && !tip) { q.enabled = false; return; }
+        for(int i = n; i < constSeg.Length; i++) constSeg[i] = Vector4.zero;
+        float pad = 8f * CombatPx.WorldPerUnit;
+        q.enabled = true;
+        q.transform.position = new Vector3((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, 0f);
+        q.transform.localScale = new Vector3(x1 - x0 + 2f * pad, y1 - y0 + 2f * pad, 1f);
+        PxMeteorFx.Grid(out var org, out float u);
+        q.GetPropertyBlock(mpb);
+        mpb.SetVector("_Grid", new Vector4(org.x, org.y, u, 0f));
+        mpb.SetVectorArray("_Seg", constSeg);
+        mpb.SetVector("_C", new Vector4(n, k, a, tip ? 1f : 0f));
+        mpb.SetVector("_Tip", new Vector4(tipPos.x, tipPos.y, 0f, 0f));
+        mpb.SetVector("_W", new Vector4(Tuning.Get("const_line_w", 3.5f), Tuning.Get("const_line_grow", 1.5f), 0f, 0f));   // 12-04 "조금만 더 굵게" (처음 0.5 · 1)
+        q.SetPropertyBlock(mpb);
     }
 
     // 별 근처이거나 선에서 band 안이면 별자리 아래
@@ -1897,6 +2996,37 @@ public static class StarArt
     static Sprite star;
     // 가운데가 밝은 네 갈래 반짝이 + 옅은 빛무리 (흰색, 색은 SpriteRenderer 로). 그림 폭 1 = 1칸
     public static Sprite Star => star != null ? star : (star = Make());
+
+    // 픽셀 네 갈래 별 (12-04 별자리 픽셀판): 31칸 · 가운데 마름모 흰 · 위아래좌우 갈래 (굵기 3 → 1칸) · 대각 작은 갈래 · 둘레 옅은 빛 (흰색, 색은 SpriteRenderer 로) · 그림 폭 1 = 1칸
+    static Sprite pxStar;
+    public static Sprite PxStar => pxStar != null ? pxStar : (pxStar = MakePx());
+    static Sprite MakePx()
+    {
+        const int S = 31; const int c = 15;
+        var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        var px = new Color[S * S];
+        var on = new bool[S * S];
+        for(int y = 0; y < S; y++) for(int x = 0; x < S; x++) {
+            int dx = Mathf.Abs(x - c), dy = Mathf.Abs(y - c);
+            bool diamond = dx + dy <= 3;
+            bool armV = dx <= (dy < 6 ? 1 : 0) && dy <= 14;
+            bool armH = dy <= (dx < 6 ? 1 : 0) && dx <= 14;
+            bool diag = dx == dy && dx <= 5;
+            on[y * S + x] = diamond || armV || armH || diag;
+        }
+        for(int y = 0; y < S; y++) for(int x = 0; x < S; x++) {
+            int i = y * S + x;
+            if(on[i]) { px[i] = Color.white; continue; }
+            bool near = false;
+            for(int oy = -1; oy <= 1 && !near; oy++) for(int ox = -1; ox <= 1; ox++) {
+                int xx = x + ox, yy = y + oy;
+                if(xx >= 0 && yy >= 0 && xx < S && yy < S && on[yy * S + xx] && (ox == 0 || oy == 0)) { near = true; break; }
+            }
+            px[i] = near ? new Color(1f, 1f, 1f, 0.35f) : new Color(0f, 0f, 0f, 0f);
+        }
+        tex.SetPixels(px); tex.Apply(false);
+        return Sprite.Create(tex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), S, 0, SpriteMeshType.FullRect);
+    }
 
     static Sprite Make()
     {

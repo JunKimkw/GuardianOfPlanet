@@ -1,6 +1,9 @@
 using UnityEngine;
 
 // 독 비행기: 10초마다 독탄을 여러 방향으로 뿌려요 (조준과 상관없이 계속 발사)
+// 12-04 사용자 "독비행기가 목표지점으로 날라가면서 (비행기는 맵 밖으로 나가고) 목표지점에 독을 떨어트리는걸로":
+//  탄 하나 = 작은 비행기 하나 (PoisonFlyer) — 예전 독탄이 터지던 자리를 목표로 날아가 그 위에서 독을 떨어뜨리고 그대로 화면 밖으로
+//  Tuning poison_plane_fly 1 (0 = 예전 독탄) · 그림 px_pplane (tools/art/poison_plane.py)
 public class PoisonPlane : WeaponBase
 {
     public static PoisonPlane instance;
@@ -77,6 +80,7 @@ public class PoisonPlane : WeaponBase
             Vector3 d = aim - from;
             d.z = 0f;
             if(d.sqrMagnitude < 0.0001f) d = Vector3.up * 0.01f;
+            // 역병 폭탄은 비행기 없이 독 폭탄(px_plague)이 직접 날아가요 (12-04 사용자 "역병폭탄 지금 독비행기 날라가는데")
             PoisonBullet b = ObjectPoolBullet.Instance.GetPoolObject(PoolObjectTypeBullet.Poison).GetComponent<PoisonBullet>();
             b.BulletDamage = dmg;
             b.transform.position = from;
@@ -90,6 +94,15 @@ public class PoisonPlane : WeaponBase
 
     void CreateBullet(int angle, long dmg)
     {
+        if(PoisonFlyer.On) {
+            // 예전 독탄이 터지던 자리 = 그 방향(탄의 아래쪽)으로 화면 폭의 약 40% (PoisonBullet 과 같아요)
+            Vector3 from = ShootingPoint.position;
+            Vector3 dir = Quaternion.Euler(0, 0, angle) * transform.rotation * Vector3.down;
+            Camera cam = Camera.main;
+            float limit = cam != null ? 2f * cam.orthographicSize * cam.aspect / 2.3f : 3f;
+            PoisonFlyer.Launch(from, from + dir * limit, dmg);
+            return;
+        }
         PoisonBullet b = ObjectPoolBullet.Instance.GetPoolObject(PoolObjectTypeBullet.Poison).GetComponent<PoisonBullet>();
         b.BulletDamage = dmg;
         b.transform.position = ShootingPoint.position;
@@ -105,5 +118,99 @@ public class PoisonPlane : WeaponBase
     {
         Enemy e = EnemyManager.Instance.FindCloseEnemy();
         if(e != null) Face(e.pos);
+    }
+}
+
+// 독 비행기 한 대 (PoisonPlane 이 탄 하나 대신): 우주선에서 목표로 곧게 날아가 목표 위에서 독을 떨어뜨리고 (PoisonBullet.dropTime) 그대로 화면 밖으로 나가요
+//  그림 = px_pplane 40칸 32방향 (한 칸 = 게임 2단위, 우주선과 같은 칸) · 그림자 = 같은 그림 검정 30% 를 오른쪽 아래로 (높이 나는 느낌)
+//  빠르기 poison_plane_speed (칸/초) · 크기 fx_px_size_pplane
+public class PoisonFlyer : MonoBehaviour
+{
+    static Sprite[] Frames => CombatPx.Frames("px_pplane", 40, 32, 8);
+    public static bool On => CombatPx.On && Tuning.Get("poison_plane_fly", 1f) > 0f && Frames != null;
+
+    Vector3 dir, target, shadowOff;
+    long dmg;
+    float speed, life;
+    bool dropped;
+    SpriteRenderer body, shadow;
+
+    public static void Launch(Vector3 from, Vector3 to, long dmg)
+    {
+        from.z = 0f; to.z = 0f;
+        var go = new GameObject("PoisonFlyer");
+        go.transform.position = from;
+        go.AddComponent<PoisonFlyer>().Init(from, to, dmg);
+    }
+
+    void Init(Vector3 from, Vector3 to, long damage)
+    {
+        Vector3 d = to - from;
+        if(d.sqrMagnitude < 1e-6f) d = Vector3.up * 0.01f;
+        dir = d.normalized;
+        target = to;
+        dmg = damage;
+        speed = Mathf.Max(0.5f, Tuning.Get("poison_plane_speed", 4.5f));
+        float s = CombatPx.Unit2 * CombatPx.Size("fx_px_size_pplane");
+        shadowOff = new Vector3(3f, -4f, 0f) * s;   // 그림 3칸 오른쪽 · 4칸 아래 (미리보기와 같게)
+        var f = Frames[CombatPx.Dir32(Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f)];
+        shadow = Make("Shadow", "Mine", 6, f, new Color(0f, 0f, 0f, 0.3f), s);
+        body = Make("Plane", RemasterFx.FxLayer, 530, f, Color.white, s);
+        Place(from);
+    }
+
+    SpriteRenderer Make(string name, string layer, int order, Sprite f, Color c, float s)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(transform, false);
+        go.transform.localScale = new Vector3(s, s, 1f);
+        var r = go.AddComponent<SpriteRenderer>();
+        r.sprite = f;
+        r.color = c;
+        r.sortingLayerName = layer;
+        r.sortingOrder = order;
+        return r;
+    }
+
+    void Place(Vector3 p)
+    {
+        transform.position = p;
+        if(shadow != null) shadow.transform.position = p + shadowOff;
+    }
+
+    void Update()
+    {
+        float step = speed * Time.deltaTime;
+        Vector3 p = transform.position;
+        // 목표 위를 지나는 그 프레임에 떨어뜨려요
+        if(!dropped && Vector3.Dot(target - p, dir) <= step) {
+            dropped = true;
+            Drop();
+        }
+        Place(p + dir * step);
+        life += Time.deltaTime;
+        if((dropped && OffScreen(transform.position)) || life > 12f) Destroy(gameObject);
+    }
+
+    void Drop()
+    {
+        var go = ObjectPoolBullet.Instance != null ? ObjectPoolBullet.Instance.GetPoolObject(PoolObjectTypeBullet.Poison) : null;
+        if(go == null) return;
+        var b = go.GetComponent<PoisonBullet>();
+        b.BulletDamage = dmg;
+        b.transform.position = target;
+        b.transform.rotation = Quaternion.identity;
+        b.burstDistance = -1f;
+        b.dropTime = Mathf.Max(0.01f, Tuning.Get("poison_drop_time", 0.2f));
+        go.SetActive(true);
+    }
+
+    static bool OffScreen(Vector3 p)
+    {
+        Camera cam = Camera.main;
+        if(cam == null) return true;
+        Vector3 c = cam.transform.position;
+        float h = cam.orthographicSize + 1.2f, w = cam.orthographicSize * cam.aspect + 1.2f;
+        return Mathf.Abs(p.x - c.x) > w || Mathf.Abs(p.y - c.y) > h;
     }
 }

@@ -88,6 +88,21 @@ public class RemasterFx : MonoBehaviour
         fx.StartCoroutine(fx.BurstRoutine(pos, radius, color, RingSprite, duration));
     }
 
+    // 운석 떨어진 자리 전용 폭발 · 고리 (픽셀판이면 3차 그림: 덩이 → 연기 흩어짐 · 사용자 "운석 터지는 디자인 별로" 12-04).
+    //  다른 폭발(유도탄 · 증강)은 2차 그림 그대로 (사용자 "유도탄은 왜 바꿨어"). 픽셀판이 꺼져 있으면 Burst · Ring 과 같아요
+    public static void BurstPx3(Vector3 pos, float radius, Color color)
+    {
+        var fx = Get();
+        if(fx.activeBursts > 60) return;
+        fx.StartCoroutine(fx.BurstRoutine(pos, radius, color, CircleSprite, 0.28f, true));
+    }
+
+    public static void RingPx3(Vector3 pos, float radius, Color color, float duration)
+    {
+        var fx = Get();
+        fx.StartCoroutine(fx.BurstRoutine(pos, radius, color, RingSprite, duration, true));
+    }
+
     // 연쇄 폭발 (2026-11-21 사용자 결정: 폭격기 폭발과 "보이는 것만" 다르게). 노란 불꽃이 톡 —
     // 가운데가 반짝이고, 실제 맞는 범위만큼 고리가 퍼지고, 불꽃 선 6개가 사방으로 튀어요. 폭격기는 큰 주황 폭발 그림 그대로
     public static void Spark(Vector3 pos, float radius, Color color)
@@ -111,16 +126,26 @@ public class RemasterFx : MonoBehaviour
         fx.StartCoroutine(fx.BurstRoutine(pos, 8f, new Color(1f, 0.6f, 0.3f), CircleSprite, 0.45f));
     }
 
-    IEnumerator BurstRoutine(Vector3 pos, float radius, Color color, Sprite sprite, float duration)
+    IEnumerator BurstRoutine(Vector3 pos, float radius, Color color, Sprite sprite, float duration, bool px3 = false)
     {
         activeBursts++;
         var sr = TakeSprite();
         sr.sprite = sprite;
         sr.transform.position = new Vector3(pos.x, pos.y, 0f);
+        // 픽셀판 (CombatPx, Tuning fx_px): 원 → 흰 폭발 8장 · 고리 → 흰 고리 6장에 색을 입혀요.
+        //  퍼지고 흩어지는 것까지 그림에 있어서 크기는 처음부터 끝 크기 그대로 (커지면 픽셀 크기가 바뀌어 보여서)
+        Sprite[] pf = !CombatPx.On ? null : px3 ? CombatPx.FxFrames3(sprite == RingSprite, radius) : CombatPx.FxFrames(sprite == RingSprite, radius);
         float t = 0;
         while(t < duration) {
             t += Time.deltaTime;
             float k = Mathf.Clamp01(t / duration);
+            if(pf != null) {
+                sr.sprite = pf[Mathf.Min(pf.Length - 1, (int)(k * pf.Length))];
+                sr.transform.localScale = new Vector3(radius * 2f, radius * 2f, 1f);
+                sr.color = new Color(color.r, color.g, color.b, 0.95f);
+                yield return null;
+                continue;
+            }
             float s = Mathf.Lerp(0.3f, 1f, 1f - (1f - k) * (1f - k)) * radius * 2f;
             sr.transform.localScale = new Vector3(s, s, 1f);
             sr.color = new Color(color.r, color.g, color.b, (1f - k) * 0.85f);

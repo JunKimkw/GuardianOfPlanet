@@ -145,7 +145,7 @@ public class Orbital : ContactWeapon
         int stacks = 1;
         if(ring > 0) { r = Mathf.Max(r, AugmentDefs.TsRing(ring)); stacks = 3; }   // 역병의 고리: 크게, 3중첩
         Vector3 at = e.transform.position;
-        RemasterFx.Burst(at, Mathf.Min(r, 0.6f), new Color(0.5f, 0.95f, 0.4f));   // 작고 짧게
+        RemasterFx.Burst(at, Mathf.Min(r, 0.6f) * Tuning.Get("toxsat_hit_fx", 0.7f), new Color(0.5f, 0.95f, 0.4f));   // 작고 짧게 · 12-04 사용자 "적중 임팩트 크기 조금만 줄여줘" → × 0.7 (피해 범위는 그대로)
         foreach(var t in AugmentManager.EnemiesNear(at, r))
             if(t != e) t.AddPoison(stacks, 3f);
     }
@@ -166,6 +166,7 @@ public class Drone : MonoBehaviour
         d.sr.sprite = DroneArt.Drone;
         d.sr.sortingLayerName = "Weapons";   // Default 레이어는 배경(Map)보다 아래라 가려졌어요
         d.sr.sortingOrder = 50;
+        CombatPx.DroneSkin(go, d.sr);   // 픽셀 드론 (Tuning fx_px)
         d.fireTimer = Random.Range(0f, 0.3f);
         return d;
     }
@@ -239,6 +240,7 @@ public class DroneBullet : MonoBehaviour
         b.sr.sprite = DroneArt.Bullet;
         b.sr.sortingLayerName = "Bullets";
         b.sr.sortingOrder = 50;
+        CombatPx.DroneBulletSkin(go, b.sr);   // 픽셀 드론 탄 (Tuning fx_px)
         return b;
     }
 

@@ -20,7 +20,7 @@ public class BomberBullet : Bullet
 
     public static float BaseRadius => Tuning.Get("bomber_radius", 0.6f);   // 폭발 반경 (월드 단위, 화면 높이는 14칸). 키우는 건 패시브·증강으로
     const float ExplosionSpriteSize = 26.7f;           // 폭발 그림의 가장 큰 프레임 너비 (크기 1일 때)
-    const float ExplosionShowTime = 0.6f;              // 폭발 그림을 보여 주는 시간
+    public const float ExplosionShowTime = 0.6f;       // 폭발 그림을 보여 주는 시간 (픽셀 폭발 CombatPx 도 같은 시간)
     public static float BaseFlySpeed => Tuning.Get("bomber_fly_speed", 2.5f);   // 기본 비행 속도 (칸/초). 느린 게 폭격기의 단점 (범위 공격 대신). 탄속 능력치·특성만큼 빨라져요
     const float MaxFlightTime = 8f;                    // 안전장치: 이 시간이 지나면 사라져요
     const float FlightSize = 0.35f;                    // 날아가는 폭탄 그림 크기 (월드 단위)
@@ -35,6 +35,15 @@ public class BomberBullet : Bullet
 
     protected override PoolObjectTypeBullet PoolType => PoolObjectTypeBullet.Bomber;
     protected override TraitsData.WeaponType TraitType => TraitsData.WeaponType.Bomber;
+
+    // 픽셀 그림(CombatPx · PxBullet)이 따라 그리려고 (2026-12-04)
+    public bool Exploded => exploded;
+
+    // 터지거나 사라질 때 한 번 불러요 (중력 폭탄 착탄 표시를 지우려고, 2026-12-05 · 풀로 돌아가면 비워요)
+    [HideInInspector] public System.Action onEnd;
+    void EndOnce() { var cb = onEnd; onEnd = null; cb?.Invoke(); }
+    public float FlightMul => SizeMul * sizeMul;          // 날아가는 폭탄 크기 배율
+    public float BlastRadius { get; private set; }        // 이번 폭발 반경 (월드)
 
     void Awake()
     {
@@ -53,6 +62,7 @@ public class BomberBullet : Bullet
 
     void OnDisable()
     {
+        EndOnce();
         exploded = false;
         homing = null;
     }
@@ -190,8 +200,10 @@ public class BomberBullet : Bullet
 
     void Explode()
     {
+        EndOnce();
         exploded = true;
         float r = Radius();
+        BlastRadius = r;
         SoundManager.Instance.playWeaponSFX(SoundManager.WeaponSFXType.BomberExplosion);
 
         // 폭발 그림: 가장 큰 프레임이 지름 2r 이 되게

@@ -99,9 +99,12 @@ public class TrackingGun : GunWeapon
 
     // 일제 발사: 표식 찍힌 적들에게 한 바퀴마다 적마다 1발씩 per 바퀴 (부채꼴 spread, 흩어짐 jitter).
     // 표식은 첫 발이 이미 찍어 둔 것(LockOnMark.Place)을 쓰고, 둘째 발부터 표식에 몫을 더해요. 종결 "전탄 발사"도 이걸 써요 (2026-11-21 사용자: 유도탄과 똑같은 미사일로 훨씬 많이)
-    public System.Collections.IEnumerator Salvo(System.Collections.Generic.List<Enemy> targets, int per, long dmg, float size, float speed, float smokeMul, float gap, float jitter, float spread, bool passThrough = false, int[] shares = null)
+    //  muzzle = 발사 그림 (없으면 흰 폭발) · flash = 꽂힘 빛 폭발 (전탄 발사 픽셀판 B, 12-05 · PxBarrage)
+    public System.Collections.IEnumerator Salvo(System.Collections.Generic.List<Enemy> targets, int per, long dmg, float size, float speed, float smokeMul, float gap, float jitter, float spread, bool passThrough = false, int[] shares = null,
+                                                System.Action<Vector3> muzzle = null, bool flash = false)
     {
-        RemasterFx.Burst(ShootingPoint.position, 0.4f, Color.white);   // 일제 발사
+        if(muzzle != null) muzzle(ShootingPoint.position);
+        else RemasterFx.Burst(ShootingPoint.position, 0.4f, Color.white);   // 일제 발사
         for(int k = 0; k < per; k++) {
             for(int i = 0; i < targets.Count; i++) {
                 if(shares != null && i < shares.Length && k >= shares[i]) continue;   // 이 적 몫은 다 쐈어요 (2026-11-23 사용자: 마이크로 미사일 나눠 쏘기)
@@ -118,6 +121,7 @@ public class TrackingGun : GunWeapon
                 b.speedMul = speed;
                 b.smokeMul = smokeMul;
                 b.passThrough = passThrough;
+                b.flashFx = flash;
                 b.setBulletStats(dmg, missileSpeedScale, Player.instance.FinalCriticalDamage + ExtraCritDamage);
                 b.transform.localScale *= size;
                 b.gameObject.SetActive(true);
