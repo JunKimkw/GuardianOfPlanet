@@ -121,6 +121,48 @@ public partial class RemasterUI
 
     // 강화 창 +1 · +10 · +100 = 노란 탭 바 (증강 창 탭과 같은 그림). 고른 칸 = WeaponManager 의 구매 단위
     GameObject upPage;
+
+    // 강화 창 무기 줄 그림 (2026-12-04 사용자: 미리보기 previews/new/upgrade_icons_abc 의 'A 장착형' + 게임 우주선에도 장착)
+    //  예전 craftpix 부품 그림 → Resources/PixelShip/icon_<무기>.png (가디언 + 그 무기 양쪽, tools/art/weapon_ships.py icons)
+    //  미리보기 그대로 그림 한 칸 = 1px = 3단위, 아이콘 칸(150) 가운데 · 점 필터. upgrade_wicon 0 = 더 안 바꿔요 (예전 그림은 플레이를 다시 시작하면)
+    readonly Dictionary<string, Sprite> upIcons = new Dictionary<string, Sprite>();
+    static SideWeapon ShopWeapon(WeaponShopBase s)
+    {
+        if(s is DoubleGunShop) return SideWeapon.DoubleGun;
+        if(s is BomberShop) return SideWeapon.Bomber;
+        if(s is TrackingGunShop) return SideWeapon.TrackingGun;
+        if(s is PoisonShop) return SideWeapon.Poison;
+        if(s is OrbitalShop) return SideWeapon.Orbital;
+        if(s is LazerShop) return SideWeapon.Lazer;
+        if(s is strLazerShop) return SideWeapon.StrLaser;
+        if(s is SniperGunShop) return SideWeapon.Sniper;
+        if(s is BounceGunShop) return SideWeapon.BounceGun;
+        if(s is MeteorShop) return SideWeapon.Meteor;
+        return SideWeapon.None;
+    }
+    void UpWeaponIcon(Transform row)
+    {
+        if(Tuning.Get("upgrade_wicon", 1f) <= 0f) return;
+        var shop = row.GetComponent<WeaponShopBase>();
+        if(shop == null) return;
+        string key = shop is MainWeaponShop ? "main" : PixelShip.WeaponKey(ShopWeapon(shop));
+        if(key == null) return;
+        var wi = row.Find("GUI - Image/WeaponImage") as RectTransform;
+        var img = wi != null ? wi.GetComponent<Image>() : null;
+        if(img == null) return;
+        if(!upIcons.TryGetValue(key, out var sp)) { sp = Resources.Load<Sprite>("PixelShip/icon_" + key); upIcons[key] = sp; }
+        if(sp == null) return;
+        if(img.sprite != sp) { img.sprite = sp; img.preserveAspect = true; img.color = Color.white; }
+        var c5 = new Vector2(0.5f, 0.5f);
+        if(wi.anchorMin != c5 || wi.anchorMax != c5) { wi.anchorMin = c5; wi.anchorMax = c5; }
+        if(wi.pivot != c5) wi.pivot = c5;
+        var size = new Vector2(sp.rect.width * 3f, sp.rect.height * 3f);
+        if(wi.sizeDelta != size) wi.sizeDelta = size;
+        if(wi.anchoredPosition != Vector2.zero) wi.anchoredPosition = Vector2.zero;
+        if(wi.localScale != Vector3.one) wi.localScale = Vector3.one;
+        if(wi.localRotation != Quaternion.identity) wi.localRotation = Quaternion.identity;
+    }
+
     void UpdateUpgradeTabs()
     {
         if(Tuning.Get("upgrade_recolor", 1f) <= 0f) return;
@@ -157,6 +199,7 @@ public partial class RemasterUI
             if(row.Find("Strip (remaster)") == null) continue;   // 넓힌 카드만
             var gi = row.Find("GUI - Image") as RectTransform;
             if(gi != null && Mathf.Abs(gi.anchoredPosition.x - (111f + half)) > 0.5f) gi.anchoredPosition = new Vector2(111f + half, gi.anchoredPosition.y);
+            UpWeaponIcon(row);   // 무기 줄 그림 = 가디언 + 그 무기 장착 (2026-12-04)
             // 잠긴 무기 덮개(Cover): 카드의 보이는 테두리에 딱 (카드 그림의 그림자 여백 4px = 12 단위 안쪽) · 카드와 같은 둥글기 (2026-11-28 사용자: 가리는 게 UI 보다 커요)
             var cov = row.Find("Cover") as RectTransform;
             if(cov != null) {

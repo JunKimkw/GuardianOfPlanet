@@ -245,6 +245,21 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         return RawEquipped(w);
     }
 
+    // 우주선 그림에 붙일 무기 (PixelShip.cs, 2026-12-04 사용자 "원정 · 행성에서도 우주선에 장착되게")
+    //  m[0] = 왼쪽 칸 (우주선 코 옆 양쪽) · m[1] = 오른쪽 칸 (날개 뒤쪽 양쪽) · m[2] = 추가 무기 (등 가운데). 실제로 켜지는 무기(Owned && IsEquipped)만,
+    //  합체 교체 · 개발용 출격처럼 칸에 없는 무기는 빈 자리에 차례로 (넘치면 안 그려요)
+    public void ShipMounts(SideWeapon[] m)
+    {
+        m[0] = m[1] = m[2] = SideWeapon.None;
+        if(!loaded) return;
+        SideWeapon[] raw = { loadoutLeft, loadoutRight, extraWeapon };
+        for(int i = 0; i < 3; i++) if(Owned(raw[i]) && IsEquipped(raw[i]) && Array.IndexOf(m, raw[i]) < 0) m[i] = raw[i];
+        foreach(SideWeapon w in Enum.GetValues(typeof(SideWeapon))) {
+            if(w == SideWeapon.None || !Owned(w) || !IsEquipped(w) || Array.IndexOf(m, w) >= 0) continue;
+            for(int i = 0; i < 3; i++) if(m[i] == SideWeapon.None) { m[i] = w; break; }
+        }
+    }
+
     // 출격 칸 기준 (합체 교체 전)
     bool RawEquipped(SideWeapon w)
     {
@@ -271,8 +286,9 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     void EnsureLoadout()
     {
         if(planetSnap != null) return;   // 행성 한 판: 행성 무기는 원정에서 못 쓰는 무기여도 그대로 (2026-11-25 버그: 쌍발총이 바로 빠졌어요)
-        if(!ExpeditionUsable(loadoutLeft)) loadoutLeft = SideWeapon.None;     // 행성을 안 깬 무기는 원정에서 빼요 (2026-11-25)
-        if(!ExpeditionUsable(loadoutRight)) loadoutRight = SideWeapon.None;
+        // 행성을 안 깬 무기는 원정에서 빼요 (2026-11-25). 빠질 때 콘솔에 남겨요 (2026-12-04 사용자 "무기 고르기가 계속 떠요" 추적용)
+        if(loadoutLeft != SideWeapon.None && !ExpeditionUsable(loadoutLeft)) { Debug.Log($"[무기 칸] 왼쪽 {loadoutLeft} 빠짐 (Lv.{WeaponLevel(loadoutLeft)}, 원정에서 못 씀)"); loadoutLeft = SideWeapon.None; }
+        if(loadoutRight != SideWeapon.None && !ExpeditionUsable(loadoutRight)) { Debug.Log($"[무기 칸] 오른쪽 {loadoutRight} 빠짐 (Lv.{WeaponLevel(loadoutRight)}, 원정에서 못 씀)"); loadoutRight = SideWeapon.None; }
         if(loadoutLeft == loadoutRight) loadoutRight = SideWeapon.None;
         loadoutSet = true;
     }
@@ -315,16 +331,18 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         if(pool.Count > n) pool.RemoveRange(n, pool.Count - n);
         weaponPickShowing = true;
         PauseForUI();
-        ui.ShowWeaponChoice($"새 무기! ({WeaponSlotStage(filled)}스테이지)", pool, w => {
+        Debug.Log($"[무기 칸] {CurrentStage}스테이지: 무기 카드 띄움 (칸 {filled}/{open} · 왼쪽 {loadoutLeft} · 오른쪽 {loadoutRight} · 후보 {string.Join(",", pool)})");
+        ui.ShowWeaponChoice("새 무기", pool, w => {
             if(w != SideWeapon.None) {
                 if(loadoutLeft == SideWeapon.None) loadoutLeft = w;
                 else if(loadoutRight == SideWeapon.None) loadoutRight = w;
             }
+            Debug.Log($"[무기 칸] 고름 {w} → 왼쪽 {loadoutLeft} · 오른쪽 {loadoutRight}");
             loadoutSet = true;
             weaponPickShowing = false;
             ResumeFromUI();
             ui.RefreshHUD();
-        });
+        }, filled, $"{WeaponSlotStage(filled)}스테이지");
     }
 
     public void SetLoadout(SideWeapon left, SideWeapon right)
@@ -444,7 +462,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     // 오프라인 (앱을 껐다 켰을 때) 쌓인 고르기 · 룰렛을 창 없이 바로 받아요 (2026-12-02 사용자 "자동으로 받기로 해 줘 그리고 룰렛도 자동으로 다 되게")
     //  고르기 = 굴려서 가장 좋은 카드 (BestChoice — 켜 둔 채 자리 비움 30초 자동 받기와 같은 규칙) → '자동으로 받은 증강' 요약 카드 (돌아와서 처음 누를 때)
     //  룰렛 = 결과만 (GrantSkippedRoulettes 처럼) → 돌려주는 한 줄을 '자리를 비운 동안' 알림에 붙여요 (OfflineProgress)
-    //  규칙 카드 · 무기 칸 고르기 · 다시 쓰기는 그대로 창으로 · offline_auto 0 = 예전 (돌아와서 하나씩 직접)
+    //  무기 칸 고르기 = 무작위 (12-04) · 규칙 카드 · 다시 쓰기는 그대로 창으로 · offline_auto 0 = 예전 (돌아와서 하나씩 직접)
     public static bool OfflineAutoOn => Tuning.Get("offline_auto", 1f) > 0f;
     public string AutoResolvePending()
     {
@@ -471,8 +489,27 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             rouletteResults.Add(id);
             got.Add(id);
         }
+        // 무기 칸 고르기 = 가진 무기 중 무작위 (2026-12-04 사용자 "오프라인 중에는 그냥 랜덤 무기 선택해줘")
+        var newW = new List<string>();
+        if(!DebugArena && MeasureScene == null) {
+            int open = OpenWeaponSlots;
+            for(int g = 0; g < 2; g++) {
+                int filled = (loadoutLeft != SideWeapon.None ? 1 : 0) + (loadoutRight != SideWeapon.None ? 1 : 0);
+                if(filled >= open) break;
+                var pool = FreeWeaponsForExtra();
+                if(pool.Count == 0) break;
+                var w = pool[UnityEngine.Random.Range(0, pool.Count)];
+                if(loadoutLeft == SideWeapon.None) loadoutLeft = w; else loadoutRight = w;
+                loadoutSet = true;
+                newW.Add(AugmentDefs.WeaponName(w));
+                Debug.Log($"[무기 칸] 자리 비운 동안 무작위로 {w} → 왼쪽 {loadoutLeft} · 오른쪽 {loadoutRight}");
+            }
+        }
         ui.RefreshHUD();
-        return got.Count > 0 ? $"기본총 룰렛 {got.Count}번 · {ui.RlSummary(got)}" : "";
+        var lines = new List<string>();
+        if(got.Count > 0) lines.Add($"기본총 룰렛 {got.Count}번 · {ui.RlSummary(got)}");
+        if(newW.Count > 0) lines.Add("새 무기 " + string.Join(" · ", newW));
+        return string.Join("\n", lines);
     }
 
     // 원정 위를 덮는 화면(소행성대)에 있는 동안: 증강 뽑기 · 기본총 룰렛 · 무기 칸 고르기를 띄우지 않고 쌓아 둬요. 원정은 계속 돌아요.
@@ -682,7 +719,10 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
         var list = new List<SideWeapon>();
         if(planetSnap != null) return list;   // 행성 한 판: 무기는 행성 무기 + 두 번째 칸 카드로만 (2026-11-25)
         foreach(var w in OwnedWeapons())
-            if(ExpeditionUsable(w) && !IsEquipped(w) && !RawEquipped(w) && !fusionSlots.ContainsKey(w)) list.Add(w);   // 합체 재료로 들어간 무기(교체·흡수)는 빼요
+            if(ExpeditionUsable(w) && !IsEquipped(w) && !RawEquipped(w) && !fusionSlots.ContainsKey(w)   // 합체 재료로 들어간 무기(교체·흡수)는 빼요
+               && w != loadoutLeft && w != loadoutRight && w != extraWeapon) list.Add(w);
+            // ↑ 출격 칸에 이미 있는 무기도 빼요 (2026-12-04 사용자 "계속 선택하라고 떠요": 개발용 무기 고르기 모드(연습장)가 켜져 있으면
+            //   RawEquipped 가 칸을 안 봐서 쌍발총이 왼쪽 칸에 있는데도 또 후보 → 오른쪽에 같은 무기 → EnsureLoadout 이 빼고 → 또 물어보는 고리)
         return list;
     }
 
@@ -760,11 +800,11 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
                     if(free.Count > 0) extraWeapon = free[0];
                 } else if(free.Count > 1) {
                     PauseForUI();
-                    ui.ShowWeaponChoice("추가 무장: 무기 선택", free, w => {
+                    ui.ShowWeaponChoice("추가 무장", free, w => {
                         extraWeapon = w;
                         ResumeFromUI();
                         ui.RefreshHUD();
-                    });
+                    }, 2, null);
                 }
                 break;
         }
@@ -819,6 +859,7 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
     // 카드 한 장 다시 뽑기 (2026-11-25 사용자: "A 리롤, B 리롤, C 리롤처럼 카드마다 오른쪽 버튼")
     //  2026-12-02: 자리마다 공짜 1 + 광고 1. 광고는 확인 창부터 (사용자 "확인 버튼도 만들어 줘야지")
     int devAwayN;
+    int devWpSlot = -1;   // [개발] W 키 새 무기 창 칸
     int devRlSet = -1;   // [개발] Shift+R 룰렛 예시 묶음 (0 → 1 → 2)   // [개발] Q 자리 비운 사이 카드 개수 (3 → 7 → 12)
     void RequestReroll(int index)
     {
@@ -1302,6 +1343,15 @@ public partial class AugmentManager : MonoBehaviour, IDataPersistence
             // Shift+F1 = 피해 계산 시험 세트 (2026-12-01 사용자 "F1 로는 넣은 증강을 찾기 힘들어")
             if(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) DebugGivePoolTestAugs();
             else QueuePull(1);
+        }
+        if(Input.GetKeyDown(KeyCode.W) && !ui.Busy) {   // [개발] 새 무기 창 B 보기만 (2026-12-04): 가진 무기 3개 · 칸은 누를 때마다 코 옆 → 날개 뒤 → 등 · 골라도 무기는 안 바뀌어요
+            devWpSlot = (devWpSlot + 1) % 3;
+            var pool = OwnedWeapons();
+            if(pool.Count > 3) pool.RemoveRange(3, pool.Count - 3);
+            if(pool.Count > 0) {
+                PauseForUI();
+                ui.ShowWeaponChoice("새 무기", pool, w => { Debug.Log($"[무기 칸] (시험 W) 고름 {w} — 무기는 안 바뀌어요"); ResumeFromUI(); }, devWpSlot, $"{WeaponSlotStage(Mathf.Min(devWpSlot, 1))}스테이지");
+            }
         }
         if(Input.GetKeyDown(KeyCode.Z) && AugmentDefs.V3) {   // [개발] 규칙 카드 창 바로 (관문 보상과 같은 2장, 잠긴 규칙도) — 2026-12-02 5단계 시험
             DevRuleOffer();

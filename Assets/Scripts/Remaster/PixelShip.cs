@@ -17,6 +17,11 @@ using UnityEngine;
 //   원정 스테이지는 원정 안에서 안 내려가요. 환생하면 1스테이지(출발 보너스가 있으면 그 스테이지)부터라 1단계로 돌아가요
 //   그림 ship_A · ship_A2 · ship_A3 · ship_A4 (ship_render.py guardian(1~4)). 단계가 오르면 우주선이 한 번 커졌다 돌아오고 빛 고리 두 개
 //   pixel_ship_stage 1~4 = 그 단계로 고정해서 보기 (0 = 스테이지로) · 개발 키 E = 단계 바꿔 보기
+//  무기 장착 (2026-12-04 사용자: 강화 창 "장착형" + "실제 원정 · 행성 스테이지에서도 우주선에 장착되게")
+//   출격 무기(AugmentManager.ShipMounts) 를 늘 대칭으로 겹쳐 그려요: 첫째(왼쪽 칸) = 코 옆 양쪽 · 둘째(오른쪽 칸) = 날개 뒤쪽 양쪽 · 추가 무기 = 등 가운데
+//    (사용자 12-04 "왼쪽 쌍발총 · 오른쪽 폭격기로 비대칭인 우주선이 싫어" → previews/used/ship_mount_sym.png 2안 앞 · 뒤)
+//   그림 Resources/PixelShip/wpn_<무기>_<F|B|C>.png (tools/art/weapon_ships.py sheets): 88×88 × 32방향, 가로 8 × 세로 4 (우주선과 같은 순서)
+//   진화 단계와 상관없이 같은 그림 · 우주선 위(순서 +1) · 바닥 그림자도 같이. pixel_ship_mounts 0 = 안 그려요
 //  pixel_ship 0 이면 모두 원래대로
 public class PixelShip : MonoBehaviour
 {
@@ -31,7 +36,7 @@ public class PixelShip : MonoBehaviour
 
     // 에디터는 도메인 리로드를 꺼 둬서 플레이마다 정적 값을 비워요 (그림을 다시 찍으면 새로 읽게)
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { for(int i = 0; i < sets.Length; i++) sets[i] = null; ringSprite = null; DevStage = 0; LiveStage = 1; }
+    static void ResetStatics() { for(int i = 0; i < sets.Length; i++) sets[i] = null; ringSprite = null; DevStage = 0; LiveStage = 1; mountSets.Clear(); }
 
     // [개발] E 키 진화 시험 (2026-11-30 사용자 "진화 테스트키"): 누를 때마다 1 → 2 → 3 → 4 → 1 단계 (오를 때 진화 연출). 플레이를 다시 시작하면 원래대로
     public static int DevStage, LiveStage = 1;
@@ -43,6 +48,10 @@ public class PixelShip : MonoBehaviour
     }
 
     SpriteRenderer orig, body, flame, shadow, ring1, ring2;
+    readonly SpriteRenderer[] mounts = new SpriteRenderer[3], mountShadows = new SpriteRenderer[3];
+    readonly SideWeapon[] mountW = { SideWeapon.None, SideWeapon.None, SideWeapon.None };
+    readonly Sprite[][] mountSet = new Sprite[3][];
+    float mountNext;
     Set cur;
     int stage;
     float evolveT = -1f;
@@ -130,6 +139,7 @@ public class PixelShip : MonoBehaviour
         shadow = Make("PixelShipShadow");
         ring1 = Make("PixelShipRing1"); ring2 = Make("PixelShipRing2");
         ring1.enabled = ring2.enabled = false;
+        for(int i = 0; i < 3; i++) { mounts[i] = Make("PixelShipMount" + i); mountShadows[i] = Make("PixelShipMountShadow" + i); mounts[i].enabled = mountShadows[i].enabled = false; }
     }
 
     SpriteRenderer Make(string n)
@@ -207,7 +217,89 @@ public class PixelShip : MonoBehaviour
             Place(shadow.transform, c + new Vector3(5f, -7f, 0f) * worldPerArt, sc);
         }
 
+        // 무기 부품: 우주선과 같은 방향 그림 · 같은 자리 · 같은 크기 (진화 연출 때 같이 커져요)
+        float popNow = evolveT >= 0f && evolveT < 0.35f ? 1f + 0.25f * Mathf.Sin(Mathf.PI * evolveT / 0.35f) : 1f;
+        UpdateMounts();
+        for(int i = 0; i < 3; i++) {
+            var set = mountSet[i];
+            bool on = set != null && set[k] != null;
+            if(mounts[i] == null) { if(!on) continue; mounts[i] = Make("PixelShipMount" + i); mountShadows[i] = Make("PixelShipMountShadow" + i); }   // Hot Reload 로 Start 가 안 불렸을 때
+            mounts[i].enabled = on;
+            mountShadows[i].enabled = on && shadow.enabled;
+            if(!on) continue;
+            mounts[i].sprite = set[k];
+            mounts[i].sortingLayerID = layer; mounts[i].sortingOrder = order + 1;
+            Place(mounts[i].transform, c, sc * popNow);
+            if(mountShadows[i].enabled) {
+                mountShadows[i].sprite = set[k];
+                mountShadows[i].color = shadow.color;
+                mountShadows[i].sortingLayerID = shadow.sortingLayerID; mountShadows[i].sortingOrder = shadow.sortingOrder;
+                Place(mountShadows[i].transform, shadow.transform.position, sc);
+            }
+        }
+
         UpdateParts();
+    }
+
+    // ---- 무기 장착 그림
+    static readonly Dictionary<string, Sprite[]> mountSets = new Dictionary<string, Sprite[]>();
+
+    // 그림 파일 이름의 무기 이름 (강화 창 아이콘 icon_<이름> 도 같아요)
+    public static string WeaponKey(SideWeapon w)
+    {
+        switch(w) {
+            case SideWeapon.DoubleGun: return "double";
+            case SideWeapon.Bomber: return "bomber";
+            case SideWeapon.TrackingGun: return "tracking";
+            case SideWeapon.Poison: return "poison";
+            case SideWeapon.Orbital: return "orbital";
+            case SideWeapon.Lazer: return "lazer";
+            case SideWeapon.StrLaser: return "strlaser";
+            case SideWeapon.Sniper: return "sniper";
+            case SideWeapon.BounceGun: return "bounce";
+            case SideWeapon.Meteor: return "meteor";
+        }
+        return null;
+    }
+
+    // 새 무기 창(WeaponPickUI)이 쓰는 위를 보는(0번) 부품 그림. slot 0 = 코 옆 · 1 = 날개 뒤 · 2 = 등 가운데
+    public static Sprite MountSprite(SideWeapon w, int slot)
+    {
+        var a = slot >= 0 && slot < 3 ? LoadMount(w, slot) : null;
+        return a != null ? a[0] : null;
+    }
+
+    static Sprite[] LoadMount(SideWeapon w, int slot)
+    {
+        var key = WeaponKey(w);
+        if(key == null) return null;
+        string n = "wpn_" + key + "_" + "FBC"[slot];
+        if(mountSets.TryGetValue(n, out var cached)) return cached;
+        var tex = Resources.Load<Texture2D>("PixelShip/" + n);
+        Sprite[] arr = null;
+        if(tex != null) {
+            tex.filterMode = FilterMode.Point;
+            arr = new Sprite[Dirs];
+            for(int k = 0; k < Dirs; k++) arr[k] = Cut(tex, k % 8, k / 8);
+        }
+        mountSets[n] = arr;
+        return arr;
+    }
+
+    // 출격 무기가 바뀌면 그림 바꾸기 (0.25초마다)
+    void UpdateMounts()
+    {
+        if(Time.unscaledTime < mountNext) return;
+        mountNext = Time.unscaledTime + 0.25f;
+        var want = new SideWeapon[3];
+        var am = AugmentManager.Instance;
+        if(am != null && Tuning.Get("pixel_ship_mounts", 1f) > 0f) am.ShipMounts(want);
+        else want[0] = want[1] = want[2] = SideWeapon.None;
+        for(int i = 0; i < 3; i++) {
+            if(want[i] == mountW[i] && (want[i] == SideWeapon.None || mountSet[i] != null)) continue;
+            mountW[i] = want[i];
+            mountSet[i] = want[i] == SideWeapon.None ? null : LoadMount(want[i], i);
+        }
     }
 
     // 빛 고리 하나: t 0~0.6초 동안 0.5배 → 2.6배로 퍼지며 흐려져요
@@ -300,6 +392,7 @@ public class PixelShip : MonoBehaviour
         if(shadow != null) Destroy(shadow.gameObject);
         if(ring1 != null) Destroy(ring1.gameObject);
         if(ring2 != null) Destroy(ring2.gameObject);
+        for(int i = 0; i < 3; i++) { if(mounts[i] != null) Destroy(mounts[i].gameObject); if(mountShadows[i] != null) Destroy(mountShadows[i].gameObject); }
         Destroy(this);
     }
 }

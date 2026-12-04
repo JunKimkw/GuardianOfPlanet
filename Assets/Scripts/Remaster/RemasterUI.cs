@@ -1013,8 +1013,10 @@ public partial class RemasterUI : MonoBehaviour
         Btn(p, "확인", new Vector2(380, 130), new Vector2(0, -360), BGreen, () => { close(); onClose?.Invoke(); }, 48);
     }
 
-    public void ShowWeaponChoice(string title, List<SideWeapon> options, Action<SideWeapon> onPick)
+    // slot = 고른 무기를 우주선 어디에 다는지 (0 코 옆 · 1 날개 뒤 · 2 등 가운데 · -1 모름), sub = 제목 아래 한 줄 (2026-12-04 새 창 B, WeaponPickUI.cs)
+    public void ShowWeaponChoice(string title, List<SideWeapon> options, Action<SideWeapon> onPick, int slot = -1, string sub = null)
     {
+        if(ShowWeaponPickB(title, sub, options, onPick, slot)) return;
         if(!EnsureBuilt() || options.Count == 0) { onPick?.Invoke(options.Count > 0 ? options[0] : SideWeapon.None); return; }
         float h = 320 + options.Count * 150;
         var p = OpenModal(new Vector2(820, h), out Action close);

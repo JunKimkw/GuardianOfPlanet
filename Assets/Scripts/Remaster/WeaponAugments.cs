@@ -167,11 +167,12 @@ public partial class AugmentManager
             return;
         }
         PauseForUI();
+        int bSlot = b == loadoutLeft ? 0 : b == loadoutRight ? 1 : b == extraWeapon ? 2 : -1;   // B 가 있던 칸 = 새 무기를 다는 자리 (ShipMounts 와 같아요)
         ui.ShowWeaponChoice($"{AugmentDefs.WeaponName(b)} 칸에 넣을 새 무기", free, w => {
             fusionSlots[b] = w;
             ResumeFromUI();
             ui.RefreshHUD();
-        });
+        }, bSlot, null);
     }
 
     // 흡수된 B 칸이 비어 있을 때 (2026-11-21 점검): 고르는 창이 떠 있는 채로 저장·종료하면 다시 켰을 때 칸이 영영 비었어요.

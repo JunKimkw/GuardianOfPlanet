@@ -966,6 +966,7 @@ equip_top_lift = 0
 equip_btn_pad_bottom = 30
 equip_btn_pad_side = 32
 equip_btn_gap = 16
+equip_btn_up = 18            # 장착 · 강화 · 합성 버튼 줄을 위로 (게임 단위 · 1px = 3) · 2026-12-04 사용자 "좀만 올려 줘"
 # 장비 창 위 판을 양옆으로 더 넓히는 값 (단위)
 equip_top_panel_wide = 36
 # 도감 보상: 1 = 예전처럼 0.5초마다 하나씩 저절로 (원래 도감 창, 기본), 0 = 새 도감 창의 '받기'로 모아 받기
@@ -1029,7 +1030,7 @@ aug_window_max=0.77
 # 도감 판: 1 = 화면 맨 위(노치 아래)까지 전체 화면, 0 = 예전 높이
 collection_full=1
 # 도감 판 위 여백 (px, 노치 아래부터). 0 이면 맨 위까지
-collection_top_gap=60
+collection_top_gap=30
 
 # 게임 전체 공통: 모든 스크롤 끝 흐림 + 원래 창 닫기 버튼을 회색 ✕ 로 (0 이면 끔, 이미 바꾼 건 그대로)
 global_style=1
@@ -1064,7 +1065,7 @@ upgrade_fx_burst=0.3
 upgrade_fx_reveal=0.35
 
 # Claude 의 스크린샷 요청 (에디터 플레이 중만). 숫자가 바뀌면 previews/shot_req_<번호>.png 를 찍어요 — 사용자는 손대지 않아도 돼요
-shot_request=175
+shot_request=177
 # 장비 강화 결과 창 바탕 진하기 (0 ~ 1)
 upgrade_result_dim=1
 # 우주선 강화 창 잠긴 무기 자물쇠와 글 사이 (단위, 클수록 위로)
@@ -1155,6 +1156,10 @@ pixel_ship_scale = 0.6667       # 크기 배율 (2/3 = 그림 한 칸이 게임 
 pixel_ship_shadow = 0.3         # 바닥 그림자 진하기 (0 = 없음)
 pixel_ship_flame_fps = 12       # 엔진 불꽃 깜빡임 (1초에 몇 번 바꾸나)
 pixel_ship_parts = 0            # 1 = 옆 무기의 craftpix 부품 그림도 보이기 (지금은 새 우주선과 안 어울려서 숨겨요)
+pixel_ship_mounts = 1           # 1 = 출격 무기를 우주선에 대칭으로 그려요 (왼쪽 칸 무기 = 코 옆 양쪽 · 오른쪽 칸 = 날개 뒤쪽 양쪽 · 추가 무기 = 등 가운데, 2026-12-04)
+upgrade_wicon = 1               # 1 = 강화 창 무기 줄 그림을 새 가디언 장착 그림으로 (0 = 더 안 바꿔요)
+weapon_pick_auto = 30   # 새 무기 창 B: 이 초 뒤 고른 카드로 자동 장착 (0 = 끔)
+weapon_pick_new = 1   # 1 = 새 무기 창 B (우주선 미리보기) · 0 = 예전 막대 창
 # 우주선 진화 (2026-11-30 사용자 "매 원정마다 일정 스테이지 달성하면 진화, 환생하면 다시 처음부터"): 이번 원정 스테이지가 관문을 넘으면 1 가디언 → 2 Mk.II → 3 Mk.III → 4 레전드
 pixel_ship_stage = 0            # 1~4 = 그 단계로 고정해서 보기 (0 = 원정 스테이지로). 개발 키 E 로도 바꿔 봐요
 pixel_ship_st2 = 50             # 이 스테이지를 넘으면 2단계 Mk.II (첫 관문)
@@ -1603,3 +1608,39 @@ equip_bag_pad_bottom = 40
 en_chip_pad_r = 15
 # 행성 스테이지 아래 일시 정지 · 속도 = 네모 버튼 B (2026-12-04 사용자 "B로 해줘" · PlanetBtnUI.cs) · 0 = 예전 씬 버튼
 planet_btn_b = 1
+
+# 증강 도감 (2026-12-04, AugDexSheetUI.cs): 처음 얻은 증강 다이아 (실버 · 골드 · 프리즘 · 규칙) · 한 줄 다 모으면
+aug_dex_s=5
+aug_dex_g=10
+aug_dex_p=20
+aug_dex_rule=20
+aug_dex_set=50
+# 몬스터 도감 칸 몬스터 크기 (px): 덩치 (그림 넓이의 제곱근) · 긴 쪽 최대 — 일반 · 보스
+dex_mob_area=38
+dex_mob_max=54
+dex_boss_area=44
+dex_boss_max=58
+# 던전 몬스터 도감 처치 기준 (등급마다 더 잡을 수, ? → E → D → C → B → A → S) — 다이아는 다른 몬스터와 같아요
+dex_dun_n0=1
+dex_dun_n1=20
+dex_dun_n2=80
+dex_dun_n3=200
+dex_dun_n4=500
+dex_dun_n5=1200
+dex_dun_b0=1
+dex_dun_b1=3
+dex_dun_b2=6
+dex_dun_b3=15
+dex_dun_b4=25
+dex_dun_b5=50
+# 도감 칸 나눠 만들기 (렉 줄이기): 열 때 바로 만드는 시간 · 그 뒤 프레임마다 쓰는 시간 (ms)
+dex_build_first_ms=8
+dex_build_ms=4
+# 렉 기록 (에디터 · Editor.log 에 "[렉]"): 1 = 켬 · 한 프레임이 lag_frame_ms 넘으면 · 창 업데이트 하나가 lag_item_ms 넘으면
+lag_log=1
+lag_frame_ms=60
+lag_item_ms=8
+# 게임 전체 꾸미기 훑기 간격 (초, 창이 열릴 때도 한 번) — 렉 줄이기
+gs_scan_sec=20
+# 렉 투어: 숫자 +1 = 창을 하나씩 열고 닫으며 [렉투어] 기록 (에디터 플레이 중, Claude 가 직접 바꿔도 돼요)
+dev_lag_tour=5
